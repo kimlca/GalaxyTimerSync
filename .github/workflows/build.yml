@@ -1,7 +1,8 @@
 name: Build Samsung Timer Sync
 
 on:
-  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -81,7 +82,7 @@ jobs:
       - name: Publish latest GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
+          tag_name: ${{ github.event.release.tag_name }}
           name: Samsung Timer Sync v${{ steps.apk_names.outputs.version }}
           target_commitish: main
           prerelease: false
