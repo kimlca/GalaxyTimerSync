@@ -26,7 +26,7 @@ class MainActivity : Activity() {
     private lateinit var watchCard: LinearLayout
     private lateinit var prefs: SharedPreferences
 
-    private val background = Color.rgb(13, 19, 30)
+    private val backgroundColor = Color.rgb(13, 19, 30)
     private val surface = Color.rgb(25, 34, 49)
     private val muted = Color.rgb(157, 172, 193)
     private val bright = Color.rgb(241, 246, 255)
@@ -44,7 +44,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
-            setBackgroundColor(background)
+            setBackgroundColor(backgroundColor)
         }
 
         root.addView(TextView(this).apply {
