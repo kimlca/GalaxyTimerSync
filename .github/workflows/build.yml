@@ -92,5 +92,5 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
-            phone.apk
-            watch.apk
+            phone-${{ steps.apk_names.outputs.version }}.apk
+            watch-${{ steps.apk_names.outputs.version }}.apk
