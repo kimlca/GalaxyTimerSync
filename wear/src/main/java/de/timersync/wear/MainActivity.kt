@@ -147,11 +147,12 @@ class MainActivity : Activity() {
             } else {
                 "unbekannt"
             }
-            val extraKeys = json.optJSONArray("extraKeys")?.let { array ->
-                (0 until array.length()).joinToString(", ") { array.optString(it) }
-            }?.ifBlank { "keine" } ?: "nicht erfasst"
+            val customBundle = json.optJSONObject("customDisplayBundle")
+                ?.toString()
+                ?.take(500)
+                ?.ifBlank { "leer" } ?: "nicht vorhanden"
 
-            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nTimer-Metadaten: $flags\nExtra-Felder: $extraKeys\nZuletzt aktualisiert: $time"
+            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
         } catch (_: Exception) {
             raw
         }
