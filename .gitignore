@@ -3,3 +3,6 @@
 **/build/
 local.properties
 *.iml
+
+# Never commit the private Android signing key
+signing/
