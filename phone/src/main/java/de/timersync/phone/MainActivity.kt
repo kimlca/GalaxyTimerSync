@@ -3,8 +3,13 @@ package de.timersync.phone
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -16,9 +21,17 @@ import java.text.DateFormat
 import java.util.Date
 
 class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var state: TextView
+    private lateinit var connection: TextView
+    private lateinit var phoneCard: LinearLayout
+    private lateinit var watchCard: LinearLayout
     private lateinit var prefs: SharedPreferences
+
+    private val background = Color.rgb(13, 19, 30)
+    private val surface = Color.rgb(25, 34, 49)
+    private val muted = Color.rgb(157, 172, 193)
+    private val bright = Color.rgb(241, 246, 255)
+    private val accent = Color.rgb(42, 190, 239)
+    private val green = Color.rgb(83, 210, 151)
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "local_state" || key == "remote_state") refresh()
@@ -28,49 +41,66 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("sync", MODE_PRIVATE)
 
-        val content = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(36, 36, 36, 36)
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+            setBackgroundColor(background)
         }
 
-        content.addView(TextView(this).apply {
-            text = "Samsung Timer Sync · Handy"
-            textSize = 24f
+        root.addView(TextView(this).apply {
+            text = "TIMER SYNC"
+            textSize = 12f
+            letterSpacing = 0.18f
+            setTextColor(accent)
+            typeface = Typeface.DEFAULT_BOLD
         })
 
-        status = TextView(this).apply {
-            textSize = 18f
-            setPadding(0, 12, 0, 12)
-        }
-        content.addView(status)
+        root.addView(TextView(this).apply {
+            text = "Deine Timer"
+            textSize = 30f
+            setTextColor(bright)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, dp(4), 0, dp(14))
+        })
 
-        content.addView(Button(this).apply {
-            text = "Benachrichtigungszugriff öffnen"
+        connection = TextView(this).apply {
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(surface, 12)
+        }
+        root.addView(connection, matchWrap())
+
+        root.addView(sectionTitle("SMARTPHONE"))
+        phoneCard = timerCard()
+        root.addView(phoneCard, matchWrap())
+
+        root.addView(sectionTitle("GALAXY WATCH"))
+        watchCard = timerCard()
+        root.addView(watchCard, matchWrap())
+
+        root.addView(TextView(this).apply {
+            text = "Steuerung"
+            textSize = 18f
+            setTextColor(bright)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(22), 0, dp(8))
+        })
+
+        root.addView(actionButton("Uhr-Timer pausieren") { sendCommand("pause") })
+        root.addView(actionButton("Uhr-Timer fortsetzen") { sendCommand("resume") })
+        root.addView(actionButton("Uhr-Timer abbrechen") { sendCommand("cancel") })
+
+        root.addView(Button(this).apply {
+            text = "Benachrichtigungszugriff verwalten"
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
-        })
-
-        state = TextView(this).apply {
-            textSize = 14f
-            setPadding(0, 20, 0, 20)
-        }
-        content.addView(state)
-
-        listOf(
-            "pause" to "Uhr-Timer pausieren",
-            "resume" to "Uhr-Timer fortsetzen",
-            "cancel" to "Uhr-Timer abbrechen"
-        ).forEach { (command, label) ->
-            content.addView(Button(this).apply {
-                text = label
-                setOnClickListener { sendCommand(command) }
-            })
-        }
+        }, matchWrap())
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(content, ViewGroup.LayoutParams(
+            addView(root, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
@@ -95,51 +125,91 @@ class MainActivity : Activity() {
             "enabled_notification_listeners"
         )?.contains(packageName) == true
 
-        status.text = if (enabled) {
-            "Benachrichtigungszugriff: aktiviert"
-        } else {
-            "Benachrichtigungszugriff: noch nicht aktiviert"
-        }
+        connection.text = if (enabled) "●  Benachrichtigungszugriff aktiv" else "○  Benachrichtigungszugriff fehlt"
+        connection.setTextColor(if (enabled) green else Color.rgb(255, 183, 91))
 
-        val local = prefs.getString("local_state", null)
-        val remote = prefs.getString("remote_state", null)
-
-        state.text = "LOKALER HANDY-TIMER\n${formatState(local, "Noch keine Timer-Benachrichtigung erkannt.")}" +
-            "\n\nTIMER VON DER UHR\n${formatState(remote, "Noch kein Zustand von der Uhr empfangen.")}"
+        renderCard(phoneCard, prefs.getString("local_state", null), "Noch kein Handy-Timer erkannt")
+        renderCard(watchCard, prefs.getString("remote_state", null), "Noch kein Timer von der Uhr empfangen")
     }
 
-    private fun formatState(raw: String?, emptyText: String): String {
-        if (raw.isNullOrBlank()) return emptyText
-        return try {
+    private fun renderCard(card: LinearLayout, raw: String?, empty: String) {
+        card.removeAllViews()
+        if (raw.isNullOrBlank()) {
+            addCardLine(card, empty, 16f, bright, true)
+            addCardLine(card, "Warte auf eine Timer-Benachrichtigung", 13f, muted)
+            return
+        }
+
+        try {
             val json = JSONObject(raw)
-            val statusValue = json.optString("status")
-            val title = json.optString("title")
-            val text = json.optString("text")
-            val bigText = json.optString("bigText")
-            val packageName = json.optString("package")
-            val postedAt = json.optLong("postedAt", json.optLong("when", 0L))
+            val removed = json.optString("status") == "notification_removed"
+            val title = listOf("title", "text", "bigText", "infoText", "summaryText")
+                .map { json.optString(it) }
+                .firstOrNull { it.isNotBlank() }
+                ?: if (removed) "Timer beendet oder entfernt" else "Timer erkannt"
 
-            val description = when (statusValue) {
-                "notification_removed" -> "Timer-Benachrichtigung beendet oder entfernt"
-                else -> listOf(title, text, bigText)
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .joinToString("\n")
-                    .ifBlank { "Timer-Benachrichtigung erkannt" }
+            addCardLine(card, if (removed) "BEENDET" else "ERKANNT", 11f, if (removed) muted else green, true)
+            addCardLine(card, title, 19f, bright, true)
+            val actions = json.optString("actions")
+            if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
+            val timerMeta = buildList {
+                if (json.optBoolean("usesChronometer")) add("Chronometer")
+                if (json.optBoolean("chronometerCountDown")) add("Countdown")
+                if (json.optBoolean("ongoing")) add("Läuft")
+                if (json.optInt("progress", -1) >= 0) add("Fortschritt ${json.optInt("progress")}/${json.optInt("progressMax")}")
             }
-
-            val source = if (json.optString("source") == "watch") "Uhr" else "Handy"
-            val time = if (postedAt > 0L) {
-                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(postedAt))
-            } else {
-                "unbekannt"
-            }
-
-            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nZuletzt aktualisiert: $time"
+            if (timerMeta.isNotEmpty()) addCardLine(card, timerMeta.joinToString(" · "), 12f, accent)
+            val time = json.optLong("postedAt", json.optLong("postTime", 0L))
+            if (time > 0) addCardLine(card, "Aktualisiert um " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time)), 12f, muted)
+            val pkg = json.optString("package")
+            if (pkg.isNotBlank()) addCardLine(card, pkg, 10f, muted)
         } catch (_: Exception) {
-            raw
+            addCardLine(card, "Timer-Status empfangen", 16f, bright, true)
+            addCardLine(card, "Diagnosedaten konnten nicht gelesen werden", 12f, muted)
         }
     }
+
+    private fun timerCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        background = rounded(surface, 18)
+    }
+
+    private fun addCardLine(card: LinearLayout, value: String, size: Float, color: Int, bold: Boolean = false) {
+        card.addView(TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(2), 0, dp(5))
+        })
+    }
+
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value
+        textSize = 11f
+        letterSpacing = 0.12f
+        setTextColor(muted)
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(0, dp(20), 0, dp(8))
+    }
+
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        setOnClickListener { action() }
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+    ).apply { bottomMargin = dp(8) }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun sendCommand(command: String) {
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
