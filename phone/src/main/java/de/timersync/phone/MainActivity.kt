@@ -60,22 +60,30 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(24), dp(20), dp(24))
             setBackgroundColor(backgroundColor)
             setOnApplyWindowInsetsListener { view, insets ->
-                val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    insets.getInsets(WindowInsets.Type.systemBars())
+                val insetLeft: Int
+                val insetTop: Int
+                val insetRight: Int
+                val insetBottom: Int
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                    insetLeft = bars.left
+                    insetTop = bars.top
+                    insetRight = bars.right
+                    insetBottom = bars.bottom
                 } else {
                     @Suppress("DEPRECATION")
-                    android.graphics.Insets.of(
-                        insets.systemWindowInsetLeft,
-                        insets.systemWindowInsetTop,
-                        insets.systemWindowInsetRight,
-                        insets.systemWindowInsetBottom
-                    )
+                    run {
+                        insetLeft = insets.systemWindowInsetLeft
+                        insetTop = insets.systemWindowInsetTop
+                        insetRight = insets.systemWindowInsetRight
+                        insetBottom = insets.systemWindowInsetBottom
+                    }
                 }
                 view.setPadding(
-                    dp(20) + bars.left,
-                    dp(24) + bars.top,
-                    dp(20) + bars.right,
-                    dp(24) + bars.bottom
+                    dp(20) + insetLeft,
+                    dp(24) + insetTop,
+                    dp(20) + insetRight,
+                    dp(24) + insetBottom
                 )
                 insets
             }
