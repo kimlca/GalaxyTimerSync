@@ -7,6 +7,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.google.android.gms.wearable.Wearable
+import org.json.JSONArray
 import org.json.JSONObject
 
 class TimerNotificationListener : NotificationListenerService() {
@@ -41,6 +42,16 @@ class TimerNotificationListener : NotificationListenerService() {
             }
         }
         val extras = n.extras
+        val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
+        val extraValues = JSONObject()
+        extras.keySet().sorted().forEach { key ->
+            val value = extras.get(key)
+            when (value) {
+                null -> Unit
+                is CharSequence, is String, is Number, is Boolean -> extraValues.put(key, value.toString())
+                else -> extraValues.put(key, value.javaClass.simpleName)
+            }
+        }
         val data = JSONObject().apply {
             put("source", "watch")
             put("package", sbn.packageName)
@@ -48,10 +59,26 @@ class TimerNotificationListener : NotificationListenerService() {
             put("text", extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty())
             put("bigText", extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty())
             put("subText", extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
+            put("infoText", extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty())
+            put("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString().orEmpty())
+            put("ticker", n.tickerText?.toString().orEmpty())
             put("when", n.`when`)
-            put("usesChronometer", n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false))
-            put("chronometerCountDown", n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false))
+            put("postTime", sbn.postTime)
+            put("id", sbn.id)
+            put("tag", sbn.tag ?: "")
+            put("key", sbn.key)
+            put("category", n.category ?: "")
+            put("flags", n.flags)
+            put("ongoing", (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+            put("usesChronometer", extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false))
+            put("chronometerCountDown", extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false))
+            put("chronometerBase", extras.getLong(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, 0L))
+            put("progress", extras.getInt(Notification.EXTRA_PROGRESS, -1))
+            put("progressMax", extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1))
+            put("progressIndeterminate", extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))
             put("actions", actionLabels.joinToString(" | "))
+            put("extraKeys", extraKeys)
+            put("extraValues", extraValues)
             put("postedAt", System.currentTimeMillis())
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
@@ -62,18 +89,29 @@ class TimerNotificationListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
         actions.clear()
-        val stopped = JSONObject().put("source", "watch").put("status", "notification_removed").put("postedAt", System.currentTimeMillis()).toString()
+        val stopped = JSONObject()
+            .put("source", "watch")
+            .put("status", "notification_removed")
+            .put("package", sbn.packageName)
+            .put("id", sbn.id)
+            .put("key", sbn.key)
+            .put("postedAt", System.currentTimeMillis())
+            .toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
         sendToPhone("/timer/state", stopped)
     }
 
     private fun sendToPhone(path: String, payload: String) {
         Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8)) }
+            nodes.forEach { node ->
+                Wearable.getMessageClient(this).sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8))
+            }
         }
     }
 
-    private fun isTimerPackage(name: String) = name == "com.samsung.android.watch.timer" || name == "com.sec.android.app.clockpackage"
+    private fun isTimerPackage(name: String) =
+        name == "com.samsung.android.watch.timer" || name == "com.sec.android.app.clockpackage"
+
     private fun matches(command: String, label: String): Boolean = when (command.lowercase()) {
         "pause" -> label.contains("pause", true) || label.contains("paus", true)
         "resume" -> label.contains("resume", true) || label.contains("fortsetz", true) || label.contains("weiter", true)
