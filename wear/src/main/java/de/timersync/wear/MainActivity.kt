@@ -34,7 +34,7 @@ class MainActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "Timer Sync"
+            text = "Samsung Timer Sync"
             textSize = 20f
         })
 
@@ -47,7 +47,8 @@ class MainActivity : Activity() {
         content.addView(Button(this).apply {
             text = "Benachrichtigungszugriff öffnen"
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                    .onFailure { status.text = "Zugriff bitte per ADB aktivieren" }
             }
         })
 
@@ -98,7 +99,7 @@ class MainActivity : Activity() {
         status.text = if (enabled) {
             "Benachrichtigungszugriff: aktiv"
         } else {
-            "Benachrichtigungszugriff: fehlt"
+            "Benachrichtigungszugriff: fehlt (ADB-Freigabe erforderlich)"
         }
 
         val local = prefs.getString("local_state", null)
@@ -116,16 +117,28 @@ class MainActivity : Activity() {
             val title = json.optString("title")
             val text = json.optString("text")
             val bigText = json.optString("bigText")
+            val infoText = json.optString("infoText")
+            val summaryText = json.optString("summaryText")
             val packageName = json.optString("package")
-            val postedAt = json.optLong("postedAt", 0L)
+            val postedAt = json.optLong("postedAt", json.optLong("postTime", 0L))
+            val actionLabels = json.optString("actions").ifBlank { "Keine Aktionen auslesbar" }
+            val flags = buildList {
+                if (json.optBoolean("usesChronometer")) add("Chronometer aktiv")
+                if (json.optBoolean("chronometerCountDown")) add("Countdown-Chronometer")
+                if (json.optBoolean("ongoing")) add("Laufende Benachrichtigung")
+                if (json.optInt("progress", -1) >= 0) {
+                    add("Fortschritt ${json.optInt("progress")} / ${json.optInt("progressMax")}")
+                }
+                if (json.optBoolean("progressIndeterminate")) add("Unbestimmter Fortschritt")
+            }.joinToString(", ").ifBlank { "Keine Chronometer-/Fortschrittsdaten" }
 
             val description = when (statusValue) {
                 "notification_removed" -> "Timer-Benachrichtigung entfernt"
-                else -> listOf(title, text, bigText)
+                else -> listOf(title, text, bigText, infoText, summaryText)
                     .filter { it.isNotBlank() }
                     .distinct()
                     .joinToString("\n")
-                    .ifBlank { "Benachrichtigung erkannt" }
+                    .ifBlank { "Benachrichtigung erkannt (kein sichtbarer Timertext)" }
             }
 
             val source = if (json.optString("source") == "watch") "Uhr" else "Handy"
@@ -134,8 +147,11 @@ class MainActivity : Activity() {
             } else {
                 "unbekannt"
             }
+            val extraKeys = json.optJSONArray("extraKeys")?.let { array ->
+                (0 until array.length()).joinToString(", ") { array.optString(it) }
+            }?.ifBlank { "keine" } ?: "nicht erfasst"
 
-            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nZuletzt aktualisiert: $time"
+            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nTimer-Metadaten: $flags\nExtra-Felder: $extraKeys\nZuletzt aktualisiert: $time"
         } catch (_: Exception) {
             raw
         }
