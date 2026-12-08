@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
+import android.view.WindowInsets
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -41,10 +43,42 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("sync", MODE_PRIVATE)
 
+        // Android 15+ draws app content edge-to-edge. Apply system-bar insets
+        // so the title and first card never sit underneath the status bar.
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                0,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            )
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
             setBackgroundColor(backgroundColor)
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(WindowInsets.Type.systemBars())
+                } else {
+                    @Suppress("DEPRECATION")
+                    android.graphics.Insets.of(
+                        insets.systemWindowInsetLeft,
+                        insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight,
+                        insets.systemWindowInsetBottom
+                    )
+                }
+                view.setPadding(
+                    dp(20) + bars.left,
+                    dp(24) + bars.top,
+                    dp(20) + bars.right,
+                    dp(24) + bars.bottom
+                )
+                insets
+            }
         }
 
         root.addView(TextView(this).apply {
