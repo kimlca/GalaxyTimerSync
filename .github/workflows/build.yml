@@ -59,16 +59,33 @@ jobs:
           "$APKSIGNER" verify --verbose phone/build/outputs/apk/debug/*.apk
           "$APKSIGNER" verify --verbose wear/build/outputs/apk/debug/*.apk
 
-      - name: Prepare individual APK downloads
+      - name: Prepare versioned APK downloads
+        id: apk_names
         run: |
-          cp phone/build/outputs/apk/debug/*.apk phone.apk
-          cp wear/build/outputs/apk/debug/*.apk watch.apk
+          VERSION="$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' phone/build.gradle.kts | head -n 1)"
+          test -n "$VERSION" || (echo "Could not read app versionName" && exit 1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          cp phone/build/outputs/apk/debug/*.apk "phone-$VERSION.apk"
+          cp wear/build/outputs/apk/debug/*.apk "watch-$VERSION.apk"
+
+      - name: Remove previous APK assets from latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSETS="$(gh release view latest --json assets --jq '.assets[].name' 2>/dev/null || true)"
+          while IFS= read -r asset; do
+            case "$asset" in
+              phone-*.apk|watch-*.apk)
+                gh release delete-asset latest "$asset" --yes
+                ;;
+            esac
+          done <<< "$ASSETS"
 
       - name: Publish latest GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Latest Samsung Timer Sync build
+          name: Samsung Timer Sync v${{ steps.apk_names.outputs.version }}
           target_commitish: main
           prerelease: true
           make_latest: false
