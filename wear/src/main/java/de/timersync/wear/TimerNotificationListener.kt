@@ -80,7 +80,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("ongoing", (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
             put("usesChronometer", extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false))
             put("chronometerCountDown", extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false))
-            put("chronometerBase", extras.getLong(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, 0L))
+            put("chronometerBase", n.`when`)
             put("progress", extras.getInt(Notification.EXTRA_PROGRESS, -1))
             put("progressMax", extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1))
             put("progressIndeterminate", extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))
