@@ -29,6 +29,12 @@ class TimerNotificationListener : NotificationListenerService() {
         }
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        // Re-read notifications that are already active when the listener reconnects.
+        activeNotifications?.forEach { onNotificationPosted(it) }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
         val n = sbn.notification ?: return
