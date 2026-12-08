@@ -3,6 +3,7 @@ package de.timersync.wear
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -54,6 +55,7 @@ class TimerNotificationListener : NotificationListenerService() {
             val value = extras.get(key)
             when (value) {
                 null -> Unit
+                is Bundle -> extraValues.put(key, bundleToJson(value))
                 is CharSequence, is String, is Number, is Boolean -> extraValues.put(key, value.toString())
                 else -> extraValues.put(key, value.javaClass.simpleName)
             }
@@ -85,6 +87,9 @@ class TimerNotificationListener : NotificationListenerService() {
             put("actions", actionLabels.joinToString(" | "))
             put("extraKeys", extraKeys)
             put("extraValues", extraValues)
+            put("customDisplayBundle", extras.get("customDisplayBundle")?.let {
+                if (it is Bundle) bundleToJson(it) else JSONObject().put("valueType", it.javaClass.simpleName)
+            } ?: JSONObject())
             put("postedAt", System.currentTimeMillis())
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
@@ -105,6 +110,28 @@ class TimerNotificationListener : NotificationListenerService() {
             .toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
         sendToPhone("/timer/state", stopped)
+    }
+
+    private fun bundleToJson(bundle: Bundle): JSONObject {
+        val result = JSONObject()
+        bundle.keySet().sorted().forEach { key ->
+            val value = runCatching { bundle.get(key) }.getOrNull()
+            runCatching {
+                when (value) {
+                    null -> result.put(key, JSONObject.NULL)
+                    is Bundle -> result.put(key, bundleToJson(value))
+                    is CharSequence -> result.put(key, value.toString())
+                    is String, is Number, is Boolean -> result.put(key, value)
+                    is IntArray -> result.put(key, org.json.JSONArray(value.toList()))
+                    is LongArray -> result.put(key, org.json.JSONArray(value.toList()))
+                    is BooleanArray -> result.put(key, org.json.JSONArray(value.toList()))
+                    is Array<*> -> result.put(key, org.json.JSONArray(value.map { it?.toString() }))
+                    is Iterable<*> -> result.put(key, org.json.JSONArray(value.map { it?.toString() }))
+                    else -> result.put(key, value.javaClass.name)
+                }
+            }
+        }
+        return result
     }
 
     private fun sendToPhone(path: String, payload: String) {
