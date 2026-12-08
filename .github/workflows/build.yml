@@ -7,7 +7,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -59,12 +59,21 @@ jobs:
           "$APKSIGNER" verify --verbose phone/build/outputs/apk/debug/*.apk
           "$APKSIGNER" verify --verbose wear/build/outputs/apk/debug/*.apk
 
-      - name: Upload APK files
-        uses: actions/upload-artifact@v4
+      - name: Prepare individual APK downloads
+        run: |
+          cp phone/build/outputs/apk/debug/*.apk phone.apk
+          cp wear/build/outputs/apk/debug/*.apk watch.apk
+
+      - name: Publish latest GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: Samsung-Timer-Sync-Signed-APKs
-          path: |
-            phone/build/outputs/apk/debug/*.apk
-            wear/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: latest
+          name: Latest Samsung Timer Sync build
+          target_commitish: main
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: |
+            phone.apk
+            watch.apk
