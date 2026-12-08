@@ -1,0 +1,30 @@
+name: Unpack source archive
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project
+        run: |
+          test -f SamsungTimerSync-source.zip
+          mkdir -p /tmp/samsung-timer-sync
+          unzip -o SamsungTimerSync-source.zip -d /tmp/samsung-timer-sync
+          test -d /tmp/samsung-timer-sync/SamsungTimerSync
+          cp -R /tmp/samsung-timer-sync/SamsungTimerSync/. .
+          rm SamsungTimerSync-source.zip
+      - name: Commit unpacked source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Unpack SamsungTimerSync source project"
+            git push
+          fi
