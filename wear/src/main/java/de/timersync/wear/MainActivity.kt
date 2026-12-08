@@ -122,6 +122,14 @@ class MainActivity : Activity() {
             val packageName = json.optString("package")
             val postedAt = json.optLong("postedAt", json.optLong("postTime", 0L))
             val actionLabels = json.optString("actions").ifBlank { "Keine Aktionen auslesbar" }
+            val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
+            val capturedAt = json.optLong("capturedAtEpochMs", 0L)
+            val remainingText = if (remainingAtCapture >= 0L && capturedAt > 0L) {
+                val remainingNow = (remainingAtCapture - (System.currentTimeMillis() - capturedAt)).coerceAtLeast(0L)
+                "Restzeit: ${formatDuration(remainingNow)}"
+            } else {
+                "Restzeit nicht auslesbar"
+            }
             val flags = buildList {
                 if (json.optBoolean("usesChronometer")) add("Chronometer aktiv")
                 if (json.optBoolean("chronometerCountDown")) add("Countdown-Chronometer")
@@ -155,6 +163,19 @@ class MainActivity : Activity() {
             "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
         } catch (_: Exception) {
             raw
+        }
+    }
+
+
+    private fun formatDuration(milliseconds: Long): String {
+        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(java.util.Locale.GERMANY, "%02d:%02d", minutes, seconds)
         }
     }
 
