@@ -194,6 +194,14 @@ class MainActivity : Activity() {
             addCardLine(card, title, 19f, bright, true)
             val actions = json.optString("actions")
             if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
+            val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
+            val capturedAt = json.optLong("capturedAtEpochMs", 0L)
+            if (remainingAtCapture >= 0L && capturedAt > 0L) {
+                val remainingNow = (remainingAtCapture - (System.currentTimeMillis() - capturedAt)).coerceAtLeast(0L)
+                addCardLine(card, "Noch übrig: ${formatDuration(remainingNow)}", 22f, accent, true)
+            } else if (json.optBoolean("usesChronometer") && json.optBoolean("chronometerCountDown")) {
+                addCardLine(card, "Countdown erkannt – Restzeit nicht verfügbar", 14f, accent)
+            }
             val timerMeta = buildList {
                 if (json.optBoolean("usesChronometer")) add("Chronometer")
                 if (json.optBoolean("chronometerCountDown")) add("Countdown")
@@ -208,6 +216,19 @@ class MainActivity : Activity() {
         } catch (_: Exception) {
             addCardLine(card, "Timer-Status empfangen", 16f, bright, true)
             addCardLine(card, "Diagnosedaten konnten nicht gelesen werden", 12f, muted)
+        }
+    }
+
+
+    private fun formatDuration(milliseconds: Long): String {
+        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(java.util.Locale.GERMANY, "%02d:%02d", minutes, seconds)
         }
     }
 
