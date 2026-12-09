@@ -1,6 +1,8 @@
 package de.timersync.wear
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Build
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.Rect
@@ -151,6 +153,39 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     }
 
     private fun sendSnapshotToPhone(snapshot: JSONObject) {
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val enabledListeners = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        ).orEmpty()
+        val fullSnapshot = JSONObject()
+            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            .put("appVersion", packageInfo.versionName ?: "unbekannt")
+            .put("notificationListenerAccess", enabledListeners.contains(packageName))
+            .put("accessibilityObserverEnabled", true)
+            .put("accessibilityObserverSnapshot", snapshot.optJSONObject("accessibilityObserver") ?: snapshot)
+            .put("localTimer", prefs.getString("local_state", null)?.let { raw ->
+                runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("raw", raw.take(3000)) }
+            } ?: JSONObject.NULL)
+            .put("phoneTimer", prefs.getString("remote_state", null)?.let { raw ->
+                runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("raw", raw.take(3000)) }
+            } ?: JSONObject.NULL)
+            .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
+            .put("lastPhoneCommandStateResult", prefs.getString("last_phone_command_state_result", null) ?: JSONObject.NULL)
+            .put("lastWatchToPhoneCommandResult", prefs.getString("last_watch_to_phone_command_result", null) ?: JSONObject.NULL)
+            .put("lastWatchToPhoneCommandStateResult", prefs.getString("last_watch_to_phone_command_state_result", null) ?: JSONObject.NULL)
+            .put("events", JSONArray().apply {
+                val recent = DiagnosticLog.recentEvents(this@SamsungTimerAccessibilityService)
+                for (index in maxOf(0, recent.length() - 50) until recent.length()) {
+                    recent.optJSONObject(index)?.let { put(JSONObject(it.toString())) }
+                }
+            })
+            .put("createdAtEpochMs", System.currentTimeMillis())
+        val serialized = fullSnapshot.toString()
+        prefs.edit().putString("accessibility_last_phone_snapshot", serialized).apply()
+
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 nodes.forEach { node ->
@@ -158,7 +193,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                         .sendMessage(
                             node.id,
                             "/diagnostics/watch",
-                            snapshot.toString().toByteArray(Charsets.UTF_8)
+                            serialized.toByteArray(Charsets.UTF_8)
                         )
                         .addOnFailureListener { error ->
                             Log.w(tag, "Could not send accessibility snapshot to phone", error)
