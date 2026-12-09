@@ -843,8 +843,8 @@ class TimerNotificationListener : NotificationListenerService() {
         return compactTimerState(raw).toString()
     }
 
-    private fun compactTimerState(raw: String?): JSONObject {
-        if (raw.isNullOrBlank()) return JSONObject.NULL as JSONObject
+    private fun compactTimerState(raw: String?): Any {
+        if (raw.isNullOrBlank()) return JSONObject.NULL
         val source = runCatching { JSONObject(raw) }.getOrElse {
             return JSONObject().put("raw", raw.take(4000))
         }
