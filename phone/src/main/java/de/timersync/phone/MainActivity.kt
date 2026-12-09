@@ -604,7 +604,10 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun sendCommand(command: String) {
-        DiagnosticLog.record(this, "phone", "Steuerung in Handy-App gedrückt: " + command)
+        DiagnosticLog.record(
+            this, "phone", "Steuerung in Handy-App gedrückt: " + command,
+            type = "timer_control", action = command, result = "pressed"
+        )
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
