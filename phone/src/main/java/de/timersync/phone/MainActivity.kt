@@ -265,14 +265,20 @@ class MainActivity : Activity() {
             .putString("diagnostic_session_id", sessionId)
             .apply()
         val buffered = DiagnosticLog.start(this, sessionId)
-        DiagnosticLog.record(this, "phone", "Diagnoseaufzeichnung auf dem Handy gestartet; Vorpuffer=" + buffered + " Ereignisse")
+        DiagnosticLog.record(
+            this, "phone", "Diagnoseaufzeichnung auf dem Handy gestartet; Vorpuffer=" + buffered + " Ereignisse",
+            type = "diagnostic_session", action = "start", result = "started"
+        )
         sendDiagnosticControl("start", sessionId)
         refreshDiagnosticControls()
         Toast.makeText(this, "Diagnose gestartet – Watch wird eingebunden", Toast.LENGTH_SHORT).show()
     }
 
     private fun stopDiagnosticRecording() {
-        DiagnosticLog.record(this, "phone", "Diagnoseaufzeichnung auf dem Handy beendet")
+        DiagnosticLog.record(
+            this, "phone", "Diagnoseaufzeichnung auf dem Handy beendet",
+            type = "diagnostic_session", action = "stop", result = "stopped"
+        )
         DiagnosticLog.stop(this)
         prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
@@ -282,11 +288,6 @@ class MainActivity : Activity() {
     }
 
     private fun sendDiagnosticControl(operation: String, sessionId: String) {
-        val payload = JSONObject()
-            .put("operation", operation)
-            .put("sessionId", sessionId)
-            .put("time", System.currentTimeMillis())
-            .toString()
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
@@ -295,7 +296,20 @@ class MainActivity : Activity() {
                     return@addOnSuccessListener
                 }
                 nodes.forEach { node ->
-                    DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' an Watch " + node.displayName + " gesendet")
+                    val phoneSentAt = System.currentTimeMillis()
+                    if (operation == "start") {
+                        prefs.edit().putLong("diagnostic_phone_start_sent_epoch_ms", phoneSentAt).apply()
+                    }
+                    val payload = JSONObject()
+                        .put("operation", operation)
+                        .put("sessionId", sessionId)
+                        .put("phoneSentEpochMs", phoneSentAt)
+                        .put("phoneElapsedRealtimeMs", android.os.SystemClock.elapsedRealtime())
+                        .toString()
+                    DiagnosticLog.record(
+                        this, "phone", "Diagnosebefehl '" + operation + "' an Watch " + node.displayName + " gesendet",
+                        type = "diagnostic_transport", action = operation, result = "sent"
+                    )
                     Wearable.getMessageClient(this)
                         .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
                         .addOnSuccessListener {
@@ -336,20 +350,40 @@ class MainActivity : Activity() {
         val watchReport = watchRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
         val watchEvents = watchReport?.optJSONArray("events") ?: org.json.JSONArray()
         val timeline = mutableListOf<JSONObject>()
+        val phoneAnchorEpoch = prefs.getLong("diagnostic_clock_anchor_phone_epoch_ms", 0L)
+        val watchAnchorElapsed = prefs.getLong("diagnostic_clock_anchor_watch_elapsed_ms", 0L)
         for (index in 0 until phoneEvents.length()) {
-            phoneEvents.optJSONObject(index)?.let { timeline.add(JSONObject(it.toString())) }
+            phoneEvents.optJSONObject(index)?.let { event ->
+                val copy = JSONObject(event.toString())
+                copy.put("alignedTime", copy.optLong("time"))
+                timeline.add(copy)
+            }
         }
         for (index in 0 until watchEvents.length()) {
-            watchEvents.optJSONObject(index)?.let { timeline.add(JSONObject(it.toString())) }
+            watchEvents.optJSONObject(index)?.let { event ->
+                val copy = JSONObject(event.toString())
+                val elapsed = copy.optLong("elapsedRealtimeMs", 0L)
+                val aligned = if (phoneAnchorEpoch > 0L && watchAnchorElapsed > 0L && elapsed > 0L) {
+                    phoneAnchorEpoch + (elapsed - watchAnchorElapsed)
+                } else {
+                    copy.optLong("time")
+                }
+                copy.put("alignedTime", aligned)
+                timeline.add(copy)
+            }
         }
-        timeline.sortBy { it.optLong("time") }
+        timeline.sortBy { it.optLong("alignedTime", it.optLong("time")) }
 
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
         val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
         val local = prefs.getString("local_state", null)
         val remote = prefs.getString("remote_state", null)
-        val sessionStart = prefs.getLong("diagnostic_session_started_at", 0L)
-        val sessionStop = prefs.getLong("diagnostic_session_stopped_at", 0L)
+        val sessionStart = DiagnosticLog.sessionStartedAt(this)
+        val sessionStop = DiagnosticLog.sessionStoppedAt(this)
+        val phoneDropped = DiagnosticLog.sessionDroppedCount(this)
+        val watchDropped = watchReport?.optInt("eventsDropped", 0) ?: 0
+        val clockUncertainty = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
+        val clockOffset = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L)
         val warningEvents = timeline.filter { event ->
             val message = event.optString("event")
             listOf("fehlgeschlagen", "nicht gesendet", "getrennt", "no_action", "session_mismatch", "NICHT aktiv")
@@ -382,6 +416,12 @@ class MainActivity : Activity() {
             appendLine()
             appendLine("=== AUTOMATISCHE KURZÜBERSICHT ===")
             appendLine("Ereignisse: Handy " + phoneEvents.length() + ", Watch " + watchEvents.length() + ", zusammen " + timeline.size)
+            appendLine("Verworfene/überschriebene Ereignisse: Handy " + phoneDropped + ", Watch " + watchDropped)
+            appendLine("Zeitabgleich: " + if (clockUncertainty >= 0L) {
+                "Watch/Handy-Abweichung ca. " + clockOffset + " ms; Unsicherheit höchstens etwa " + clockUncertainty + " ms"
+            } else {
+                "nicht verfügbar – Zeitstempel der Geräte werden ohne Korrektur angezeigt"
+            })
             appendLine("Watch-Abschlussbericht: " + if (watchReport != null) "empfangen" else "FEHLT")
             appendLine("Watch-Sitzung: " + if (watchReport?.optBoolean("watchSessionMatched", true) == false) "nur Notfallpuffer – Startsignal fehlte oder Sitzungskennung passte nicht" else "regulär gestartet und beendet")
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
@@ -398,9 +438,20 @@ class MainActivity : Activity() {
             appendLine("=== GEMEINSAME ZEITLEISTE (" + timeline.size + " Ereignisse) ===")
             if (timeline.isEmpty()) appendLine("Keine Sitzungsereignisse vorhanden.")
             timeline.forEach { event ->
-                val time = event.optLong("time")
-                val clock = if (time > 0L) DateFormat.getDateTimeInstance().format(Date(time)) else "Zeit unbekannt"
-                appendLine(clock + " [" + event.optString("device", "unbekannt") + "] " + event.optString("event"))
+                val originalTime = event.optLong("time")
+                val alignedTime = event.optLong("alignedTime", originalTime)
+                val clock = if (alignedTime > 0L) DateFormat.getDateTimeInstance().format(Date(alignedTime)) else "Zeit unbekannt"
+                val eventType = event.optString("type").ifBlank { "event" }
+                val action = event.optString("action")
+                val result = event.optString("result")
+                val detail = event.optString("detail")
+                appendLine(
+                    clock + " [" + event.optString("device", "unbekannt") + "] " +
+                        eventType + (if (action.isNotBlank()) " action=" + action else "") +
+                        (if (result.isNotBlank()) " result=" + result else "") +
+                        " – " + event.optString("event") +
+                        (if (detail.isNotBlank()) " | " + detail else "")
+                )
             }
             appendLine()
             appendLine("=== SMARTPHONE-TIMER (letzter Stand) ===")
@@ -418,6 +469,9 @@ class MainActivity : Activity() {
             appendLine()
             appendLine("=== HANDY-EREIGNISSE (JSON) ===")
             appendLine(phoneEvents.toString(2))
+            appendLine()
+            appendLine("=== WATCH-EREIGNISSE (JSON) ===")
+            appendLine(watchEvents.toString(2))
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Timer Sync Diagnose", report))
