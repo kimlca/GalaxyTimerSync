@@ -58,7 +58,8 @@ class MainActivity : Activity() {
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "local_state" || key == "remote_state") refresh()
         if (key == "diagnostic_recording" || key == "diagnostic_waiting_watch" ||
-            key == "watch_session_report" || key == "watch_diagnostic_status") {
+            key == "watch_session_report" || key == "watch_diagnostic_status" ||
+            key == "diagnostic_watch_ack_status") {
             refreshDiagnosticControls()
         }
     }
