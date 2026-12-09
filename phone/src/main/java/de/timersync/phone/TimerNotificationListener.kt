@@ -114,6 +114,27 @@ class TimerNotificationListener : NotificationListenerService() {
                         recordEvent("Veralteter oder ungültiger Watch-Abschlussbericht ignoriert; Sitzung passt nicht")
                     }
                 }
+                "/diagnostics/watch/ack_confirmed" -> {
+                    val confirmation = String(message.data, Charsets.UTF_8)
+                    val parsed = runCatching { JSONObject(confirmation) }.getOrNull()
+                    val confirmedSession = parsed?.optString("sessionId").orEmpty()
+                    val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                    val currentSession = prefs.getString("diagnostic_session_id", "").orEmpty()
+                    if (confirmedSession.isNotBlank() && confirmedSession == currentSession && parsed != null) {
+                        prefs.edit()
+                            .putString("diagnostic_watch_ack_status", "confirmed")
+                            .putBoolean("diagnostic_watch_ack_confirmed", true)
+                            .putLong("diagnostic_watch_ack_confirmed_at", parsed.optLong("watchConfirmedAtEpochMs", System.currentTimeMillis()))
+                            .commit()
+                        DiagnosticLog.record(
+                            this, "phone", "Watch hat den Empfangs-ACK für den Abschlussbericht bestätigt",
+                            type = "diagnostic_transport", action = "final_report_ack", result = "confirmed",
+                            detail = "sessionId=$confirmedSession"
+                        )
+                    } else {
+                        recordEvent("Veraltete oder ungültige ACK-Bestätigung der Watch ignoriert")
+                    }
+                }
                 "/diagnostics/watch/status" -> {
                     val status = String(message.data, Charsets.UTF_8)
                     val parsed = runCatching { JSONObject(status) }.getOrNull()
