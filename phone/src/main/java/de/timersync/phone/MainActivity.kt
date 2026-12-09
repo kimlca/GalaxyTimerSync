@@ -214,9 +214,12 @@ class MainActivity : Activity() {
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         refresh()
         refreshDiagnosticControls()
-        if (prefs.getBoolean("diagnostic_waiting_watch", false)) {
-            val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
-            if (sessionId.isNotBlank()) sendDiagnosticControl("stop", sessionId)
+        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+        if (sessionId.isNotBlank() && DiagnosticLog.isRecording(this) &&
+            prefs.getBoolean("diagnostic_watch_start_pending", false)) {
+            sendDiagnosticControl("start", sessionId)
+        } else if (sessionId.isNotBlank() && prefs.getBoolean("diagnostic_waiting_watch", false)) {
+            sendDiagnosticControl("stop", sessionId)
         }
         uiHandler.removeCallbacks(countdownTicker)
         uiHandler.post(countdownTicker)
@@ -256,7 +259,8 @@ class MainActivity : Activity() {
         prefs.edit()
             .remove("watch_session_report")
             .remove("watch_diagnostic_status")
-            .putBoolean("diagnostic_waiting_watch", true)
+            .putBoolean("diagnostic_waiting_watch", false)
+            .putBoolean("diagnostic_watch_start_pending", true)
             .putString("diagnostic_session_id", sessionId)
             .apply()
         val buffered = DiagnosticLog.start(this, sessionId)
