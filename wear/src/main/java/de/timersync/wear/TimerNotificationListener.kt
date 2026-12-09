@@ -68,6 +68,7 @@ class TimerNotificationListener : NotificationListenerService() {
                                 .put("command", command)
                                 .put("status", "pending_intent_sent")
                                 .put("action", match.key)
+                                .put("method", if (match.key.startsWith("RemoteViews")) "remote_views_pending_intent" else "notification_action")
                                 .put("detail", "PendingIntent.send ohne Exception; tatsächliche Timer-Statusänderung noch nicht bestätigt")
                         }.getOrElse { error ->
                             JSONObject()
