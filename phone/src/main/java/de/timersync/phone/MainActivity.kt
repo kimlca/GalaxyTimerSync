@@ -431,7 +431,11 @@ class MainActivity : Activity() {
                 "nicht verfügbar – Zeitstempel der Geräte werden ohne Korrektur angezeigt"
             })
             appendLine("Watch-Abschlussbericht: " + if (watchReport != null) "empfangen" else "FEHLT")
-            appendLine("Watch-Sitzung: " + if (watchReport?.optBoolean("watchSessionMatched", true) == false) "nur Notfallpuffer – Startsignal fehlte oder Sitzungskennung passte nicht" else "regulär gestartet und beendet")
+            appendLine("Watch-Sitzung: " + when {
+                watchReport == null -> "keine Watch-Daten empfangen"
+                watchReport.optBoolean("watchSessionMatched", true) == false -> "nur Notfallpuffer – Startsignal fehlte oder Sitzungskennung passte nicht"
+                else -> "regulär gestartet und beendet"
+            })
             appendLine("Watch-Ereignisquelle: " + watchReport?.optString("eventsSource", "unbekannt"))
             appendLine("Watch-Diagnose-ACK: " + if (watchReport != null) "Handy hat den Bericht gespeichert und eine Empfangsbestätigung gesendet" else "nicht verfügbar")
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
