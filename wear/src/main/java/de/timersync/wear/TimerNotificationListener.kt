@@ -763,7 +763,7 @@ class TimerNotificationListener : NotificationListenerService() {
             } ?: JSONObject.NULL)
             .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
             .put("events", events)
-            .put("eventsDropped", DiagnosticLog.sessionDroppedCount(this))
+            .put("eventsDropped", if (DiagnosticLog.sessionId(this) == sessionId) DiagnosticLog.sessionDroppedCount(this) else 0)
             .put("createdAtEpochMs", System.currentTimeMillis())
     }
 
