@@ -62,7 +62,12 @@ class TimerNotificationListener : NotificationListenerService() {
                                 detail = "Keine passende aktuelle Notification-Action verfügbar. Die Aktion wird nicht blind ausgelöst."
                             )
                         }
-                        else -> runCatching {
+                        else -> {
+                            recordAction(
+                                "Passende Samsung-Timer-Aktion gefunden: ${match.key}",
+                                command, "action_found", "Methode=notification_action"
+                            )
+                            runCatching {
                             match.value.send()
                             actions.clear()
                             actionsUpdatedAtEpochMs = 0L
@@ -80,6 +85,7 @@ class TimerNotificationListener : NotificationListenerService() {
                                 command, "send_failed", match.key,
                                 "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}"
                             )
+                        }
                         }
                     }.put("time", System.currentTimeMillis()).toString()
 
@@ -295,6 +301,8 @@ class TimerNotificationListener : NotificationListenerService() {
         .put("status", status)
         .put("action", action)
         .put("method", if (action.isBlank()) "" else "notification_action")
+        .put("actionFound", action.isNotBlank())
+        .put("pendingIntentSent", status == "pending_intent_sent")
         .put("detail", detail)
         .put("time", System.currentTimeMillis())
 
