@@ -224,7 +224,7 @@ class MainActivity : Activity() {
             sendDiagnosticControl("stop", sessionId)
         } else if (sessionId.isNotBlank() &&
             !prefs.getString("watch_session_report", null).isNullOrBlank() &&
-            prefs.getString("diagnostic_watch_ack_status", "not_sent") == "failed") {
+            prefs.getString("diagnostic_watch_ack_status", "not_sent") != "confirmed") {
             sendDiagnosticAck(sessionId)
         }
         uiHandler.removeCallbacks(countdownTicker)
@@ -261,12 +261,26 @@ class MainActivity : Activity() {
     }
 
     private fun startDiagnosticRecording() {
+        val previousReport = prefs.getString("watch_session_report", null)
+        val previousAck = prefs.getString("diagnostic_watch_ack_status", "not_sent")
+        if (!previousReport.isNullOrBlank() && previousAck != "confirmed") {
+            val previousSessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+            if (previousSessionId.isNotBlank()) sendDiagnosticAck(previousSessionId)
+            Toast.makeText(
+                this,
+                "Der vorherige Watch-Bericht ist noch nicht endgültig quittiert. Ich sichere ihn zuerst.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val sessionId = "phone-" + System.currentTimeMillis()
         prefs.edit()
             .remove("watch_session_report")
             .remove("watch_diagnostic")
             .remove("watch_diagnostic_status")
             .remove("diagnostic_watch_ack_status")
+            .remove("diagnostic_watch_ack_confirmed")
+            .remove("diagnostic_watch_ack_confirmed_at")
             .putBoolean("diagnostic_waiting_watch", false)
             .putBoolean("diagnostic_watch_start_pending", true)
             .putString("diagnostic_session_id", sessionId)
@@ -394,8 +408,8 @@ class MainActivity : Activity() {
         diagnosticStatus.text = when {
             recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
             recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
-            !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") == "failed" ->
-                "Watch-Bericht ist gespeichert; Empfangsbestätigung wird erneut versucht."
+            !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") != "confirmed" ->
+                "Watch-Bericht ist gespeichert; die endgültige Empfangsbestätigung steht noch aus."
             waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
             !watchReport.isNullOrBlank() && runCatching { JSONObject(watchReport).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
                 "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen."
@@ -505,9 +519,10 @@ class MainActivity : Activity() {
             appendLine("Watch-Ereignisquelle: " + watchReport?.optString("eventsSource", "unbekannt"))
             val ackStatus = prefs.getString("diagnostic_watch_ack_status", "not_sent")
             appendLine("Watch-Diagnose-ACK: " + when (ackStatus) {
-                "sent" -> "Watch-Empfang bestätigt"
-                "pending" -> "Bericht gespeichert; Bestätigung wird noch übertragen"
-                "failed" -> "Bericht gespeichert; Bestätigung fehlgeschlagen – Watch kann erneut senden"
+                "confirmed" -> "Watch hat den Empfangs-ACK gespeichert und dem Handy bestätigt"
+                "sent" -> "ACK gesendet; Bestätigung der Watch steht noch aus"
+                "pending" -> "Bericht gespeichert; ACK wird übertragen"
+                "failed" -> "ACK-Übertragung fehlgeschlagen; erneuter Versuch offen"
                 else -> "keine Bestätigung übermittelt"
             })
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
