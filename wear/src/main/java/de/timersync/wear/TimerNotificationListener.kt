@@ -47,19 +47,40 @@ class TimerNotificationListener : NotificationListenerService() {
         val listener = MessageClient.OnMessageReceivedListener { message ->
             when (message.path) {
                 "/timer/command" -> {
-                    val command = String(message.data, Charsets.UTF_8)
+                    val command = String(message.data, Charsets.UTF_8).trim().lowercase()
                     recordAction("Handy-Befehl empfangen: $command", command, "received")
-                    val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     val baselineRunning = runCatching {
-                        JSONObject(getSharedPreferences("sync", Context.MODE_PRIVATE).getString("local_state", "{}") ?: "{}")
-                            .optBoolean("timerChronometerRunning")
+                        val state = JSONObject(
+                            getSharedPreferences("sync", Context.MODE_PRIVATE)
+                                .getString("local_state", "{}") ?: "{}"
+                        )
+                        if (state.has("timerChronometerRunning")) {
+                            state.optBoolean("timerChronometerRunning")
+                        } else null
                     }.getOrNull()
-                    val result = if (match == null) {
-                        JSONObject()
-                            .put("command", command)
-                            .put("status", "no_action")
-                            .put("detail", "Weder Notification.Action noch eindeutig zuordenbare Samsung-RemoteViews-Aktion gefunden")
-                    } else {
+                    val staleActions = actions.isNotEmpty() &&
+                        System.currentTimeMillis() - actionsUpdatedAtEpochMs > 10 * 60 * 1000L
+                    if (staleActions) {
+                        actions.clear()
+                        actionsUpdatedAtEpochMs = 0L
+                    }
+                    val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    val result = when {
+                        command !in setOf("pause", "resume", "cancel") ->
+                            JSONObject()
+                                .put("command", command)
+                                .put("status", "invalid_command")
+                                .put("detail", "Unbekannter Steuerbefehl")
+                        match == null ->
+                            JSONObject()
+                                .put("command", command)
+                                .put("status", if (staleActions) "stale_action" else "no_action")
+                                .put(
+                                    "detail",
+                                    "Keine passende aktuelle Notification-Action oder RemoteViews-PendingIntent gefunden. " +
+                                        "Accessibility-Beobachter aktiv=${isAccessibilityObserverEnabled()}; es wurde nichts angeklickt."
+                                )
+                        else -> runCatching {
                         runCatching {
                             match.value.send()
                             actions.clear()
