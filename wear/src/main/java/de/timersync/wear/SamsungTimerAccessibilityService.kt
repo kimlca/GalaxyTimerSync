@@ -40,7 +40,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         if (eventPackage != targetPackage) return
 
         val now = System.currentTimeMillis()
-        val root = runCatching { rootInActiveWindow }.getOrNull()
+        val rootCandidate = runCatching { rootInActiveWindow }.getOrNull()
+        val root = rootCandidate?.takeIf { it.packageName?.toString() == targetPackage }
         val nodes = JSONArray()
         var visited = 0
         if (root != null) {
@@ -59,11 +60,16 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("nodes", nodes)
             .put("capturedAtEpochMs", now)
 
-        val serialized = snapshot.toString()
-        val fingerprint = serialized.hashCode().toString()
+        val structuralSnapshot = JSONObject(snapshot.toString()).apply {
+            remove("capturedAtEpochMs")
+        }
+        val fingerprint = structuralSnapshot.toString().hashCode().toString()
         val changed = fingerprint != lastFingerprint
-        if (!changed && now - lastRecordedAt < 2_000L) return
+        val isClickEvent = event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        if (!changed && !isClickEvent) return
+        if (!isClickEvent && now - lastRecordedAt < 1_000L) return
 
+        val serialized = snapshot.toString()
         lastFingerprint = fingerprint
         lastRecordedAt = now
         getSharedPreferences("sync", MODE_PRIVATE).edit()
@@ -81,7 +87,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             type = "accessibility_observation",
             action = snapshot.optString("eventType"),
             result = if (root != null) "snapshot_captured" else "window_unavailable",
-            detail = (summary + "\n" + serialized).take(7_500)
+            detail = (summary + "\n" + serialized).take(900)
         )
         sendSnapshotToPhone(snapshot)
     }
@@ -110,14 +116,14 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         depth: Int,
         onCount: (Int) -> Unit
     ) {
-        if (output.length() >= 80 || depth > 12) return
+        if (output.length() >= 60 || depth > 12) return
         val bounds = Rect()
         runCatching { node.getBoundsInScreen(bounds) }
         val nodeJson = JSONObject()
             .put("depth", depth)
             .put("class", node.className?.toString().orEmpty())
-            .put("text", node.text?.toString()?.take(160).orEmpty())
-            .put("description", node.contentDescription?.toString()?.take(160).orEmpty())
+            .put("text", node.text?.toString()?.take(100).orEmpty())
+            .put("description", node.contentDescription?.toString()?.take(100).orEmpty())
             .put("viewId", node.viewIdResourceName ?: "")
             .put("clickable", node.isClickable)
             .put("longClickable", node.isLongClickable)
@@ -126,10 +132,10 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("bounds", "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
             .put("actions", JSONArray().apply {
                 runCatching {
-                    node.actionList.take(12).forEach { action ->
+                    node.actionList.take(6).forEach { action ->
                         put(JSONObject()
                             .put("id", action.id)
-                            .put("label", action.label?.toString().orEmpty()))
+                            .put("label", action.label?.toString()?.take(80).orEmpty()))
                     }
                 }
             })
@@ -178,8 +184,18 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("lastWatchToPhoneCommandStateResult", prefs.getString("last_watch_to_phone_command_state_result", null) ?: JSONObject.NULL)
             .put("events", JSONArray().apply {
                 val recent = DiagnosticLog.recentEvents(this@SamsungTimerAccessibilityService)
-                for (index in maxOf(0, recent.length() - 50) until recent.length()) {
-                    recent.optJSONObject(index)?.let { put(JSONObject(it.toString())) }
+                for (index in maxOf(0, recent.length() - 25) until recent.length()) {
+                    recent.optJSONObject(index)?.let { event ->
+                        put(JSONObject()
+                            .put("time", event.optLong("time"))
+                            .put("elapsedRealtimeMs", event.optLong("elapsedRealtimeMs"))
+                            .put("device", event.optString("device"))
+                            .put("event", event.optString("event"))
+                            .put("type", event.optString("type"))
+                            .put("action", event.optString("action"))
+                            .put("result", event.optString("result"))
+                            .put("detail", event.optString("detail").take(300)))
+                    }
                 }
             })
             .put("createdAtEpochMs", System.currentTimeMillis())
