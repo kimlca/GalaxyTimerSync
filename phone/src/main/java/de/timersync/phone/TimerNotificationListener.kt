@@ -50,21 +50,35 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
                 "/diagnostics/watch/final" -> {
                     val report = String(message.data, Charsets.UTF_8)
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                        .putString("watch_session_report", report)
-                        .putBoolean("diagnostic_waiting_watch", false)
-                        .putBoolean("diagnostic_watch_start_pending", false)
-                        .apply()
-                    recordEvent("Abschlussbericht der Watch empfangen")
+                    val parsed = runCatching { JSONObject(report) }.getOrNull()
+                    val reportSessionId = parsed?.optString("sessionId").orEmpty()
+                    val currentSessionId = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                        .getString("diagnostic_session_id", "").orEmpty()
+                    if (reportSessionId == currentSessionId && reportSessionId.isNotBlank()) {
+                        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                            .putString("watch_session_report", report)
+                            .putBoolean("diagnostic_waiting_watch", false)
+                            .putBoolean("diagnostic_watch_start_pending", false)
+                            .apply()
+                        recordEvent("Abschlussbericht der Watch empfangen")
+                    } else {
+                        recordEvent("Veralteter Watch-Abschlussbericht ignoriert; Sitzung passt nicht")
+                    }
                 }
                 "/diagnostics/watch/status" -> {
                     val status = String(message.data, Charsets.UTF_8)
-                    val statusValue = runCatching { JSONObject(status).optString("status") }.getOrDefault("")
-                    val editor = getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                        .putString("watch_diagnostic_status", status)
-                    if (statusValue == "recording") editor.putBoolean("diagnostic_watch_start_pending", false)
-                    editor.apply()
-                    recordEvent("Watch-Diagnose-Status empfangen: $status")
+                    val parsed = runCatching { JSONObject(status) }.getOrNull()
+                    val statusValue = parsed?.optString("status").orEmpty()
+                    val statusSessionId = parsed?.optString("sessionId").orEmpty()
+                    val currentSessionId = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                        .getString("diagnostic_session_id", "").orEmpty()
+                    if (statusSessionId == currentSessionId && statusSessionId.isNotBlank()) {
+                        val editor = getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                            .putString("watch_diagnostic_status", status)
+                        if (statusValue == "recording") editor.putBoolean("diagnostic_watch_start_pending", false)
+                        editor.apply()
+                    }
+                    recordEvent("Watch-Diagnose-Status empfangen: " + statusValue)
                 }
                 "/timer/command/result" -> {
                     val result = String(message.data, Charsets.UTF_8)
