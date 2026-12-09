@@ -39,16 +39,28 @@ class TimerNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
         val n = sbn.notification ?: return
-        actions.clear()
         val actionLabels = mutableListOf<String>()
+        val newActions = mutableMapOf<String, PendingIntent>()
         n.actions?.forEach { action ->
             val label = action.title?.toString().orEmpty()
             if (label.isNotBlank() && action.actionIntent != null) {
-                actions[label] = action.actionIntent
+                newActions[label] = action.actionIntent
                 actionLabels += label
             }
         }
+        if (newActions.isNotEmpty()) {
+            actions.clear()
+            actions.putAll(newActions)
+        }
         val extras = n.extras
+        val customDisplay = extras.get("customDisplayBundle") as? Bundle
+        val nowBarData = customDisplay?.get("nowBarData") as? Bundle
+        val timerDisplayText = nowBarData?.get("cardContents")?.toString()?.trim().orEmpty()
+        val timerChronometerRunning = nowBarData?.getBoolean("cardChronometerIsRunning", false) ?: false
+        val timerChronometerViewAvailable = nowBarData?.get("cardChronometerRemoteView") != null
+        val timerExpandChronometerViewAvailable = nowBarData?.get("expandChronometerRemoteView") != null
+        val timerExpandChronometerPosition = nowBarData?.getInt("expandChronometerPosition", -1) ?: -1
+        val timerType = nowBarData?.getInt("type", -1) ?: -1
         val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
         val extraValues = JSONObject()
         extras.keySet().sorted().forEach { key ->
@@ -70,6 +82,12 @@ class TimerNotificationListener : NotificationListenerService() {
             put("infoText", extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty())
             put("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString().orEmpty())
             put("secondaryInfo", extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty())
+            put("timerDisplayText", timerDisplayText)
+            put("timerChronometerRunning", timerChronometerRunning)
+            put("timerChronometerViewAvailable", timerChronometerViewAvailable)
+            put("timerExpandChronometerViewAvailable", timerExpandChronometerViewAvailable)
+            put("timerExpandChronometerPosition", timerExpandChronometerPosition)
+            put("timerType", timerType)
             put("ticker", n.tickerText?.toString().orEmpty())
             put("when", n.`when`)
             put("postTime", sbn.postTime)
@@ -100,6 +118,12 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
+        val remaining = activeNotifications.orEmpty()
+            .filter { it.key != sbn.key && isTimerPackage(it.packageName) }
+        if (remaining.isNotEmpty()) {
+            remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
+            return
+        }
         actions.clear()
         val stopped = JSONObject()
             .put("source", "watch")
@@ -136,11 +160,26 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun sendToPhone(path: String, payload: String) {
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node ->
-                Wearable.getMessageClient(this).sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8))
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    Log.w(tag, "No connected phone node; cannot send §{path}")
+                } else {
+                    nodes.forEach { node ->
+                        Wearable.getMessageClient(this)
+                            .sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8))
+                            .addOnSuccessListener {
+                                Log.i(tag, "Sent §{path} to §{node.displayName}")
+                            }
+                            .addOnFailureListener { error ->
+                                Log.e(tag, "Failed sending §{path} to §{node.displayName}", error)
+                            }
+                    }
+                }
             }
-        }
+            .addOnFailureListener { error ->
+                Log.e(tag, "Could not query connected phone nodes", error)
+            }
     }
 
     private fun isTimerPackage(name: String) =
