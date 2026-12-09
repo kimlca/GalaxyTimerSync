@@ -2,6 +2,8 @@ package de.timersync.phone
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
@@ -17,6 +19,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONObject
 import java.text.DateFormat
@@ -130,6 +133,25 @@ class MainActivity : Activity() {
             background = rounded(surface, 14)
         }
         root.addView(debugView, matchWrap())
+        root.addView(actionButton("Diagnose kopieren") {
+            val local = prefs.getString("local_state", null)
+            val remote = prefs.getString("remote_state", null)
+            val report = buildString {
+                appendLine("GALAXY TIMER SYNC – DIAGNOSE")
+                appendLine("Erstellt: " + DateFormat.getDateTimeInstance().format(Date()))
+                appendLine()
+                appendLine("=== SMARTPHONE-TIMER ===")
+                appendLine(local?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
+                    ?: "Keine Daten empfangen")
+                appendLine()
+                appendLine("=== WATCH-TIMER (zuletzt empfangen) ===")
+                appendLine(remote?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
+                    ?: "Keine Daten empfangen")
+            }
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Timer Sync Diagnose", report))
+            Toast.makeText(this, "Diagnose in die Zwischenablage kopiert", Toast.LENGTH_SHORT).show()
+        })
 
         root.addView(sectionTitle("GALAXY WATCH"))
         watchCard = timerCard()
