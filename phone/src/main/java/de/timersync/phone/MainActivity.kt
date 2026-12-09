@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var connection: TextView
     private lateinit var phoneCard: LinearLayout
     private lateinit var watchCard: LinearLayout
+    private lateinit var debugView: TextView
     private lateinit var updateStatus: TextView
     private lateinit var prefs: SharedPreferences
 
@@ -118,6 +119,18 @@ class MainActivity : Activity() {
         phoneCard = timerCard()
         root.addView(phoneCard, matchWrap())
 
+        root.addView(sectionTitle("HANDY-DIAGNOSE"))
+        debugView = TextView(this).apply {
+            text = "Noch keine Timer-Diagnosedaten vorhanden."
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            setTextColor(muted)
+            setTextIsSelectable(true)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(surface, 14)
+        }
+        root.addView(debugView, matchWrap())
+
         root.addView(sectionTitle("GALAXY WATCH"))
         watchCard = timerCard()
         root.addView(watchCard, matchWrap())
@@ -182,8 +195,14 @@ class MainActivity : Activity() {
         connection.text = if (enabled) "●  Benachrichtigungszugriff aktiv" else "○  Benachrichtigungszugriff fehlt"
         connection.setTextColor(if (enabled) green else Color.rgb(255, 183, 91))
 
-        renderCard(phoneCard, prefs.getString("local_state", null), "Noch kein Handy-Timer erkannt")
+        val localState = prefs.getString("local_state", null)
+        renderCard(phoneCard, localState, "Noch kein Handy-Timer erkannt")
         renderCard(watchCard, prefs.getString("remote_state", null), "Noch kein Timer von der Uhr empfangen")
+        debugView.text = if (localState.isNullOrBlank()) {
+            "Noch keine Timer-Benachrichtigung empfangen."
+        } else {
+            runCatching { JSONObject(localState).toString(2) }.getOrElse { localState }
+        }
     }
 
     private fun renderCard(card: LinearLayout, raw: String?, empty: String) {
