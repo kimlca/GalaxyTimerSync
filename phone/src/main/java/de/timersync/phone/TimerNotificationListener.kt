@@ -21,10 +21,21 @@ class TimerNotificationListener : NotificationListenerService() {
         recordEvent("Listener-Service erstellt")
         Wearable.getMessageClient(this).addListener { message ->
             when (message.path) {
-                "/timer/command" -> runCatching {
+                "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
-                    val pending = actions.entries.firstOrNull { (label, _) -> matches(command, label) }?.value
-                    if (pending != null) pending.send() else Log.w(tag, "No matching Samsung Timer action for $command")
+                    recordEvent("Watch-Befehl empfangen: $command")
+                    val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    if (match == null) {
+                        recordEvent("Kein passender Samsung-Timer-Button für Befehl: $command")
+                        Log.w(tag, "No matching Samsung Timer action for $command")
+                    } else {
+                        runCatching { match.value.send() }
+                            .onSuccess { recordEvent("Samsung-Timer-Aktion ausgelöst: ${match.key}") }
+                            .onFailure {
+                                recordEvent("Fehler beim Auslösen der Timer-Aktion: ${it.javaClass.simpleName}")
+                                Log.e(tag, "Could not send Samsung Timer action", it)
+                            }
+                    }
                 }
                 "/timer/state" -> getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                     .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
@@ -46,7 +57,12 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!isTimerPackage(sbn.packageName)) return
+        if (!isTimerPackage(sbn.packageName)) {
+            val candidate = sbn.packageName.contains("timer", true) ||
+                sbn.packageName.contains("clock", true)
+            if (candidate) recordEvent("Uhr-/Timer-Benachrichtigung aus unbekanntem Paket: ${sbn.packageName}, ID=${sbn.id}")
+            return
+        }
         val n = sbn.notification ?: return
         recordEvent("Timer-Benachrichtigung empfangen: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
         actions.clear()
@@ -111,7 +127,7 @@ class TimerNotificationListener : NotificationListenerService() {
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         sendToWatch("/timer/state", data)
-        recordEvent("Timer-Daten gespeichert und an Watch gesendet; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}")
+        recordEvent("Timer-Daten erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}")
         Log.i(tag, "Samsung Timer notification captured: $data")
     }
 
@@ -164,9 +180,29 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun sendToWatch(path: String, payload: String) {
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node -> Wearable.getMessageClient(this).sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8)) }
-        }
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    recordEvent("Keine verbundene Watch gefunden; Übertragung nicht möglich")
+                } else {
+                    nodes.forEach { node ->
+                        recordEvent("Watch verbunden: ${node.displayName} (${node.id})")
+                        Wearable.getMessageClient(this)
+                            .sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8))
+                            .addOnSuccessListener {
+                                recordEvent("Daten erfolgreich an Watch übertragen")
+                            }
+                            .addOnFailureListener { error ->
+                                recordEvent("Übertragung an Watch fehlgeschlagen: ${error.javaClass.simpleName}")
+                                Log.e(tag, "Failed sending timer state to watch", error)
+                            }
+                    }
+                }
+            }
+            .addOnFailureListener { error ->
+                recordEvent("Verbindungsstatus der Watch konnte nicht ermittelt werden: ${error.javaClass.simpleName}")
+                Log.e(tag, "Could not get connected watch nodes", error)
+            }
     }
 
     private fun isTimerPackage(name: String) = name == "com.sec.android.app.clockpackage" || name == "com.samsung.android.watch.timer"
