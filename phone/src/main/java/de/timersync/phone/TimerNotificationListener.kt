@@ -41,6 +41,22 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
                 "/timer/state" -> getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                     .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
+                "/timer/command/result" -> {
+                    val result = String(message.data, Charsets.UTF_8)
+                    val parsed = runCatching { JSONObject(result) }.getOrNull()
+                    val command = parsed?.optString("command").orEmpty()
+                    val status = parsed?.optString("status").orEmpty()
+                    val action = parsed?.optString("action").orEmpty()
+                    val detail = parsed?.optString("detail").orEmpty()
+                    recordEvent(
+                        "Watch-Steuerung: Befehl=${command.ifBlank { "unbekannt" }}, Ergebnis=${status.ifBlank { "unbekannt" }}" +
+                            (if (action.isNotBlank()) ", Aktion=$action" else "") +
+                            (if (detail.isNotBlank()) ", Details=$detail" else "")
+                    )
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("last_watch_command_result", result)
+                        .apply()
+                }
             }
         }
     }
