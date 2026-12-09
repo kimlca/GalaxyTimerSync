@@ -519,14 +519,26 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun sendCommand(command: String) {
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node ->
-                Wearable.getMessageClient(this).sendMessage(
-                    node.id,
-                    "/timer/command",
-                    command.toByteArray()
-                )
+        DiagnosticLog.record(this, "phone", "Steuerung in Handy-App gedrückt: " + command)
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    DiagnosticLog.record(this, "phone", "Timer-Befehl nicht übertragen: keine verbundene Watch")
+                }
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(this).sendMessage(
+                        node.id,
+                        "/timer/command",
+                        command.toByteArray()
+                    ).addOnSuccessListener {
+                        DiagnosticLog.record(this, "phone", "Timer-Befehl '" + command + "' an Watch gesendet")
+                    }.addOnFailureListener { error ->
+                        DiagnosticLog.record(this, "phone", "Timer-Befehl '" + command + "' fehlgeschlagen: " + error.javaClass.simpleName)
+                    }
+                }
             }
-        }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(this, "phone", "Watch-Verbindung fehlgeschlagen: " + error.javaClass.simpleName)
+            }
     }
 }
