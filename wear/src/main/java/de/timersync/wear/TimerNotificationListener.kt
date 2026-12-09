@@ -80,7 +80,13 @@ class TimerNotificationListener : NotificationListenerService() {
                                     "Keine passende aktuelle Notification-Action oder RemoteViews-PendingIntent gefunden. " +
                                         "Accessibility-Beobachter aktiv=${isAccessibilityObserverEnabled()}; es wurde nichts angeklickt."
                                 )
-                        else -> runCatching {
+                        else -> {
+                            recordAction(
+                                "Passende Samsung-Aktion gefunden: ${match.key}",
+                                command, "action_found",
+                                "Methode=${if (match.key.startsWith("RemoteViews")) "remote_views_pending_intent" else "notification_action"}"
+                            )
+                            runCatching {
                             match.value.send()
                             actions.clear()
                             actionsUpdatedAtEpochMs = 0L
@@ -89,13 +95,18 @@ class TimerNotificationListener : NotificationListenerService() {
                                 .put("status", "pending_intent_sent")
                                 .put("action", match.key)
                                 .put("method", if (match.key.startsWith("RemoteViews")) "remote_views_pending_intent" else "notification_action")
+                                .put("actionFound", true)
+                                .put("pendingIntentSent", true)
                                 .put("detail", "PendingIntent.send ohne Exception; tatsächliche Timer-Statusänderung noch nicht bestätigt")
                         }.getOrElse { error ->
                             JSONObject()
                                 .put("command", command)
                                 .put("status", "error")
                                 .put("action", match.key)
+                                .put("actionFound", true)
+                                .put("pendingIntentSent", false)
                                 .put("detail", "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}")
+                        }
                         }
                     }.put("time", System.currentTimeMillis()).toString()
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
