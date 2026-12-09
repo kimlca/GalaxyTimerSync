@@ -72,31 +72,35 @@ class TimerNotificationListener : NotificationListenerService() {
                             .putBoolean("diagnostic_watch_start_pending", false)
                             .commit()
                         DiagnosticLog.record(
-                            this, "phone", "Watch-Abschlussbericht empfangen und gespeichert",
+                            this, "phone", "Watch-Abschlussbericht empfangen",
                             type = "diagnostic_transport", action = "final_report", result = if (stored) "persisted" else "persist_failed",
                             detail = "bytes=" + message.data.size + ", events=" + (parsed.optJSONArray("events")?.length() ?: 0)
                         )
-                        val ack = JSONObject()
-                            .put("sessionId", reportSessionId)
-                            .put("status", "received")
-                            .put("phoneReceivedAtEpochMs", System.currentTimeMillis())
-                            .put("reportBytes", message.data.size)
-                            .toString()
-                        Wearable.getMessageClient(this)
-                            .sendMessage(message.sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
-                            .addOnSuccessListener {
-                                DiagnosticLog.record(
-                                    this, "phone", "Empfangsbestätigung an Watch übertragen",
-                                    type = "diagnostic_transport", action = "final_report_ack", result = "sent"
-                                )
-                            }
-                            .addOnFailureListener { error ->
-                                DiagnosticLog.record(
-                                    this, "phone", "Empfangsbestätigung an Watch fehlgeschlagen: " + error.javaClass.simpleName,
-                                    type = "diagnostic_transport", action = "final_report_ack", result = "failed",
-                                    detail = error.message ?: ""
-                                )
-                            }
+                        if (stored) {
+                            val ack = JSONObject()
+                                .put("sessionId", reportSessionId)
+                                .put("status", "received")
+                                .put("phoneReceivedAtEpochMs", System.currentTimeMillis())
+                                .put("reportBytes", message.data.size)
+                                .toString()
+                            Wearable.getMessageClient(this)
+                                .sendMessage(message.sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
+                                .addOnSuccessListener {
+                                    DiagnosticLog.record(
+                                        this, "phone", "Empfangsbestätigung an Watch übertragen",
+                                        type = "diagnostic_transport", action = "final_report_ack", result = "sent"
+                                    )
+                                }
+                                .addOnFailureListener { error ->
+                                    DiagnosticLog.record(
+                                        this, "phone", "Empfangsbestätigung an Watch fehlgeschlagen: " + error.javaClass.simpleName,
+                                        type = "diagnostic_transport", action = "final_report_ack", result = "failed",
+                                        detail = error.message ?: ""
+                                    )
+                                }
+                        } else {
+                            recordEvent("Watch-Abschlussbericht konnte nicht dauerhaft gespeichert werden; keine Empfangsbestätigung gesendet")
+                        }
                     } else {
                         recordEvent("Veralteter oder ungültiger Watch-Abschlussbericht ignoriert; Sitzung passt nicht")
                     }
