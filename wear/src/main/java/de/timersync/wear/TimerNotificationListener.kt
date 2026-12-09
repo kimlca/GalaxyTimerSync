@@ -3,8 +3,11 @@ package de.timersync.wear
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.pm.ComponentInfo
 import android.content.pm.PackageManager
+import android.content.pm.ProviderInfo
+import android.content.pm.ServiceInfo
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -860,11 +863,18 @@ class TimerNotificationListener : NotificationListenerService() {
         fun componentList(items: Array<out ComponentInfo>?): JSONArray =
             JSONArray().apply {
                 items.orEmpty().forEach { component ->
+                    val permission = when (component) {
+                        is ActivityInfo -> component.permission
+                        is ServiceInfo -> component.permission
+                        is ProviderInfo -> listOfNotNull(component.readPermission, component.writePermission)
+                            .distinct().joinToString(",")
+                        else -> ""
+                    }
                     put(JSONObject()
                         .put("name", component.name ?: "")
                         .put("exported", component.exported)
                         .put("enabled", component.enabled)
-                        .put("permission", component.permission ?: "")
+                        .put("permission", permission ?: "")
                         .put("processName", component.processName ?: ""))
                 }
             }
