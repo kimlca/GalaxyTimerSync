@@ -40,8 +40,13 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         if (eventPackage != targetPackage) return
 
         val now = System.currentTimeMillis()
-        val rootCandidate = runCatching { rootInActiveWindow }.getOrNull()
-        val root = rootCandidate?.takeIf { it.packageName?.toString() == targetPackage }
+        val activeRoot = runCatching { rootInActiveWindow }.getOrNull()
+        val root = activeRoot?.takeIf { it.packageName?.toString() == targetPackage }
+            ?: runCatching {
+                windows.firstNotNullOfOrNull { window ->
+                    window.root?.takeIf { it.packageName?.toString() == targetPackage }
+                }
+            }.getOrNull()
         val nodes = JSONArray()
         var visited = 0
         if (root != null) {
@@ -116,7 +121,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         depth: Int,
         onCount: (Int) -> Unit
     ) {
-        if (output.length() >= 60 || depth > 12) return
+        if (output.length() >= 40 || depth > 12) return
         val bounds = Rect()
         runCatching { node.getBoundsInScreen(bounds) }
         val nodeJson = JSONObject()
@@ -132,7 +137,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("bounds", "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
             .put("actions", JSONArray().apply {
                 runCatching {
-                    node.actionList.take(6).forEach { action ->
+                    node.actionList.take(4).forEach { action ->
                         put(JSONObject()
                             .put("id", action.id)
                             .put("label", action.label?.toString()?.take(80).orEmpty()))
@@ -143,7 +148,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         onCount(output.length())
 
         for (index in 0 until node.childCount) {
-            if (output.length() >= 60) break
+            if (output.length() >= 40) break
             val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
             collectNodes(child, output, depth + 1, onCount)
         }
