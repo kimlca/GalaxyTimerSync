@@ -57,6 +57,10 @@ class MainActivity : Activity() {
                 ReleaseUpdater.check(this@MainActivity, "watch") { message -> updateStatus.text = message }
             }
         })
+        content.addView(Button(this).apply {
+            text = "Samsung-Timer öffnen"
+            setOnClickListener { openSamsungTimer() }
+        })
 
         state = TextView(this).apply {
             textSize = 13f
@@ -195,6 +199,37 @@ class MainActivity : Activity() {
             String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", hours, minutes, seconds)
         } else {
             String.format(java.util.Locale.GERMANY, "%02d:%02d", minutes, seconds)
+        }
+    }
+
+    private fun openSamsungTimer() {
+        val targetPackage = "com.samsung.android.watch.timer"
+        val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
+        if (launchIntent == null) {
+            DiagnosticLog.record(
+                this, "watch", "Samsung-Timer kann nicht direkt geöffnet werden: keine Launcher-Activity gefunden",
+                type = "timer_ui", action = "open", result = "launch_intent_missing",
+                detail = "package=$targetPackage"
+            )
+            state.text = "Samsung-Timer konnte nicht direkt geöffnet werden. Paket installiert, aber keine Launcher-Activity gefunden."
+            return
+        }
+
+        runCatching {
+            startActivity(launchIntent)
+        }.onSuccess {
+            DiagnosticLog.record(
+                this, "watch", "Originale Samsung-Timer-App geöffnet",
+                type = "timer_ui", action = "open", result = "launched",
+                detail = "package=$targetPackage"
+            )
+        }.onFailure { error ->
+            DiagnosticLog.record(
+                this, "watch", "Öffnen der Samsung-Timer-App fehlgeschlagen: " + error.javaClass.simpleName,
+                type = "timer_ui", action = "open", result = "failed",
+                detail = error.message ?: ""
+            )
+            state.text = "Samsung-Timer konnte nicht geöffnet werden: " + error.javaClass.simpleName
         }
     }
 
