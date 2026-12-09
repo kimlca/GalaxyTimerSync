@@ -257,10 +257,22 @@ class MainActivity : Activity() {
     }
 
     private fun toggleDiagnosticRecording() {
-        if (DiagnosticLog.isRecording(this)) stopDiagnosticRecording() else startDiagnosticRecording()
+        when {
+            DiagnosticLog.isRecording(this) -> stopDiagnosticRecording()
+            prefs.getBoolean("diagnostic_waiting_watch", false) &&
+                prefs.getString("watch_session_report", null).isNullOrBlank() ->
+                requestWatchFinalReportAgain()
+            else -> startDiagnosticRecording()
+        }
     }
 
     private fun startDiagnosticRecording() {
+        val pendingReport = prefs.getString("watch_session_report", null)
+        if (prefs.getBoolean("diagnostic_waiting_watch", false) && pendingReport.isNullOrBlank()) {
+            requestWatchFinalReportAgain()
+            Toast.makeText(this, "Die Watch-Antwort steht noch aus. Die Anforderung wird erneut gesendet.", Toast.LENGTH_LONG).show()
+            return
+        }
         val previousReport = prefs.getString("watch_session_report", null)
         val previousAck = prefs.getString("diagnostic_watch_ack_status", "not_sent")
         if (!previousReport.isNullOrBlank() && previousAck != "confirmed") {
@@ -297,15 +309,32 @@ class MainActivity : Activity() {
 
     private fun stopDiagnosticRecording() {
         DiagnosticLog.record(
-            this, "phone", "Diagnoseaufzeichnung auf dem Handy beendet",
-            type = "diagnostic_session", action = "stop", result = "stopped"
+            this, "phone", "Stopp angefordert; warte auf Watch-Abschlussbericht",
+            type = "diagnostic_session", action = "stop", result = "requested"
         )
         DiagnosticLog.stop(this)
         prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
-        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
-        if (sessionId.isNotBlank()) sendDiagnosticControl("stop", sessionId)
+        requestWatchFinalReportAgain(showToast = false)
         refreshDiagnosticControls()
-        Toast.makeText(this, "Aufzeichnung beendet – Abschlussbericht der Watch wird angefordert", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Aufzeichnung beendet – Watch-Abschlussbericht wird angefordert", Toast.LENGTH_LONG).show()
+    }
+
+    private fun requestWatchFinalReportAgain(showToast: Boolean = true) {
+        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+        if (sessionId.isBlank()) {
+            Toast.makeText(this, "Keine aktive Diagnose-Sitzung gefunden.", Toast.LENGTH_LONG).show()
+            return
+        }
+        prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
+        DiagnosticLog.record(
+            this, "phone", "Watch-Abschlussbericht erneut angefordert",
+            type = "diagnostic_transport", action = "stop", result = "retry_requested"
+        )
+        sendDiagnosticControl("stop", sessionId)
+        refreshDiagnosticControls()
+        if (showToast) {
+            Toast.makeText(this, "Stopp-Anforderung erneut an die Watch gesendet.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun sendDiagnosticControl(operation: String, sessionId: String) {
@@ -407,11 +436,18 @@ class MainActivity : Activity() {
         val recording = DiagnosticLog.isRecording(this)
         val waiting = prefs.getBoolean("diagnostic_waiting_watch", false)
         val watchReport = prefs.getString("watch_session_report", null)
-        diagnosticButton.text = if (recording) "Aufzeichnung beenden" else "Diagnose starten"
+        val waitingForReport = waiting && watchReport.isNullOrBlank()
+        diagnosticButton.text = when {
+            recording -> "Aufzeichnung beenden"
+            waitingForReport -> "Watch-Bericht erneut anfordern"
+            !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") != "confirmed" -> "Watch-Bericht bestätigen"
+            else -> "Diagnose starten"
+        }
         val watchStartPending = prefs.getBoolean("diagnostic_watch_start_pending", false)
         diagnosticStatus.text = when {
             recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
             recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
+            waitingForReport -> "Handy-Aufzeichnung beendet. Der Watch-Abschlussbericht fehlt noch. Tippe auf „Watch-Bericht erneut anfordern“, um den Stopp erneut zu übertragen."
             !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") != "confirmed" ->
                 "Watch-Bericht ist gespeichert; die endgültige Empfangsbestätigung steht noch aus."
             waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
