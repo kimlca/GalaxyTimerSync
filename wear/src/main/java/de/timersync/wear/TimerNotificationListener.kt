@@ -392,6 +392,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val payload = JSONObject()
             .put("command", command)
             .put("status", result)
+            .put("verificationSource", if (result == "state_changed") "samsung_notification_chronometer" else "unavailable")
             .put("detail", detail)
             .put("time", System.currentTimeMillis())
             .toString()
