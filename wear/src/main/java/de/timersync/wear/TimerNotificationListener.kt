@@ -257,7 +257,7 @@ class TimerNotificationListener : NotificationListenerService() {
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         verifyPendingCommandState(timerChronometerRunning)
         recordEvent("Timer-Benachrichtigung erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; Restzeitquelle=$remainingSource")
-        sendToPhone("/timer/state", data)
+        sendToPhone("/timer/state", compactTimerStateForTransport(data))
         sendWatchDiagnostic()
         Log.i(tag, "Samsung Timer notification captured: $data")
     }
@@ -803,7 +803,12 @@ class TimerNotificationListener : NotificationListenerService() {
             val active = runCatching {
                 activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
             }.getOrDefault(emptyList())
-            val eventArray = DiagnosticLog.recentEvents(this)
+            val allRecentEvents = DiagnosticLog.recentEvents(this)
+            val eventArray = JSONArray().apply {
+                for (index in maxOf(0, allRecentEvents.length() - 100) until allRecentEvents.length()) {
+                    allRecentEvents.optJSONObject(index)?.let { put(JSONObject(it.toString())) }
+                }
+            }
             val localState = prefs.getString("local_state", null)
             val remoteState = prefs.getString("remote_state", null)
             val report = JSONObject()
@@ -821,20 +826,56 @@ class TimerNotificationListener : NotificationListenerService() {
                             .put("key", item.key))
                     }
                 })
-                .put("localTimer", localState?.let {
-                    runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it) }
-                } ?: JSONObject.NULL)
-                .put("phoneTimer", remoteState?.let {
-                    runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it) }
-                } ?: JSONObject.NULL)
+                .put("localTimer", compactTimerState(localState))
+                .put("phoneTimer", compactTimerState(remoteState))
                 .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
                 .put("events", eventArray)
                 .put("eventsDroppedInSession", DiagnosticLog.sessionDroppedCount(this))
+                .put("eventsOmittedFromSnapshot", maxOf(0, allRecentEvents.length() - eventArray.length()))
                 .put("createdAtEpochMs", System.currentTimeMillis())
             sendToPhone("/diagnostics/watch", report.toString())
         }.onFailure { error ->
             Log.e(tag, "Could not assemble watch diagnostics", error)
         }
+    }
+
+    private fun compactTimerStateForTransport(raw: String): String {
+        return compactTimerState(raw).toString()
+    }
+
+    private fun compactTimerState(raw: String?): JSONObject {
+        if (raw.isNullOrBlank()) return JSONObject.NULL as JSONObject
+        val source = runCatching { JSONObject(raw) }.getOrElse {
+            return JSONObject().put("raw", raw.take(4000))
+        }
+        val allowedKeys = listOf(
+            "source", "status", "package", "title", "text", "bigText", "subText", "infoText",
+            "summaryText", "secondaryInfo", "timerDisplayText", "timerChronometerRunning",
+            "timerChronometerViewAvailable", "timerExpandChronometerViewAvailable",
+            "timerExpandChronometerPosition", "timerType", "timerChronometerBaseElapsedRealtime",
+            "remainingAtCaptureMs", "capturedAtEpochMs", "remainingSource", "ticker", "when",
+            "postTime", "id", "tag", "key", "category", "flags", "ongoing", "usesChronometer",
+            "chronometerCountDown", "chronometerBase", "progress", "progressMax",
+            "progressIndeterminate", "actions", "extraKeys", "remoteViewActionCandidates",
+            "cardRemoteViewActionDump", "expandRemoteViewActionDump",
+            "notificationContentIntent", "notificationFlags", "notificationCategory",
+            "notificationChannelId", "notificationKey", "postedAt"
+        )
+        val compact = JSONObject().apply {
+            allowedKeys.forEach { key -> if (source.has(key)) put(key, source.opt(key)) }
+            put("transportReduced", true)
+            put("transportOriginalBytes", raw.toByteArray(Charsets.UTF_8).size)
+        }
+        if (compact.toString().toByteArray(Charsets.UTF_8).size > 60 * 1024) {
+            compact.remove("cardRemoteViewActionDump")
+            compact.remove("expandRemoteViewActionDump")
+            compact.put("transportActionDumpsOmitted", true)
+        }
+        if (compact.toString().toByteArray(Charsets.UTF_8).size > 60 * 1024) {
+            compact.remove("remoteViewActionCandidates")
+            compact.put("transportActionCandidatesOmitted", true)
+        }
+        return compact
     }
 
     private fun bundleToJson(bundle: Bundle): JSONObject {
