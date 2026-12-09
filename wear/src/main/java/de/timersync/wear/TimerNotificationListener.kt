@@ -81,7 +81,6 @@ class TimerNotificationListener : NotificationListenerService() {
                                         "Accessibility-Beobachter aktiv=${isAccessibilityObserverEnabled()}; es wurde nichts angeklickt."
                                 )
                         else -> runCatching {
-                        runCatching {
                             match.value.send()
                             actions.clear()
                             actionsUpdatedAtEpochMs = 0L
