@@ -4,9 +4,15 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Chronometer
+import android.widget.FrameLayout
+import android.widget.RemoteViews
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,10 +88,29 @@ class TimerNotificationListener : NotificationListenerService() {
         val nowBarData = customDisplay?.get("nowBarData") as? Bundle
         val timerDisplayText = nowBarData?.get("cardContents")?.toString()?.trim().orEmpty()
         val timerChronometerRunning = nowBarData?.getBoolean("cardChronometerIsRunning", false) ?: false
-        val timerChronometerViewAvailable = nowBarData?.get("cardChronometerRemoteView") != null
-        val timerExpandChronometerViewAvailable = nowBarData?.get("expandChronometerRemoteView") != null
+        val cardChronometerRemoteViews = nowBarData?.get("cardChronometerRemoteView") as? RemoteViews
+        val expandChronometerRemoteViews = nowBarData?.get("expandChronometerRemoteView") as? RemoteViews
+        val timerChronometerViewAvailable = cardChronometerRemoteViews != null
+        val timerExpandChronometerViewAvailable = expandChronometerRemoteViews != null
         val timerExpandChronometerPosition = nowBarData?.getInt("expandChronometerPosition", -1) ?: -1
         val timerType = nowBarData?.getInt("type", -1) ?: -1
+        val timerChronometerBaseElapsedRealtime = findChronometerBase(
+            cardChronometerRemoteViews ?: expandChronometerRemoteViews
+        )
+        val capturedAtEpochMs = System.currentTimeMillis()
+        val remainingAtCaptureMs = if (
+            timerChronometerRunning &&
+            timerChronometerBaseElapsedRealtime > SystemClock.elapsedRealtime()
+        ) {
+            timerChronometerBaseElapsedRealtime - SystemClock.elapsedRealtime()
+        } else {
+            -1L
+        }
+        val remainingSource = if (remainingAtCaptureMs >= 0L) {
+            "samsung_remoteviews_chronometer"
+        } else {
+            "unavailable"
+        }
         val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
         val extraValues = JSONObject()
         extras.keySet().sorted().forEach { key ->
@@ -113,6 +138,10 @@ class TimerNotificationListener : NotificationListenerService() {
             put("timerExpandChronometerViewAvailable", timerExpandChronometerViewAvailable)
             put("timerExpandChronometerPosition", timerExpandChronometerPosition)
             put("timerType", timerType)
+            put("timerChronometerBaseElapsedRealtime", timerChronometerBaseElapsedRealtime)
+            put("remainingAtCaptureMs", remainingAtCaptureMs)
+            put("capturedAtEpochMs", capturedAtEpochMs)
+            put("remainingSource", remainingSource)
             put("ticker", n.tickerText?.toString().orEmpty())
             put("when", n.`when`)
             put("postTime", sbn.postTime)
@@ -160,6 +189,31 @@ class TimerNotificationListener : NotificationListenerService() {
             .toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
         sendToPhone("/timer/state", stopped)
+    }
+
+    private fun findChronometerBase(remoteViews: RemoteViews?): Long {
+        if (remoteViews == null) return -1L
+        return runCatching {
+            val root = remoteViews.apply(this, FrameLayout(this))
+            findChronometerBase(root)
+        }.onFailure { error ->
+            Log.w(tag, "Samsung Timer RemoteViews could not be rendered", error)
+        }.getOrDefault(-1L)
+    }
+
+    private fun findChronometerBase(view: View): Long {
+        if (view is Chronometer) {
+            val base = view.base
+            view.stop()
+            return base
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                val base = findChronometerBase(view.getChildAt(index))
+                if (base > 0L) return base
+            }
+        }
+        return -1L
     }
 
     private fun bundleToJson(bundle: Bundle): JSONObject {
