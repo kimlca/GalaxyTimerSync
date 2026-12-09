@@ -132,6 +132,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             type = "diagnostic_transport", action = "final_report_ack", result = "confirmed",
             detail = "sessionId=$confirmedSession"
         )
+        DiagnosticLog.finishTransportCapture(this)
     }
 
     private fun receiveWatchStatus(raw: String) {
