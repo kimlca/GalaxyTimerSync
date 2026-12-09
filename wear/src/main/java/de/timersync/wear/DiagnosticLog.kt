@@ -25,6 +25,7 @@ object DiagnosticLog {
     private const val TABLE = "events"
     private const val MAX_ROLLING_EVENTS = 300
     private const val MAX_SESSION_EVENTS = 300
+    private const val MAX_STORED_SESSIONS = 5
     private const val PRE_ROLL_MS = 30_000L
 
     private class Store(context: Context) : SQLiteOpenHelper(
@@ -171,6 +172,7 @@ object DiagnosticLog {
                 copied++
             }
             prune(db, sessionId, MAX_SESSION_EVENTS)
+            pruneOldSessions(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -258,6 +260,16 @@ object DiagnosticLog {
             "_id NOT IN (SELECT _id FROM $TABLE WHERE session_id = ? ORDER BY _id DESC LIMIT ?)"
             + " AND session_id = ?",
             arrayOf(sessionId, max.toString(), sessionId)
+        )
+    }
+
+    private fun pruneOldSessions(db: SQLiteDatabase) {
+        db.delete(
+            TABLE,
+            "session_id <> '' AND session_id NOT IN (" +
+                "SELECT session_id FROM $TABLE WHERE session_id <> '' " +
+                "GROUP BY session_id ORDER BY MAX(_id) DESC LIMIT ?)",
+            arrayOf(MAX_STORED_SESSIONS.toString())
         )
     }
 
