@@ -103,7 +103,12 @@ class TimerNotificationListener : NotificationListenerService() {
                 "/diagnostics/watch/ack" -> {
                     val ack = runCatching { JSONObject(String(message.data, Charsets.UTF_8)) }.getOrNull()
                     val ackSession = ack?.optString("sessionId").orEmpty()
-                    if (ackSession.isNotBlank() && ackSession == DiagnosticLog.sessionId(this)) {
+                    val savedReport = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                        .getString("diagnostic_final_report", null)
+                    val savedSession = savedReport?.let {
+                        runCatching { JSONObject(it).optString("sessionId") }.getOrDefault("")
+                    }.orEmpty()
+                    if (ackSession.isNotBlank() && ackSession == savedSession) {
                         getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                             .putBoolean("diagnostic_final_acknowledged", true)
                             .putLong("diagnostic_final_ack_at", System.currentTimeMillis())
