@@ -33,20 +33,21 @@ class TimerNotificationListener : NotificationListenerService() {
             when (message.path) {
                 "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
-                    recordEvent("Handy-Befehl empfangen: $command")
+                    recordAction("Handy-Befehl empfangen: $command", command, "received")
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     val result = if (match == null) {
                         JSONObject()
                             .put("command", command)
                             .put("status", "no_action")
-                            .put("detail", "Keine passende Samsung-Timer-Aktion in der Watch-Benachrichtigung")
+                            .put("detail", "Weder Notification.Action noch eindeutig zuordenbare Samsung-RemoteViews-Aktion gefunden")
                     } else {
                         runCatching {
                             match.value.send()
                             JSONObject()
                                 .put("command", command)
-                                .put("status", "sent")
+                                .put("status", "pending_intent_sent")
                                 .put("action", match.key)
+                                .put("detail", "PendingIntent.send ohne Exception; tatsächliche Timer-Statusänderung noch nicht bestätigt")
                         }.getOrElse { error ->
                             JSONObject()
                                 .put("command", command)
@@ -58,8 +59,14 @@ class TimerNotificationListener : NotificationListenerService() {
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                         .putString("last_phone_command_result", result)
                         .apply()
-                    val status = JSONObject(result).optString("status")
-                    recordEvent("Handy-Steuerung: Befehl=$command, Ergebnis=$status")
+                    val parsedResult = JSONObject(result)
+                    val status = parsedResult.optString("status")
+                    recordAction(
+                        "Handy-Steuerung: Befehl=$command, Ergebnis=$status",
+                        command,
+                        status,
+                        parsedResult.optString("detail")
+                    )
                     Wearable.getMessageClient(this)
                         .sendMessage(message.sourceNodeId, "/timer/command/result", result.toByteArray(Charsets.UTF_8))
                         .addOnFailureListener { error ->
@@ -98,6 +105,7 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         messageListener = listener
         Wearable.getMessageClient(this).addListener(listener)
+        resendPendingFinalReport()
     }
 
     override fun onDestroy() {
@@ -442,6 +450,13 @@ class TimerNotificationListener : NotificationListenerService() {
         )
     }
 
+    private fun recordAction(message: String, action: String, result: String, detail: String = "") {
+        DiagnosticLog.record(
+            this, "watch", message,
+            type = "timer_control", action = action, result = result, detail = detail
+        )
+    }
+
     private fun handleDiagnosticControl(sourceNodeId: String, raw: String) {
         val command = runCatching { JSONObject(raw) }.getOrNull() ?: return
         val operation = command.optString("operation")
@@ -647,8 +662,7 @@ class TimerNotificationListener : NotificationListenerService() {
             val active = runCatching {
                 activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
             }.getOrDefault(emptyList())
-            val eventArray = runCatching { JSONArray(prefs.getString("diagnostic_events", "[]")) }
-                .getOrElse { JSONArray() }
+            val eventArray = DiagnosticLog.recentEvents(this)
             val localState = prefs.getString("local_state", null)
             val remoteState = prefs.getString("remote_state", null)
             val report = JSONObject()
@@ -674,6 +688,7 @@ class TimerNotificationListener : NotificationListenerService() {
                 } ?: JSONObject.NULL)
                 .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
                 .put("events", eventArray)
+                .put("eventsDroppedInSession", DiagnosticLog.sessionDroppedCount(this))
                 .put("createdAtEpochMs", System.currentTimeMillis())
             sendToPhone("/diagnostics/watch", report.toString())
         }.onFailure { error ->
