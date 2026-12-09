@@ -36,6 +36,7 @@ class TimerNotificationListener : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         recordEvent("Listener-Service erstellt")
+        DiagnosticLog.advertiseCapability(this, "watch")
         sendWatchDiagnostic()
         val listener = MessageClient.OnMessageReceivedListener { message ->
             when (message.path) {
