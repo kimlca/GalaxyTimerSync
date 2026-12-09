@@ -198,14 +198,26 @@ class MainActivity : Activity() {
     }
 
     private fun sendCommand(command: String) {
-        Wearable.getNodeClient(this).connectedNodes.addOnSuccessListener { nodes ->
-            nodes.forEach { node ->
-                Wearable.getMessageClient(this).sendMessage(
-                    node.id,
-                    "/timer/command",
-                    command.toByteArray()
-                )
+        DiagnosticLog.record(this, "watch", "Steuerung in Watch-App gedrückt: " + command)
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    DiagnosticLog.record(this, "watch", "Timer-Befehl nicht übertragen: kein verbundenes Handy")
+                }
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(this).sendMessage(
+                        node.id,
+                        "/timer/command",
+                        command.toByteArray()
+                    ).addOnSuccessListener {
+                        DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' an Handy gesendet")
+                    }.addOnFailureListener { error ->
+                        DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' fehlgeschlagen: " + error.javaClass.simpleName)
+                    }
+                }
             }
-        }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(this, "watch", "Handy-Verbindung fehlgeschlagen: " + error.javaClass.simpleName)
+            }
     }
 }
