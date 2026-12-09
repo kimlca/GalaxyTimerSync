@@ -1,0 +1,172 @@
+package de.timersync.wear
+
+import android.accessibilityservice.AccessibilityService
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.graphics.Rect
+import android.util.Log
+import com.google.android.gms.wearable.Wearable
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Read-only observer for Samsung's native Watch Timer UI.
+ * It never clicks, scrolls, focuses, or otherwise changes the UI.
+ */
+class SamsungTimerAccessibilityService : AccessibilityService() {
+    private val tag = "TimerSyncA11y"
+    private val targetPackage = "com.samsung.android.watch.timer"
+    private var lastFingerprint = ""
+    private var lastRecordedAt = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        DiagnosticLog.record(
+            this, "watch", "Accessibility-Beobachter verbunden",
+            type = "accessibility_observation", action = "service", result = "connected",
+            detail = "Nur lesend; Zielpaket=$targetPackage"
+        )
+        getSharedPreferences("sync", MODE_PRIVATE).edit()
+            .putBoolean("accessibility_observer_connected", true)
+            .commit()
+        sendStatusSnapshot("service_connected")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val eventPackage = event.packageName?.toString().orEmpty()
+        if (eventPackage != targetPackage) return
+
+        val now = System.currentTimeMillis()
+        val root = runCatching { rootInActiveWindow }.getOrNull()
+        val nodes = JSONArray()
+        var visited = 0
+        if (root != null) {
+            collectNodes(root, nodes, 0) { count -> visited = count }
+        }
+
+        val eventText = event.text.orEmpty().joinToString(" ").take(300)
+        val snapshot = JSONObject()
+            .put("package", eventPackage)
+            .put("eventType", AccessibilityEvent.eventTypeToString(event.eventType))
+            .put("eventClass", event.className?.toString().orEmpty())
+            .put("eventText", eventText)
+            .put("windowId", event.windowId)
+            .put("rootAvailable", root != null)
+            .put("nodeCount", visited)
+            .put("nodes", nodes)
+            .put("capturedAtEpochMs", now)
+
+        val serialized = snapshot.toString()
+        val fingerprint = serialized.hashCode().toString()
+        val changed = fingerprint != lastFingerprint
+        if (!changed && now - lastRecordedAt < 2_000L) return
+
+        lastFingerprint = fingerprint
+        lastRecordedAt = now
+        getSharedPreferences("sync", MODE_PRIVATE).edit()
+            .putString("accessibility_last_snapshot", serialized)
+            .putLong("accessibility_last_snapshot_at", now)
+            .commit()
+
+        val summary = buildString {
+            append(snapshot.optString("eventType"))
+            append("; nodes=").append(visited)
+            if (eventText.isNotBlank()) append("; eventText=").append(eventText)
+        }
+        DiagnosticLog.record(
+            this, "watch", "Samsung-Timer-Oberfläche beobachtet",
+            type = "accessibility_observation",
+            action = snapshot.optString("eventType"),
+            result = if (root != null) "snapshot_captured" else "window_unavailable",
+            detail = (summary + "\n" + serialized).take(7_500)
+        )
+        sendSnapshotToPhone(snapshot)
+    }
+
+    override fun onInterrupt() {
+        DiagnosticLog.record(
+            this, "watch", "Accessibility-Beobachter unterbrochen",
+            type = "accessibility_observation", action = "service", result = "interrupted"
+        )
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        getSharedPreferences("sync", MODE_PRIVATE).edit()
+            .putBoolean("accessibility_observer_connected", false)
+            .commit()
+        DiagnosticLog.record(
+            this, "watch", "Accessibility-Beobachter getrennt",
+            type = "accessibility_observation", action = "service", result = "disconnected"
+        )
+        return super.onUnbind(intent)
+    }
+
+    private fun collectNodes(
+        node: AccessibilityNodeInfo,
+        output: JSONArray,
+        depth: Int,
+        onCount: (Int) -> Unit
+    ) {
+        if (output.length() >= 80 || depth > 12) return
+        val bounds = Rect()
+        runCatching { node.getBoundsInScreen(bounds) }
+        val nodeJson = JSONObject()
+            .put("depth", depth)
+            .put("class", node.className?.toString().orEmpty())
+            .put("text", node.text?.toString()?.take(160).orEmpty())
+            .put("description", node.contentDescription?.toString()?.take(160).orEmpty())
+            .put("viewId", node.viewIdResourceName ?: "")
+            .put("clickable", node.isClickable)
+            .put("longClickable", node.isLongClickable)
+            .put("enabled", node.isEnabled)
+            .put("focusable", node.isFocusable)
+            .put("bounds", "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
+            .put("actions", JSONArray().apply {
+                runCatching {
+                    node.actionList.take(12).forEach { action ->
+                        put(JSONObject()
+                            .put("id", action.id)
+                            .put("label", action.label?.toString().orEmpty()))
+                    }
+                }
+            })
+        output.put(nodeJson)
+        onCount(output.length())
+
+        for (index in 0 until node.childCount) {
+            if (output.length() >= 80) break
+            val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+            collectNodes(child, output, depth + 1, onCount)
+        }
+    }
+
+    private fun sendStatusSnapshot(status: String) {
+        val snapshot = JSONObject()
+            .put("accessibilityObserver", JSONObject()
+                .put("status", status)
+                .put("package", targetPackage)
+                .put("capturedAtEpochMs", System.currentTimeMillis()))
+        sendSnapshotToPhone(snapshot)
+    }
+
+    private fun sendSnapshotToPhone(snapshot: JSONObject) {
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(this)
+                        .sendMessage(
+                            node.id,
+                            "/diagnostics/watch",
+                            snapshot.toString().toByteArray(Charsets.UTF_8)
+                        )
+                        .addOnFailureListener { error ->
+                            Log.w(tag, "Could not send accessibility snapshot to phone", error)
+                        }
+                }
+            }
+            .addOnFailureListener { error ->
+                Log.w(tag, "Could not find connected phone for accessibility snapshot", error)
+            }
+    }
+}
