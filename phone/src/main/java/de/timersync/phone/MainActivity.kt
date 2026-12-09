@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        DiagnosticLog.advertiseCapability(this, "phone")
 
         // Android 15+ draws app content edge-to-edge. Apply system-bar insets
         // so the title and first card never sit underneath the status bar.
