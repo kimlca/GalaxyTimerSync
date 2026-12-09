@@ -143,7 +143,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         onCount(output.length())
 
         for (index in 0 until node.childCount) {
-            if (output.length() >= 80) break
+            if (output.length() >= 60) break
             val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
             collectNodes(child, output, depth + 1, onCount)
         }
