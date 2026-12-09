@@ -53,14 +53,17 @@ class TimerNotificationListener : NotificationListenerService() {
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                         .putString("watch_session_report", report)
                         .putBoolean("diagnostic_waiting_watch", false)
+                        .putBoolean("diagnostic_watch_start_pending", false)
                         .apply()
                     recordEvent("Abschlussbericht der Watch empfangen")
                 }
                 "/diagnostics/watch/status" -> {
                     val status = String(message.data, Charsets.UTF_8)
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                    val statusValue = runCatching { JSONObject(status).optString("status") }.getOrDefault("")
+                    val editor = getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                         .putString("watch_diagnostic_status", status)
-                        .apply()
+                    if (statusValue == "recording") editor.putBoolean("diagnostic_watch_start_pending", false)
+                    editor.apply()
                     recordEvent("Watch-Diagnose-Status empfangen: $status")
                 }
                 "/timer/command/result" -> {
