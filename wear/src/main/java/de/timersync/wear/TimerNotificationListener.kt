@@ -81,32 +81,37 @@ class TimerNotificationListener : NotificationListenerService() {
                                         "Accessibility-Beobachter aktiv=${isAccessibilityObserverEnabled()}; es wurde nichts angeklickt."
                                 )
                         else -> {
+                            val actionMethod = if (match.key.startsWith("RemoteViews")) {
+                                "remote_views_pending_intent"
+                            } else {
+                                "notification_action"
+                            }
                             recordAction(
                                 "Passende Samsung-Aktion gefunden: ${match.key}",
-                                command, "action_found",
-                                "Methode=${if (match.key.startsWith("RemoteViews")) "remote_views_pending_intent" else "notification_action"}"
+                                command, "action_found", "Methode=$actionMethod"
                             )
                             runCatching {
-                            match.value.send()
-                            actions.clear()
-                            actionsUpdatedAtEpochMs = 0L
-                            JSONObject()
-                                .put("command", command)
-                                .put("status", "pending_intent_sent")
-                                .put("action", match.key)
-                                .put("method", if (match.key.startsWith("RemoteViews")) "remote_views_pending_intent" else "notification_action")
-                                .put("actionFound", true)
-                                .put("pendingIntentSent", true)
-                                .put("detail", "PendingIntent.send ohne Exception; tatsächliche Timer-Statusänderung noch nicht bestätigt")
-                        }.getOrElse { error ->
-                            JSONObject()
-                                .put("command", command)
-                                .put("status", "error")
-                                .put("action", match.key)
-                                .put("actionFound", true)
-                                .put("pendingIntentSent", false)
-                                .put("detail", "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}")
-                        }
+                                match.value.send()
+                                actions.clear()
+                                actionsUpdatedAtEpochMs = 0L
+                                JSONObject()
+                                    .put("command", command)
+                                    .put("status", "pending_intent_sent")
+                                    .put("action", match.key)
+                                    .put("method", actionMethod)
+                                    .put("actionFound", true)
+                                    .put("pendingIntentSent", true)
+                                    .put("detail", "PendingIntent.send ohne Exception; tatsächliche Timer-Statusänderung noch nicht bestätigt")
+                            }.getOrElse { error ->
+                                JSONObject()
+                                    .put("command", command)
+                                    .put("status", "error")
+                                    .put("action", match.key)
+                                    .put("method", actionMethod)
+                                    .put("actionFound", true)
+                                    .put("pendingIntentSent", false)
+                                    .put("detail", "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}")
+                            }
                         }
                     }.put("time", System.currentTimeMillis()).toString()
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
