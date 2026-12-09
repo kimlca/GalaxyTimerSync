@@ -118,6 +118,9 @@ class TimerNotificationListener : NotificationListenerService() {
         val timerChronometerBaseElapsedRealtime = findChronometerBase(
             cardChronometerRemoteViews ?: expandChronometerRemoteViews
         )
+        val remoteViewActionCandidates = JSONArray()
+        addRemoteViewActions(cardChronometerRemoteViews, "card", newActions, actionLabels, remoteViewActionCandidates)
+        addRemoteViewActions(expandChronometerRemoteViews, "expand", newActions, actionLabels, remoteViewActionCandidates)
         val capturedAtEpochMs = System.currentTimeMillis()
         val remainingAtCaptureMs = if (
             timerChronometerRunning &&
@@ -162,6 +165,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("timerChronometerBaseElapsedRealtime", timerChronometerBaseElapsedRealtime)
             put("cardRemoteViewActionDump", remoteViewsActionDump(cardChronometerRemoteViews))
             put("expandRemoteViewActionDump", remoteViewsActionDump(expandChronometerRemoteViews))
+            put("remoteViewActionCandidates", remoteViewActionCandidates)
             put("notificationContentIntent", n.contentIntent?.let {
                 JSONObject()
                     .put("creatorPackage", it.creatorPackage)
@@ -221,6 +225,115 @@ class TimerNotificationListener : NotificationListenerService() {
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
         sendToPhone("/timer/state", stopped)
         sendWatchDiagnostic()
+    }
+
+    /**
+     * Extract only Samsung RemoteViews click PendingIntents whose associated
+     * view text, content description or resource name identifies a known
+     * timer operation. Unknown controls are logged but never invoked.
+     */
+    private fun addRemoteViewActions(
+        remoteViews: RemoteViews?,
+        containerName: String,
+        target: MutableMap<String, PendingIntent>,
+        labels: MutableList<String>,
+        diagnostic: JSONArray
+    ) {
+        if (remoteViews == null) return
+        val root = runCatching { remoteViews.apply(this, FrameLayout(this)) }.getOrNull()
+        if (root == null) {
+            diagnostic.put(JSONObject().put("container", containerName).put("error", "RemoteViews inflate failed"))
+            return
+        }
+
+        val rawActions = runCatching {
+            val field = RemoteViews::class.java.getDeclaredField("mActions").apply { isAccessible = true }
+            field.get(remoteViews) as? List<*> ?: emptyList<Any>()
+        }.getOrElse { error ->
+            diagnostic.put(
+                JSONObject()
+                    .put("container", containerName)
+                    .put("reflectionError", error.javaClass.simpleName + ": " + (error.message ?: ""))
+            )
+            return
+        }
+
+        rawActions.forEach { actionObject ->
+            if (actionObject == null) return@forEach
+            var pendingIntent: PendingIntent? = null
+            var viewId = -1
+            var currentClass: Class<*>? = actionObject.javaClass
+            while (currentClass != null && currentClass != Any::class.java) {
+                currentClass.declaredFields.forEach { field ->
+                    runCatching {
+                        field.isAccessible = true
+                        val value = field.get(actionObject)
+                        when {
+                            value is PendingIntent -> pendingIntent = value
+                            value is Number && field.name.contains("view", true) &&
+                                field.name.contains("id", true) -> viewId = value.toInt()
+                        }
+                    }
+                }
+                currentClass = currentClass.superclass
+            }
+            if (pendingIntent == null) return@forEach
+
+            val targetView = if (viewId > 0) runCatching { root.findViewById<View>(viewId) }.getOrNull() else null
+            val viewText = collectViewText(targetView)
+            val resourceName = if (viewId > 0) {
+                runCatching { resources.getResourceEntryName(viewId) }.getOrDefault("")
+            } else ""
+            val clues = listOf(viewText, resourceName)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" ")
+            val operation = when {
+                matches("pause", clues) -> "pause"
+                matches("resume", clues) -> "resume"
+                matches("cancel", clues) -> "cancel"
+                else -> ""
+            }
+
+            val item = JSONObject()
+                .put("container", containerName)
+                .put("actionClass", actionObject.javaClass.name)
+                .put("viewId", viewId)
+                .put("resourceName", resourceName)
+                .put("viewText", viewText)
+                .put("detectedOperation", operation)
+                .put("creatorPackage", pendingIntent!!.creatorPackage)
+                .put("creatorUid", pendingIntent!!.creatorUid)
+                .put("usable", operation.isNotBlank())
+            diagnostic.put(item)
+
+            if (operation.isNotBlank()) {
+                val label = "RemoteViews $containerName $operation ($resourceName)"
+                target[label] = pendingIntent!!
+                labels += label
+                recordEvent("Samsung-RemoteViews-Steueraktion erkannt: $label")
+            } else {
+                recordEvent("Samsung-RemoteViews-PendingIntent gefunden, aber nicht sicher zuordenbar: viewId=$viewId, Text=$viewText, Ressource=$resourceName")
+            }
+        }
+    }
+
+    private fun collectViewText(view: View?): String {
+        if (view == null) return ""
+        val values = mutableListOf<String>()
+        if (view.contentDescription?.isNotBlank() == true) {
+            values += view.contentDescription.toString()
+        }
+        if (view is android.widget.TextView && view.text?.isNotBlank() == true) {
+            values += view.text.toString()
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                val childText = collectViewText(view.getChildAt(index))
+                if (childText.isNotBlank()) values += childText
+            }
+        }
+        return values.distinct().joinToString(" ").take(300)
     }
 
     private fun remoteViewsActionDump(remoteViews: RemoteViews?): JSONArray {
