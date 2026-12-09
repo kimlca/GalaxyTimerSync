@@ -278,7 +278,8 @@ class TimerNotificationListener : NotificationListenerService() {
         if (pendingVerifiedCommand == "cancel") {
             completePendingCommandVerification(
                 "state_changed",
-                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt"
+                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt",
+                "notification_removed"
             )
         }
         val stopped = JSONObject()
@@ -347,7 +348,8 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
                 completePendingCommandVerification(
                     status,
-                    "Innerhalb von 5 Sekunden wurde keine eindeutige Statusänderung erkannt. Das beweist nicht, dass Samsung den Klick ignoriert hat."
+                    "Innerhalb von 5 Sekunden wurde keine eindeutige Änderung der Benachrichtigungs-Aktionen erkannt. Das beweist nicht, dass Samsung den Klick ignoriert hat.",
+                    if (pendingCommandBaselineRunning == null) "unavailable" else "notification_action_labels"
                 )
             }
         }
@@ -368,12 +370,17 @@ class TimerNotificationListener : NotificationListenerService() {
         if (confirmed) {
             completePendingCommandVerification(
                 "state_changed",
-                "Samsung-Aktionsstatus wechselte von $baseline zu $current"
+                "Die verfügbaren Samsung-Benachrichtigungsaktionen zeigen jetzt einen anderen Zustand: $baseline → $current",
+                "notification_action_labels"
             )
         }
     }
 
-    private fun completePendingCommandVerification(status: String, detail: String) {
+    private fun completePendingCommandVerification(
+        status: String,
+        detail: String,
+        verificationSource: String = "notification_action_labels"
+    ) {
         val command = pendingVerifiedCommand
         if (command.isBlank()) return
         pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
@@ -382,6 +389,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val payload = JSONObject()
             .put("command", command)
             .put("status", status)
+            .put("verificationSource", verificationSource)
             .put("detail", detail)
             .put("time", System.currentTimeMillis())
             .toString()
