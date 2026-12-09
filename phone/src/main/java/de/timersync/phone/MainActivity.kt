@@ -261,6 +261,7 @@ class MainActivity : Activity() {
             .remove("watch_session_report")
             .remove("watch_diagnostic")
             .remove("watch_diagnostic_status")
+            .remove("diagnostic_watch_ack_status")
             .putBoolean("diagnostic_waiting_watch", false)
             .putBoolean("diagnostic_watch_start_pending", true)
             .putString("diagnostic_session_id", sessionId)
@@ -438,7 +439,13 @@ class MainActivity : Activity() {
                 else -> "regulär gestartet und beendet"
             })
             appendLine("Watch-Ereignisquelle: " + watchReport?.optString("eventsSource", "unbekannt"))
-            appendLine("Watch-Diagnose-ACK: " + if (watchReport != null) "Handy hat den Bericht gespeichert und eine Empfangsbestätigung gesendet" else "nicht verfügbar")
+            val ackStatus = prefs.getString("diagnostic_watch_ack_status", "not_sent")
+            appendLine("Watch-Diagnose-ACK: " + when (ackStatus) {
+                "sent" -> "Watch-Empfang bestätigt"
+                "pending" -> "Bericht gespeichert; Bestätigung wird noch übertragen"
+                "failed" -> "Bericht gespeichert; Bestätigung fehlgeschlagen – Watch kann erneut senden"
+                else -> "keine Bestätigung übermittelt"
+            })
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
             if (warningEvents.isEmpty()) {
                 appendLine("Keine eindeutigen Übertragungs- oder Aktionsfehler anhand der protokollierten Texte erkannt.")
