@@ -391,9 +391,9 @@ class TimerNotificationListener : NotificationListenerService() {
 
         rawActions.forEach { actionObject ->
             if (actionObject == null) return@forEach
-            var pendingIntent: PendingIntent? = null
+            var pendingIntent: PendingIntent? = findEmbeddedPendingIntent(actionObject, 3, mutableSetOf())
             var viewId = -1
-            var currentClass: Class<*>? = actionObject.javaClass
+            var currentClass: Class<*>? = actionObject
             while (currentClass != null && currentClass != Any::class.java) {
                 currentClass.declaredFields.forEach { field ->
                     runCatching {
@@ -447,6 +447,34 @@ class TimerNotificationListener : NotificationListenerService() {
                 recordEvent("Samsung-RemoteViews-PendingIntent gefunden, aber nicht sicher zuordenbar: viewId=$viewId, Text=$viewText, Ressource=$resourceName")
             }
         }
+    }
+
+    private fun findEmbeddedPendingIntent(
+        value: Any?,
+        depth: Int,
+        visited: MutableSet<Any>
+    ): PendingIntent? {
+        if (value is PendingIntent) return value
+        if (value == null || depth <= 0) return null
+        val className = value.javaClass.name
+        if (!className.startsWith("android.widget.RemoteViews")) return null
+        if (!visited.add(value)) return null
+
+        var currentClass: Class<*>? = value.javaClass
+        while (currentClass != null && currentClass != Any::class.java) {
+            for (field in currentClass.declaredFields) {
+                if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.type.isPrimitive) continue
+                val child = runCatching {
+                    field.isAccessible = true
+                    field.get(value)
+                }.getOrNull()
+                if (child is PendingIntent) return child
+                val nested = findEmbeddedPendingIntent(child, depth - 1, visited)
+                if (nested != null) return nested
+            }
+            currentClass = currentClass.superclass
+        }
+        return null
     }
 
     private fun collectViewText(view: View?): String {
@@ -654,13 +682,17 @@ class TimerNotificationListener : NotificationListenerService() {
             report.put("events", events)
         }
         if (events.length() < originalCount) {
-            report.put("eventsTruncated", originalCount - events.length())
+            report.put("eventsTruncatedForTransfer", originalCount - events.length())
             report.put("eventsOriginalCount", originalCount)
         }
         if (report.toString().toByteArray(Charsets.UTF_8).size > 70 * 1024) {
             val timer = report.optJSONObject("localTimer")
             timer?.remove("cardRemoteViewActionDump")
             timer?.remove("expandRemoteViewActionDump")
+            report.put("technicalPayloadReduced", true)
+        }
+        if (report.toString().toByteArray(Charsets.UTF_8).size > 70 * 1024) {
+            report.put("localTimer", JSONObject().put("omitted", "Technische Rohdaten wegen Größenlimit gekürzt"))
             report.put("technicalPayloadReduced", true)
         }
         return report.toString()
