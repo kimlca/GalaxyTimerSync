@@ -85,7 +85,12 @@ class MainActivity : Activity() {
         content.addView(Button(this).apply {
             text = "Timer-Oberfläche beobachten aktivieren"
             setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                runCatching {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }.onFailure { error ->
+                    accessibilityStatus.text =
+                        "Bedienungshilfen-Einstellungen konnten nicht geöffnet werden: ${error.javaClass.simpleName}"
+                }
             }
         })
 
