@@ -208,9 +208,9 @@ class TimerNotificationListener : NotificationListenerService() {
                 ?.getOrNull(1)
                 ?.toLongOrNull() ?: 0L
 
-        val hours = amount("""(\\d+)\\s*(?:h|hr|hrs|hour|hours|std|stunde|stunden)\\b""")
-        val minutes = amount("""(\\d+)\\s*(?:min(?:ute)?s?\\.?|minuten?)\\b""")
-        val seconds = amount("""(\\d+)\\s*(?:s|sec(?:ond)?s?|sek(?:unde)?n?\\.?|seconds?|sekunden?)\\b""")
+        val hours = amount("""(\d+)\s*(?:h|hr|hrs|hour|hours|std|stunde|stunden)\b""")
+        val minutes = amount("""(\d+)\s*(?:min(?:ute)?s?\.?|minuten?)\b""")
+        val seconds = amount("""(\d+)\s*(?:s|sec(?:ond)?s?|sek(?:unde)?n?\.?|seconds?|sekunden?)\b""")
         val totalSeconds = hours * 3600L + minutes * 60L + seconds
         return if (totalSeconds > 0L) totalSeconds * 1000L else -1L
     }
