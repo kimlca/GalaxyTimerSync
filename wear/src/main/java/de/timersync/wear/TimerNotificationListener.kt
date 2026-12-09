@@ -69,6 +69,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("subText", extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
             put("infoText", extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty())
             put("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString().orEmpty())
+            put("secondaryInfo", extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty())
             put("ticker", n.tickerText?.toString().orEmpty())
             put("when", n.`when`)
             put("postTime", sbn.postTime)
