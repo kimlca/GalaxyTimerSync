@@ -48,6 +48,21 @@ class TimerNotificationListener : NotificationListenerService() {
                         .apply()
                     recordEvent("Watch-Diagnose empfangen")
                 }
+                "/diagnostics/watch/final" -> {
+                    val report = String(message.data, Charsets.UTF_8)
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("watch_session_report", report)
+                        .putBoolean("diagnostic_waiting_watch", false)
+                        .apply()
+                    recordEvent("Abschlussbericht der Watch empfangen")
+                }
+                "/diagnostics/watch/status" -> {
+                    val status = String(message.data, Charsets.UTF_8)
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("watch_diagnostic_status", status)
+                        .apply()
+                    recordEvent("Watch-Diagnose-Status empfangen: $status")
+                }
                 "/timer/command/result" -> {
                     val result = String(message.data, Charsets.UTF_8)
                     val parsed = runCatching { JSONObject(result) }.getOrNull()
@@ -189,19 +204,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
 
     private fun recordEvent(message: String) {
-        runCatching {
-            val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
-            val events = runCatching { JSONArray(prefs.getString("diagnostic_events", "[]")) }
-                .getOrElse { JSONArray() }
-            events.put(JSONObject()
-                .put("time", System.currentTimeMillis())
-                .put("event", message))
-            val trimmed = JSONArray()
-            for (i in maxOf(0, events.length() - 20) until events.length()) {
-                trimmed.put(events.getJSONObject(i))
-            }
-            prefs.edit().putString("diagnostic_events", trimmed.toString()).apply()
-        }
+        DiagnosticLog.record(this, "phone", message)
     }
 
     private fun parseRemainingDurationMs(value: String): Long {
