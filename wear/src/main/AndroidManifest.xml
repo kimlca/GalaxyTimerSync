@@ -9,7 +9,11 @@
         <receiver android:name=".UpdateInstallReceiver" android:exported="false"/>
         <service android:name=".WearableConnectionListenerService" android:exported="true">
             <intent-filter>
-                <action android:name="com.google.android.gms.wearable.BIND_LISTENER"/>
+                <action android:name="com.google.android.gms.wearable.CAPABILITY_CHANGED"/>
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/galaxy_timer_sync_diagnostics"/>
             </intent-filter>
         </service>
         <service android:name=".TimerNotificationListener" android:label="Timer Sync notification reader" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
