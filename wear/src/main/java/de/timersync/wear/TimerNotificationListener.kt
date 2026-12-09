@@ -864,8 +864,19 @@ class TimerNotificationListener : NotificationListenerService() {
             }.getOrDefault(emptyList())
             val allRecentEvents = DiagnosticLog.recentEvents(this)
             val eventArray = JSONArray().apply {
-                for (index in maxOf(0, allRecentEvents.length() - 100) until allRecentEvents.length()) {
-                    allRecentEvents.optJSONObject(index)?.let { put(JSONObject(it.toString())) }
+                for (index in maxOf(0, allRecentEvents.length() - 50) until allRecentEvents.length()) {
+                    allRecentEvents.optJSONObject(index)?.let { event ->
+                        put(JSONObject()
+                            .put("time", event.optLong("time"))
+                            .put("elapsedRealtimeMs", event.optLong("elapsedRealtimeMs"))
+                            .put("bootEpochMs", event.optLong("bootEpochMs"))
+                            .put("device", event.optString("device"))
+                            .put("event", event.optString("event"))
+                            .put("type", event.optString("type"))
+                            .put("action", event.optString("action"))
+                            .put("result", event.optString("result"))
+                            .put("detail", event.optString("detail").take(300)))
+                    }
                 }
             }
             val localState = prefs.getString("local_state", null)
