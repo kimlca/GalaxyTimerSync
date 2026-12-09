@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private lateinit var watchCard: LinearLayout
     private lateinit var debugView: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var diagnosticStatus: TextView
+    private lateinit var diagnosticButton: Button
     private lateinit var prefs: SharedPreferences
     private var phoneRemainingView: TextView? = null
     private var watchRemainingView: TextView? = null
@@ -55,6 +57,10 @@ class MainActivity : Activity() {
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "local_state" || key == "remote_state") refresh()
+        if (key == "diagnostic_recording" || key == "diagnostic_waiting_watch" ||
+            key == "watch_session_report" || key == "watch_diagnostic_status") {
+            refreshDiagnosticControls()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,52 +152,18 @@ class MainActivity : Activity() {
             background = rounded(surface, 14)
         }
         root.addView(debugView, matchWrap())
-        root.addView(actionButton("Diagnose kopieren") {
-            val local = prefs.getString("local_state", null)
-            val remote = prefs.getString("remote_state", null)
-            val report = buildString {
-                appendLine("GALAXY TIMER SYNC – DIAGNOSE")
-                appendLine("Erstellt: " + DateFormat.getDateTimeInstance().format(Date()))
-                appendLine("Gerät: ${Build.MANUFACTURER} ${Build.MODEL}")
-                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                val packageInfo = packageManager.getPackageInfo(packageName, 0)
-                val appVersionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
-                appendLine("App-Version: ${packageInfo.versionName} (Code ${appVersionCode})")
-                val listenerEnabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
-                appendLine("Benachrichtigungszugriff: ${if (listenerEnabled) "aktiv" else "NICHT aktiv"}")
-                appendLine()
-                appendLine("=== SMARTPHONE-TIMER ===")
-                appendLine(local?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
-                    ?: "Keine Daten empfangen")
-                appendLine()
-                appendLine("=== LETZTE EREIGNISSE (max. 20) ===")
-                val events = runCatching { org.json.JSONArray(prefs.getString("diagnostic_events", "[]")) }
-                    .getOrElse { org.json.JSONArray() }
-                if (events.length() == 0) {
-                    appendLine("Noch keine Ereignisse protokolliert")
-                } else {
-                    for (i in 0 until events.length()) {
-                        val event = events.optJSONObject(i) ?: continue
-                        val timestamp = event.optLong("time")
-                        val clock = if (timestamp > 0) DateFormat.getDateTimeInstance().format(Date(timestamp)) else "Zeit unbekannt"
-                        appendLine("$clock – ${event.optString("event")}")
-                    }
-                }
-                appendLine()
-                appendLine("=== WATCH-GERÄT & WATCH-EREIGNISSE ===")
-                val watchDiagnostic = prefs.getString("watch_diagnostic", null)
-                appendLine(watchDiagnostic?.let {
-                    runCatching { JSONObject(it).toString(2) }.getOrDefault(it)
-                } ?: "Noch keine Watch-Diagnose empfangen. Watch-App öffnen oder Timer-Benachrichtigung auslösen.")
-                appendLine()
-                appendLine("=== WATCH-TIMER (zuletzt empfangen) ===")
-                appendLine(remote?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
-                    ?: "Keine Daten empfangen")
-            }
-            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("Timer Sync Diagnose", report))
-            Toast.makeText(this, "Diagnose in die Zwischenablage kopiert", Toast.LENGTH_SHORT).show()
-        })
+        root.addView(sectionTitle("DIAGNOSEAUFZEICHNUNG"))
+        diagnosticStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(surface, 12)
+        }
+        root.addView(diagnosticStatus, matchWrap())
+        diagnosticButton = actionButton("Diagnose starten") { toggleDiagnosticRecording() }
+        root.addView(diagnosticButton, matchWrap())
+        root.addView(actionButton("Gesamten Bericht kopieren") { copyDiagnosticReport() }, matchWrap())
+        refreshDiagnosticControls()
 
         root.addView(sectionTitle("GALAXY WATCH"))
         watchCard = timerCard()
@@ -241,6 +213,11 @@ class MainActivity : Activity() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         refresh()
+        refreshDiagnosticControls()
+        if (prefs.getBoolean("diagnostic_waiting_watch", false)) {
+            val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+            if (sessionId.isNotBlank()) sendDiagnosticControl("stop", sessionId)
+        }
         uiHandler.removeCallbacks(countdownTicker)
         uiHandler.post(countdownTicker)
     }
@@ -268,6 +245,152 @@ class MainActivity : Activity() {
         } else {
             runCatching { JSONObject(localState).toString(2) }.getOrElse { localState }
         }
+    }
+
+    private fun toggleDiagnosticRecording() {
+        if (DiagnosticLog.isRecording(this)) stopDiagnosticRecording() else startDiagnosticRecording()
+    }
+
+    private fun startDiagnosticRecording() {
+        val sessionId = "phone-" + System.currentTimeMillis()
+        prefs.edit()
+            .remove("watch_session_report")
+            .remove("watch_diagnostic_status")
+            .putBoolean("diagnostic_waiting_watch", true)
+            .putString("diagnostic_session_id", sessionId)
+            .apply()
+        val buffered = DiagnosticLog.start(this, sessionId)
+        DiagnosticLog.record(this, "phone", "Diagnoseaufzeichnung auf dem Handy gestartet; Vorpuffer=" + buffered + " Ereignisse")
+        sendDiagnosticControl("start", sessionId)
+        refreshDiagnosticControls()
+        Toast.makeText(this, "Diagnose gestartet – Watch wird eingebunden", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopDiagnosticRecording() {
+        DiagnosticLog.record(this, "phone", "Diagnoseaufzeichnung auf dem Handy beendet")
+        DiagnosticLog.stop(this)
+        prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
+        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+        if (sessionId.isNotBlank()) sendDiagnosticControl("stop", sessionId)
+        refreshDiagnosticControls()
+        Toast.makeText(this, "Aufzeichnung beendet – Abschlussbericht der Watch wird angefordert", Toast.LENGTH_LONG).show()
+    }
+
+    private fun sendDiagnosticControl(operation: String, sessionId: String) {
+        val payload = JSONObject()
+            .put("operation", operation)
+            .put("sessionId", sessionId)
+            .put("time", System.currentTimeMillis())
+            .toString()
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' nicht gesendet: keine verbundene Watch")
+                    runOnUiThread { refreshDiagnosticControls() }
+                    return@addOnSuccessListener
+                }
+                nodes.forEach { node ->
+                    DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' an Watch " + node.displayName + " gesendet")
+                    Wearable.getMessageClient(this)
+                        .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
+                        .addOnSuccessListener {
+                            DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' an Watch übertragen")
+                        }
+                        .addOnFailureListener { error ->
+                            DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' fehlgeschlagen: " + error.javaClass.simpleName + ": " + (error.message ?: "keine Details"))
+                            runOnUiThread { refreshDiagnosticControls() }
+                        }
+                }
+            }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(this, "phone", "Watch-Verbindung für Diagnosebefehl '" + operation + "' nicht verfügbar: " + error.javaClass.simpleName)
+                runOnUiThread { refreshDiagnosticControls() }
+            }
+    }
+
+    private fun refreshDiagnosticControls() {
+        if (!::diagnosticStatus.isInitialized || !::diagnosticButton.isInitialized) return
+        val recording = DiagnosticLog.isRecording(this)
+        val waiting = prefs.getBoolean("diagnostic_waiting_watch", false)
+        val watchReport = prefs.getString("watch_session_report", null)
+        diagnosticButton.text = if (recording) "Aufzeichnung beenden" else "Diagnose starten"
+        diagnosticStatus.text = when {
+            recording -> "Aufzeichnung läuft auf Handy und – sobald verbunden – auf der Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
+            waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
+            waiting -> "Handy-Aufzeichnung beendet. Warte auf den Abschlussbericht der Watch. Bei Verbindungsproblemen die App erneut öffnen."
+            !watchReport.isNullOrBlank() -> "Letzter Watch-Abschlussbericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden."
+            else -> "Noch keine Aufzeichnung. Beim Start werden zusätzlich die letzten 30 Sekunden vor dem Start übernommen."
+        }
+    }
+
+    private fun copyDiagnosticReport() {
+        val phoneEvents = DiagnosticLog.sessionEvents(this)
+        val watchRaw = prefs.getString("watch_session_report", null)
+        val watchReport = watchRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val watchEvents = watchReport?.optJSONArray("events") ?: org.json.JSONArray()
+        val timeline = mutableListOf<JSONObject>()
+        for (index in 0 until phoneEvents.length()) {
+            phoneEvents.optJSONObject(index)?.let { timeline.add(JSONObject(it.toString())) }
+        }
+        for (index in 0 until watchEvents.length()) {
+            watchEvents.optJSONObject(index)?.let { timeline.add(JSONObject(it.toString())) }
+        }
+        timeline.sortBy { it.optLong("time") }
+
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+        val local = prefs.getString("local_state", null)
+        val remote = prefs.getString("remote_state", null)
+        val sessionStart = prefs.getLong("diagnostic_session_started_at", 0L)
+        val sessionStop = prefs.getLong("diagnostic_session_stopped_at", 0L)
+        val report = buildString {
+            appendLine("GALAXY TIMER SYNC – GEMEINSAME DIAGNOSEAUFZEICHNUNG")
+            appendLine("Erstellt: " + DateFormat.getDateTimeInstance().format(Date()))
+            appendLine("Sitzung: " + prefs.getString("diagnostic_session_id", "unbekannt"))
+            appendLine("Start: " + if (sessionStart > 0L) DateFormat.getDateTimeInstance().format(Date(sessionStart)) else "unbekannt")
+            appendLine("Ende: " + if (sessionStop > 0L) DateFormat.getDateTimeInstance().format(Date(sessionStop)) else "läuft / nicht beendet")
+            appendLine()
+            appendLine("=== HANDY-GERÄT ===")
+            appendLine("Gerät: " + Build.MANUFACTURER + " " + Build.MODEL)
+            appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+            appendLine("App-Version: " + packageInfo.versionName + " (Code " + versionCode + ")")
+            val listenerEnabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+            appendLine("Benachrichtigungszugriff: " + if (listenerEnabled) "aktiv" else "NICHT aktiv")
+            appendLine()
+            appendLine("=== WATCH-GERÄT ===")
+            if (watchReport != null) {
+                appendLine("Gerät: " + watchReport.optString("device", "unbekannt"))
+                appendLine("Android: " + watchReport.optString("android", "unbekannt"))
+                appendLine("App-Version: " + watchReport.optString("appVersion", "unbekannt") + " (Code " + watchReport.optLong("appVersionCode", -1L) + ")")
+                appendLine("Benachrichtigungszugriff: " + if (watchReport.optBoolean("notificationListenerAccess")) "aktiv" else "NICHT aktiv")
+                appendLine("Watch-Sitzung: " + watchReport.optString("sessionId"))
+            } else {
+                appendLine("Kein Watch-Abschlussbericht empfangen.")
+            }
+            appendLine()
+            appendLine("=== GEMEINSAME ZEITLEISTE (" + timeline.size + " Ereignisse) ===")
+            if (timeline.isEmpty()) appendLine("Keine Sitzungsereignisse vorhanden.")
+            timeline.forEach { event ->
+                val time = event.optLong("time")
+                val clock = if (time > 0L) DateFormat.getDateTimeInstance().format(Date(time)) else "Zeit unbekannt"
+                appendLine(clock + " [" + event.optString("device", "unbekannt") + "] " + event.optString("event"))
+            }
+            appendLine()
+            appendLine("=== SMARTPHONE-TIMER (letzter Stand) ===")
+            appendLine(local?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) } ?: "Keine Daten")
+            appendLine()
+            appendLine("=== WATCH-TIMER (letzter Stand vom Handy) ===")
+            appendLine(remote?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) } ?: "Keine Daten")
+            appendLine()
+            appendLine("=== WATCH-ABSCHLUSSBERICHT (TECHNISCHE DATEN) ===")
+            appendLine(watchReport?.toString(2) ?: "Nicht verfügbar – Verbindung oder Watch-App hat keinen Bericht geliefert.")
+            appendLine()
+            appendLine("=== HANDY-EREIGNISSE (JSON) ===")
+            appendLine(phoneEvents.toString(2))
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Timer Sync Diagnose", report))
+        Toast.makeText(this, "Gemeinsamer Diagnosebericht kopiert", Toast.LENGTH_SHORT).show()
     }
 
     private fun renderCard(card: LinearLayout, raw: String?, empty: String) {
