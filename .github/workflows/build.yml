@@ -1,65 +1,61 @@
-name: Build Samsung Timer Sync
+name: Build and publish Samsung Timer Sync release
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release-Tag, z. B. v0.1.1"
-        required: true
-        default: "v0.1.1"
-        type: string
-      prerelease:
-        description: "Als Pre-Release veröffentlichen"
-        required: true
-        default: false
-        type: boolean
+  push:
+    branches: [main]
+    paths:
+      - ".release-request.json"
 
 permissions:
   contents: write
 
 jobs:
-  build:
-    name: Create release and build signed Android and Wear OS APKs
+  build-and-release:
+    name: Build signed APKs and publish requested release
     runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.release_tag }}
-      IS_PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || false }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Read release request
+        id: request
+        run: |
+          ENABLED="$(jq -r '.enabled // false' .release-request.json)"
+          if [ "$ENABLED" != "true" ]; then
+            echo "No release requested. Set enabled=true in .release-request.json to start one."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          VERSION="$(jq -r '.version // empty' .release-request.json)"
+          PRERELEASE="$(jq -r '.prerelease // false' .release-request.json)"
+          test -n "$VERSION" || (echo "Missing version in release request" && exit 1)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || (echo "Invalid version: $VERSION" && exit 1)
+
+          GRADLE_VERSION="$(sed -n 's/.*versionName = "\\([^"]*\\)".*/\\1/p' phone/build.gradle.kts | head -n 1)"
+          test "$VERSION" = "$GRADLE_VERSION" || (echo "Requested version $VERSION does not match phone Gradle version $GRADLE_VERSION" && exit 1)
+
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
       - name: Set up Java 17
+        if: steps.request.outputs.skip != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
+        if: steps.request.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Read app version
-        id: app_version
-        run: |
-          VERSION="$(sed -n 's/.*versionName = "\\([^"]*\\)".*/\\1/p' phone/build.gradle.kts | head -n 1)"
-          test -n "$VERSION" || (echo "Could not read app versionName" && exit 1)
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Create draft release
-        if: github.event_name == 'workflow_dispatch'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: Samsung Timer Sync v${{ steps.app_version.outputs.version }}
-          target_commitish: main
-          draft: true
-          prerelease: ${{ inputs.prerelease }}
-
       - name: Restore signing keystore
+        if: steps.request.outputs.skip != 'true'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
         run: |
@@ -69,6 +65,7 @@ jobs:
           test -s signing/release.jks
 
       - name: Build phone APK
+        if: steps.request.outputs.skip != 'true'
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -76,6 +73,7 @@ jobs:
         run: gradle :phone:assembleDebug
 
       - name: Build watch APK
+        if: steps.request.outputs.skip != 'true'
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -83,6 +81,7 @@ jobs:
         run: gradle :wear:assembleDebug
 
       - name: Verify APK signatures
+        if: steps.request.outputs.skip != 'true'
         run: |
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$APKSIGNER" || (echo "Android SDK apksigner not found" && exit 1)
@@ -90,35 +89,21 @@ jobs:
           "$APKSIGNER" verify --verbose wear/build/outputs/apk/debug/*.apk
 
       - name: Prepare versioned APK downloads
+        if: steps.request.outputs.skip != 'true'
         run: |
-          VERSION="${{ steps.app_version.outputs.version }}"
+          VERSION="${{ steps.request.outputs.version }}"
           cp phone/build/outputs/apk/debug/*.apk "phone-$VERSION.apk"
           cp wear/build/outputs/apk/debug/*.apk "watch-$VERSION.apk"
 
-      - name: Remove previous APK assets from target release
+      - name: Create GitHub release and upload APKs
+        if: steps.request.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ASSETS="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' 2>/dev/null || true)"
-          while IFS= read -r asset; do
-            case "$asset" in
-              phone.apk|watch.apk|phone-*.apk|watch-*.apk)
-                gh release delete-asset "$RELEASE_TAG" "$asset" --yes
-                ;;
-            esac
-          done <<< "$ASSETS"
-
-      - name: Publish release with APKs
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: Samsung Timer Sync v${{ steps.app_version.outputs.version }}
-          target_commitish: main
-          draft: false
-          prerelease: ${{ env.IS_PRERELEASE }}
-          make_latest: ${{ env.IS_PRERELEASE == 'true' && 'false' || 'true' }}
-          overwrite_files: true
-          fail_on_unmatched_files: true
-          files: |
-            phone-${{ steps.app_version.outputs.version }}.apk
-            watch-${{ steps.app_version.outputs.version }}.apk
+          TAG="${{ steps.request.outputs.tag }}"
+          TITLE="Samsung Timer Sync v${{ steps.request.outputs.version }}"
+          if [ "${{ steps.request.outputs.prerelease }}" = "true" ]; then
+            gh release create "$TAG" "phone-${{ steps.request.outputs.version }}.apk" "watch-${{ steps.request.outputs.version }}.apk" --title "$TITLE" --notes "Automatisch erstellter Samsung Timer Sync Release." --target main --prerelease
+          else
+            gh release create "$TAG" "phone-${{ steps.request.outputs.version }}.apk" "watch-${{ steps.request.outputs.version }}.apk" --title "$TITLE" --notes "Automatisch erstellter Samsung Timer Sync Release." --target main --latest
+          fi
