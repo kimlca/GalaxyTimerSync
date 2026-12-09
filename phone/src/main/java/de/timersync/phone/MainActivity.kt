@@ -383,7 +383,8 @@ class MainActivity : Activity() {
         val sessionStart = DiagnosticLog.sessionStartedAt(this)
         val sessionStop = DiagnosticLog.sessionStoppedAt(this)
         val phoneDropped = DiagnosticLog.sessionDroppedCount(this)
-        val watchDropped = watchReport?.optInt("eventsDropped", 0) ?: 0
+        val watchDropped = (watchReport?.optInt("eventsDropped", 0) ?: 0) +
+            (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)
         val clockUncertainty = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
         val clockOffset = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L)
         val warningEvents = timeline.filter { event ->
@@ -431,6 +432,7 @@ class MainActivity : Activity() {
             })
             appendLine("Watch-Abschlussbericht: " + if (watchReport != null) "empfangen" else "FEHLT")
             appendLine("Watch-Sitzung: " + if (watchReport?.optBoolean("watchSessionMatched", true) == false) "nur Notfallpuffer – Startsignal fehlte oder Sitzungskennung passte nicht" else "regulär gestartet und beendet")
+            appendLine("Watch-Ereignisquelle: " + watchReport?.optString("eventsSource", "unbekannt"))
             appendLine("Watch-Diagnose-ACK: " + if (watchReport != null) "Handy hat den Bericht gespeichert und eine Empfangsbestätigung gesendet" else "nicht verfügbar")
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
             if (warningEvents.isEmpty()) {
