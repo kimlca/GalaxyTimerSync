@@ -9,6 +9,7 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableStatusCodes
 import org.json.JSONArray
@@ -17,11 +18,12 @@ import org.json.JSONObject
 class TimerNotificationListener : NotificationListenerService() {
     private val tag = "TimerSyncPhone"
     private val actions = mutableMapOf<String, PendingIntent>()
+    private var messageListener: MessageClient.OnMessageReceivedListener? = null
 
     override fun onCreate() {
         super.onCreate()
         recordEvent("Listener-Service erstellt")
-        Wearable.getMessageClient(this).addListener { message ->
+        val listener = MessageClient.OnMessageReceivedListener { message ->
             when (message.path) {
                 "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
@@ -98,6 +100,14 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
             }
         }
+        messageListener = listener
+        Wearable.getMessageClient(this).addListener(listener)
+    }
+
+    override fun onDestroy() {
+        messageListener?.let { Wearable.getMessageClient(this).removeListener(it) }
+        messageListener = null
+        super.onDestroy()
     }
 
     override fun onListenerConnected() {
