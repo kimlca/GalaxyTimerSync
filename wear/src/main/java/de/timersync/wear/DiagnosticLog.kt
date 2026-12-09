@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.SystemClock
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -99,6 +100,8 @@ object DiagnosticLog {
             } finally {
                 db.endTransaction()
             }
+        }.onFailure { error ->
+            Log.e("TimerSyncDiagnostics", "Could not store diagnostic event", error)
         }
     }
 
@@ -146,13 +149,14 @@ object DiagnosticLog {
         } finally {
             db.endTransaction()
         }
-        p.edit()
+        val saved = p.edit()
             .putBoolean("diagnostic_recording", true)
             .putString("diagnostic_session_id", sessionId)
             .putLong("diagnostic_session_started_at", now)
             .putLong("diagnostic_session_stopped_at", 0L)
             .putInt("diagnostic_session_events_dropped", maxOf(0, copied - MAX_SESSION_EVENTS))
             .commit()
+        if (!saved) Log.e("TimerSyncDiagnostics", "Could not persist diagnostic session state")
         return copied
     }
 
