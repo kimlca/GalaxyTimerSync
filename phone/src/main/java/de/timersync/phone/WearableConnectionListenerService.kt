@@ -1,0 +1,69 @@
+package de.timersync.phone
+
+import android.os.SystemClock
+import android.util.Log
+import com.google.android.gms.wearable.Node
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableListenerService
+import org.json.JSONObject
+
+/**
+ * Retries pending diagnostic session controls when the companion Watch reconnects.
+ * The phone remains the sole owner of the diagnostic session and report.
+ */
+class WearableConnectionListenerService : WearableListenerService() {
+    private val tag = "TimerSyncPhoneLink"
+
+    override fun onConnectedNodes(connectedNodes: List<Node>) {
+        super.onConnectedNodes(connectedNodes)
+        if (connectedNodes.isEmpty()) return
+
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+        if (sessionId.isBlank()) return
+
+        val operation = when {
+            DiagnosticLog.isRecording(this) &&
+                prefs.getBoolean("diagnostic_watch_start_pending", false) -> "start"
+            !DiagnosticLog.isRecording(this) &&
+                prefs.getBoolean("diagnostic_waiting_watch", false) &&
+                prefs.getString("watch_session_report", null).isNullOrBlank() -> "stop"
+            else -> return
+        }
+
+        connectedNodes.forEach { node ->
+            val sentAt = System.currentTimeMillis()
+            if (operation == "start") {
+                prefs.edit().putLong("diagnostic_phone_start_sent_epoch_ms", sentAt).apply()
+            }
+            val payload = JSONObject()
+                .put("operation", operation)
+                .put("sessionId", sessionId)
+                .put("phoneSentEpochMs", sentAt)
+                .put("phoneElapsedRealtimeMs", SystemClock.elapsedRealtime())
+                .put("retryReason", "wearable_reconnected")
+                .toString()
+            DiagnosticLog.record(
+                this, "phone",
+                "Diagnosebefehl '" + operation + "' nach Wiederverbindung erneut an " + node.displayName + " gesendet",
+                type = "diagnostic_transport", action = operation, result = "reconnect_retry"
+            )
+            Wearable.getMessageClient(this)
+                .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
+                .addOnSuccessListener {
+                    DiagnosticLog.record(
+                        this, "phone", "Diagnosebefehl '" + operation + "' nach Wiederverbindung übertragen",
+                        type = "diagnostic_transport", action = operation, result = "sent"
+                    )
+                }
+                .addOnFailureListener { error ->
+                    DiagnosticLog.record(
+                        this, "phone", "Erneute Diagnoseübertragung fehlgeschlagen: " + error.javaClass.simpleName,
+                        type = "diagnostic_transport", action = operation, result = "failed",
+                        detail = error.message ?: ""
+                    )
+                    Log.e(tag, "Could not retry diagnostic control", error)
+                }
+        }
+    }
+}
