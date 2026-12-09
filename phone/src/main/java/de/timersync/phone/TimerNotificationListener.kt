@@ -8,7 +8,9 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableStatusCodes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -108,6 +110,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("subText", extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
             put("infoText", extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty())
             put("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString().orEmpty())
+            put("secondaryInfo", extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty())
             put("when", n.`when`)
             put("postTime", sbn.postTime)
             put("ongoing", (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
@@ -193,16 +196,26 @@ class TimerNotificationListener : NotificationListenerService() {
                                 recordEvent("Daten erfolgreich an Watch übertragen")
                             }
                             .addOnFailureListener { error ->
-                                recordEvent("Übertragung an Watch fehlgeschlagen: ${error.javaClass.simpleName}")
+                                recordEvent("Übertragung an Watch fehlgeschlagen: ${describeWearableError(error)}")
                                 Log.e(tag, "Failed sending timer state to watch", error)
                             }
                     }
                 }
             }
             .addOnFailureListener { error ->
-                recordEvent("Verbindungsstatus der Watch konnte nicht ermittelt werden: ${error.javaClass.simpleName}")
+                recordEvent("Verbindungsstatus der Watch konnte nicht ermittelt werden: ${describeWearableError(error)}")
                 Log.e(tag, "Could not get connected watch nodes", error)
             }
+    }
+
+
+    private fun describeWearableError(error: Exception): String {
+        return if (error is ApiException) {
+            val statusName = WearableStatusCodes.getStatusCodeString(error.statusCode)
+            "ApiException code=${error.statusCode} (${statusName}), message=${error.statusMessage ?: "keine"}"
+        } else {
+            "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}"
+        }
     }
 
     private fun isTimerPackage(name: String) = name == "com.sec.android.app.clockpackage" || name == "com.samsung.android.watch.timer"
