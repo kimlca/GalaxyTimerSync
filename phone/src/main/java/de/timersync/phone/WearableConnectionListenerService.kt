@@ -2,22 +2,38 @@ package de.timersync.phone
 
 import android.os.SystemClock
 import android.util.Log
+import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONObject
 
 /**
- * Retries pending diagnostic session controls when the companion Watch reconnects.
- * The phone remains the sole owner of the diagnostic session and report.
+ * Retries pending diagnostic session controls when the companion Watch becomes reachable.
+ * A targeted capability event avoids the deprecated blanket BIND_LISTENER registration.
  */
 class WearableConnectionListenerService : WearableListenerService() {
     private val tag = "TimerSyncPhoneLink"
 
+    override fun onCreate() {
+        super.onCreate()
+        DiagnosticLog.advertiseCapability(this, "phone")
+    }
+
+    override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
+        super.onCapabilityChanged(capabilityInfo)
+        if (capabilityInfo.name == DiagnosticLog.CAPABILITY_NAME) {
+            retryPendingControls(capabilityInfo.nodes.toList())
+        }
+    }
+
     override fun onConnectedNodes(connectedNodes: List<Node>) {
         super.onConnectedNodes(connectedNodes)
-        if (connectedNodes.isEmpty()) return
+        retryPendingControls(connectedNodes)
+    }
 
+    private fun retryPendingControls(connectedNodes: List<Node>) {
+        if (connectedNodes.isEmpty()) return
         val prefs = getSharedPreferences("sync", MODE_PRIVATE)
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (sessionId.isBlank()) return
@@ -41,11 +57,11 @@ class WearableConnectionListenerService : WearableListenerService() {
                 .put("sessionId", sessionId)
                 .put("phoneSentEpochMs", sentAt)
                 .put("phoneElapsedRealtimeMs", SystemClock.elapsedRealtime())
-                .put("retryReason", "wearable_reconnected")
+                .put("retryReason", "wearable_capability_reachable")
                 .toString()
             DiagnosticLog.record(
                 this, "phone",
-                "Diagnosebefehl '" + operation + "' nach Wiederverbindung erneut an " + node.displayName + " gesendet",
+                "Diagnosebefehl '" + operation + "' nach Verfügbarkeit der Watch erneut an " + node.displayName + " gesendet",
                 type = "diagnostic_transport", action = operation, result = "reconnect_retry"
             )
             Wearable.getMessageClient(this)
