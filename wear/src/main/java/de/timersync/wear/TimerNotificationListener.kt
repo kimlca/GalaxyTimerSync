@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.Chronometer
 import android.widget.FrameLayout
 import android.widget.RemoteViews
+import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,12 +23,13 @@ import org.json.JSONObject
 class TimerNotificationListener : NotificationListenerService() {
     private val tag = "TimerSyncWear"
     private val actions = mutableMapOf<String, PendingIntent>()
+    private var messageListener: MessageClient.OnMessageReceivedListener? = null
 
     override fun onCreate() {
         super.onCreate()
         recordEvent("Listener-Service erstellt")
         sendWatchDiagnostic()
-        Wearable.getMessageClient(this).addListener { message ->
+        val listener = MessageClient.OnMessageReceivedListener { message ->
             when (message.path) {
                 "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
@@ -77,6 +79,14 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
             }
         }
+        messageListener = listener
+        Wearable.getMessageClient(this).addListener(listener)
+    }
+
+    override fun onDestroy() {
+        messageListener?.let { Wearable.getMessageClient(this).removeListener(it) }
+        messageListener = null
+        super.onDestroy()
     }
 
     override fun onListenerConnected() {
