@@ -1,7 +1,6 @@
 package de.timersync.wear
 
 import android.app.Activity
-import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.provider.Settings
@@ -55,14 +54,6 @@ class MainActivity : Activity() {
             text = "Nach Updates suchen"
             setOnClickListener {
                 ReleaseUpdater.check(this@MainActivity, "watch") { message -> updateStatus.text = message }
-            }
-        })
-
-        content.addView(Button(this).apply {
-            text = "Benachrichtigungszugriff öffnen"
-            setOnClickListener {
-                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                    .onFailure { status.text = "Zugriff bitte per ADB aktivieren" }
             }
         })
 
