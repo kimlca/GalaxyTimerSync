@@ -67,14 +67,18 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         val n = sbn.notification ?: return
         recordEvent("Timer-Benachrichtigung empfangen: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
-        actions.clear()
         val actionLabels = mutableListOf<String>()
+        val newActions = mutableMapOf<String, PendingIntent>()
         n.actions?.forEach { action ->
             val label = action.title?.toString().orEmpty()
             if (label.isNotBlank() && action.actionIntent != null) {
-                actions[label] = action.actionIntent
+                newActions[label] = action.actionIntent
                 actionLabels += label
             }
+        }
+        if (newActions.isNotEmpty()) {
+            actions.clear()
+            actions.putAll(newActions)
         }
         val extras = n.extras
         val showChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
@@ -136,9 +140,19 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
-        actions.clear()
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
-        val stopped = JSONObject().put("source", "phone").put("status", "notification_removed").put("postedAt", System.currentTimeMillis()).toString()
+        val remaining = activeNotifications.orEmpty()
+            .filter { it.key != sbn.key && isTimerPackage(it.packageName) }
+        if (remaining.isNotEmpty()) {
+            remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
+            return
+        }
+        actions.clear()
+        val stopped = JSONObject()
+            .put("source", "phone")
+            .put("status", "notification_removed")
+            .put("postedAt", System.currentTimeMillis())
+            .toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
         sendToWatch("/timer/state", stopped)
     }
