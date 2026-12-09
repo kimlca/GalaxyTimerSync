@@ -294,6 +294,7 @@ class TimerNotificationListener : NotificationListenerService() {
         .put("command", command)
         .put("status", status)
         .put("action", action)
+        .put("method", if (action.isBlank()) "" else "notification_action")
         .put("detail", detail)
         .put("time", System.currentTimeMillis())
 
