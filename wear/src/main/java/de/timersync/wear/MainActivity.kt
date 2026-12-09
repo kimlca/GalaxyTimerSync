@@ -1,8 +1,12 @@
 package de.timersync.wear
 
 import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
@@ -18,10 +22,21 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var state: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var accessibilityStatus: TextView
+    private lateinit var commandStatus: TextView
     private lateinit var prefs: SharedPreferences
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val refreshTicker = object : Runnable {
+        override fun run() {
+            refresh()
+            uiHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "local_state" || key == "remote_state") refresh()
+        if (key == "last_watch_to_phone_command_result" ||
+            key == "last_watch_to_phone_command_state_result") refreshCommandStatus()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +76,17 @@ class MainActivity : Activity() {
             text = "Samsung-Timer öffnen"
             setOnClickListener { openSamsungTimer() }
         })
+        accessibilityStatus = TextView(this).apply {
+            textSize = 12f
+            setPadding(0, 8, 0, 4)
+        }
+        content.addView(accessibilityStatus)
+        content.addView(Button(this).apply {
+            text = "Timer-Oberfläche beobachten aktivieren"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        })
 
         state = TextView(this).apply {
             textSize = 13f
@@ -78,6 +104,11 @@ class MainActivity : Activity() {
                 setOnClickListener { sendCommand(command) }
             })
         }
+        commandStatus = TextView(this).apply {
+            textSize = 12f
+            setPadding(0, 8, 0, 4)
+        }
+        content.addView(commandStatus)
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -93,9 +124,13 @@ class MainActivity : Activity() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         refresh()
+        refreshCommandStatus()
+        uiHandler.removeCallbacks(refreshTicker)
+        uiHandler.post(refreshTicker)
     }
 
     override fun onPause() {
+        uiHandler.removeCallbacks(refreshTicker)
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         super.onPause()
     }
@@ -110,6 +145,17 @@ class MainActivity : Activity() {
             "Benachrichtigungszugriff: aktiv"
         } else {
             "Benachrichtigungszugriff: fehlt (ADB-Freigabe erforderlich)"
+        }
+        val accessibilityEnabled = isTimerAccessibilityEnabled()
+        val lastObservation = prefs.getLong("accessibility_last_snapshot_at", 0L)
+        accessibilityStatus.text = when {
+            accessibilityEnabled && lastObservation > 0L ->
+                "Timer-Oberflächenbeobachtung: aktiv · letzte Erfassung " +
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastObservation))
+            accessibilityEnabled ->
+                "Timer-Oberflächenbeobachtung: aktiv · wartet auf geöffnete Samsung-Timer-App"
+            else ->
+                "Timer-Oberflächenbeobachtung: noch nicht aktiviert"
         }
 
         val local = prefs.getString("local_state", null)
@@ -202,6 +248,27 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isTimerAccessibilityEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, SamsungTimerAccessibilityService::class.java).flattenToString()
+        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    private fun refreshCommandStatus() {
+        val resultRaw = prefs.getString("last_watch_to_phone_command_result", null)
+        val stateRaw = prefs.getString("last_watch_to_phone_command_state_result", null)
+        val result = runCatching { resultRaw?.let { JSONObject(it) } }.getOrNull()
+        val stateResult = runCatching { stateRaw?.let { JSONObject(it) } }.getOrNull()
+        commandStatus.text = when {
+            stateResult != null -> "Timerzustand: ${stateResult.optString("command")} – ${stateResult.optString("status")}"
+            result != null -> "Steuerbefehl: ${result.optString("command")} – ${result.optString("status")}"
+            else -> "Warte auf Rückmeldung vom Handy."
+        }
+    }
+
     private fun openSamsungTimer() {
         val targetPackage = "com.samsung.android.watch.timer"
         val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
@@ -234,6 +301,13 @@ class MainActivity : Activity() {
     }
 
     private fun sendCommand(command: String) {
+        val pending = JSONObject()
+            .put("command", command)
+            .put("status", "sending")
+            .put("time", System.currentTimeMillis())
+            .toString()
+        prefs.edit().putString("last_watch_to_phone_command_result", pending).apply()
+        refreshCommandStatus()
         DiagnosticLog.record(
             this, "watch", "Steuerung in Watch-App gedrückt: " + command,
             type = "timer_control", action = command, result = "pressed"
@@ -242,6 +316,12 @@ class MainActivity : Activity() {
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
                     DiagnosticLog.record(this, "watch", "Timer-Befehl nicht übertragen: kein verbundenes Handy")
+                    prefs.edit().putString(
+                        "last_watch_to_phone_command_result",
+                        JSONObject().put("command", command).put("status", "no_phone_connected")
+                            .put("time", System.currentTimeMillis()).toString()
+                    ).apply()
+                    refreshCommandStatus()
                 }
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this).sendMessage(
