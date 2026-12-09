@@ -126,6 +126,8 @@ class TimerNotificationListener : NotificationListenerService() {
     override fun onDestroy() {
         messageListener?.let { Wearable.getMessageClient(this).removeListener(it) }
         messageListener = null
+        pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
+        pendingCommandTimeout = null
         super.onDestroy()
     }
 
@@ -564,13 +566,6 @@ class TimerNotificationListener : NotificationListenerService() {
 
     private fun recordEvent(message: String) {
         DiagnosticLog.record(this, "watch", message)
-    }
-
-    private fun recordAction(message: String, action: String, result: String, detail: String = "") {
-        DiagnosticLog.record(
-            this, "watch", message,
-            type = "timer_control", action = action, result = result, detail = detail
-        )
     }
 
     private fun recordAction(message: String, action: String, result: String, detail: String = "") {
