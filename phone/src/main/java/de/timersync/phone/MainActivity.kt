@@ -144,6 +144,20 @@ class MainActivity : Activity() {
                 appendLine(local?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
                     ?: "Keine Daten empfangen")
                 appendLine()
+                appendLine("=== LETZTE EREIGNISSE (max. 20) ===")
+                val events = runCatching { org.json.JSONArray(prefs.getString("diagnostic_events", "[]")) }
+                    .getOrElse { org.json.JSONArray() }
+                if (events.length() == 0) {
+                    appendLine("Noch keine Ereignisse protokolliert")
+                } else {
+                    for (i in 0 until events.length()) {
+                        val event = events.optJSONObject(i) ?: continue
+                        val timestamp = event.optLong("time")
+                        val clock = if (timestamp > 0) DateFormat.getDateTimeInstance().format(Date(timestamp)) else "Zeit unbekannt"
+                        appendLine("$clock – ${event.optString("event")}")
+                    }
+                }
+                appendLine()
                 appendLine("=== WATCH-TIMER (zuletzt empfangen) ===")
                 appendLine(remote?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
                     ?: "Keine Daten empfangen")
