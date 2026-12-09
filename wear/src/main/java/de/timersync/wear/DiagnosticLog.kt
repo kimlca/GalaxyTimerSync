@@ -103,6 +103,7 @@ object DiagnosticLog {
         db.beginTransaction()
         try {
             db.delete(TABLE, "session_id = ?", arrayOf(sessionId))
+            val bufferedRows = mutableListOf<ContentValues>()
             val cursor = db.query(
                 TABLE,
                 arrayOf("time_ms", "elapsed_ms", "boot_epoch_ms", "device", "event",
@@ -113,7 +114,7 @@ object DiagnosticLog {
             )
             cursor.use {
                 while (it.moveToNext()) {
-                    val values = ContentValues().apply {
+                    bufferedRows += ContentValues().apply {
                         put("session_id", sessionId)
                         put("time_ms", it.getLong(0))
                         put("elapsed_ms", it.getLong(1))
@@ -125,9 +126,11 @@ object DiagnosticLog {
                         put("result", it.getString(7))
                         put("detail", it.getString(8))
                     }
-                    db.insertOrThrow(TABLE, null, values)
-                    copied++
                 }
+            }
+            bufferedRows.forEach { values ->
+                db.insertOrThrow(TABLE, null, values)
+                copied++
             }
             prune(db, sessionId, MAX_SESSION_EVENTS)
             db.setTransactionSuccessful()
@@ -139,7 +142,7 @@ object DiagnosticLog {
             .putString("diagnostic_session_id", sessionId)
             .putLong("diagnostic_session_started_at", now)
             .putLong("diagnostic_session_stopped_at", 0L)
-            .putInt("diagnostic_session_events_dropped", 0)
+            .putInt("diagnostic_session_events_dropped", maxOf(0, copied - MAX_SESSION_EVENTS))
             .commit()
         return copied
     }
