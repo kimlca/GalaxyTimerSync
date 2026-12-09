@@ -381,7 +381,7 @@ class TimerNotificationListener : NotificationListenerService() {
             if (actionObject == null) return@forEach
             var pendingIntent: PendingIntent? = findEmbeddedPendingIntent(actionObject, 3, mutableSetOf())
             var viewId = -1
-            var currentClass: Class<*>? = actionObject
+            var currentClass: Class<*>? = actionObject.javaClass
             while (currentClass != null && currentClass != Any::class.java) {
                 currentClass.declaredFields.forEach { field ->
                     runCatching {
@@ -769,8 +769,9 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
             })
             .put("localTimer", timerSummary)
-            .put("phoneTimer", prefs.getString("remote_state", null)?.let {
-                runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it.take(4000)) }
+            .put("phoneTimer", prefs.getString("remote_state", null)?.let { rawState ->
+                runCatching { JSONObject(rawState) }
+                    .getOrElse { JSONObject().put("raw", rawState.take(4000)) }
             } ?: JSONObject.NULL)
             .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
             .put("events", events)
