@@ -2,6 +2,7 @@ package de.timersync.phone
 
 import android.os.SystemClock
 import android.util.Log
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Node
@@ -11,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * Retries pending diagnostic session controls when the companion Watch becomes reachable.
- * A targeted capability event avoids the deprecated blanket BIND_LISTENER registration.
+ * A targeted capability lookup avoids sending diagnostic traffic to unrelated Wearable nodes.
  */
 class WearableConnectionListenerService : WearableListenerService() {
     private val tag = "TimerSyncPhoneLink"
@@ -30,7 +31,20 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onConnectedNodes(connectedNodes: List<Node>) {
         super.onConnectedNodes(connectedNodes)
-        retryPendingControls(connectedNodes)
+        Wearable.getCapabilityClient(this)
+            .getCapability(DiagnosticLog.CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
+            .addOnSuccessListener { capability ->
+                retryPendingControls(capability.nodes.toList())
+            }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "phone",
+                    "Timer-Sync-Gegenstelle konnte nicht ermittelt werden: " + error.javaClass.simpleName,
+                    type = "diagnostic_transport", action = "capability_lookup", result = "failed",
+                    detail = error.message ?: ""
+                )
+                Log.w(tag, "Could not resolve Timer Sync companion capability", error)
+            }
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
