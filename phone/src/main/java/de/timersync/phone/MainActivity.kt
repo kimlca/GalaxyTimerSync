@@ -757,16 +757,18 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun refreshControlStatus() {
-        val candidates = listOf(
-            prefs.getString("last_phone_to_watch_command_send_status", null),
+        val remoteResults = listOf(
             prefs.getString("last_watch_command_result", null),
             prefs.getString("last_watch_command_state_result", null)
         ).mapNotNull { raw -> runCatching { raw?.let { JSONObject(it) } }.getOrNull() }
-        val latest = candidates.maxByOrNull { it.optLong("time", 0L) }
-        commandStatus.text = latest?.let { result ->
-            val stage = result.optString("status")
-            val command = result.optString("command")
-            val detail = result.optString("detail")
+        val result = remoteResults.maxByOrNull { it.optLong("time", 0L) }
+            ?: runCatching {
+                prefs.getString("last_phone_to_watch_command_send_status", null)?.let { JSONObject(it) }
+            }.getOrNull()
+        commandStatus.text = result?.let { item ->
+            val stage = item.optString("status")
+            val command = item.optString("command")
+            val detail = item.optString("detail")
             "Letzte Steuerung: $command – $stage" +
                 if (detail.isNotBlank()) "\n$detail" else ""
         } ?: "Warte auf Rückmeldung der Watch."
@@ -778,7 +780,11 @@ class MainActivity : Activity() {
             .put("status", "sending")
             .put("time", System.currentTimeMillis())
             .toString()
-        prefs.edit().putString("last_phone_to_watch_command_send_status", pending).apply()
+        prefs.edit()
+            .remove("last_watch_command_result")
+            .remove("last_watch_command_state_result")
+            .putString("last_phone_to_watch_command_send_status", pending)
+            .apply()
         refreshControlStatus()
         DiagnosticLog.record(
             this, "phone", "Steuerung in Handy-App gedrückt: " + command,
