@@ -13,7 +13,7 @@ object DiagnosticLog {
     private const val ROLLING_KEY = "diagnostic_events"
     private const val SESSION_KEY = "diagnostic_session_events"
     private const val MAX_ROLLING_EVENTS = 300
-    private const val MAX_SESSION_EVENTS = 1000
+    private const val MAX_SESSION_EVENTS = 300
     private const val PRE_ROLL_SECONDS_MS = 30_000L
 
     @Synchronized
