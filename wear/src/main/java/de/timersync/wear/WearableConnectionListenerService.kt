@@ -1,21 +1,37 @@
 package de.timersync.wear
 
 import android.util.Log
+import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 
 /**
- * Retransmits the Watch's cached final report when the phone reconnects.
+ * Retransmits the Watch's cached final report when the phone becomes reachable.
  * The report is retained until the phone acknowledges persistent receipt.
  */
 class WearableConnectionListenerService : WearableListenerService() {
     private val tag = "TimerSyncWearLink"
 
+    override fun onCreate() {
+        super.onCreate()
+        DiagnosticLog.advertiseCapability(this, "watch")
+    }
+
+    override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
+        super.onCapabilityChanged(capabilityInfo)
+        if (capabilityInfo.name == DiagnosticLog.CAPABILITY_NAME) {
+            resendUnacknowledgedReport(capabilityInfo.nodes.toList())
+        }
+    }
+
     override fun onConnectedNodes(connectedNodes: List<Node>) {
         super.onConnectedNodes(connectedNodes)
-        if (connectedNodes.isEmpty()) return
+        resendUnacknowledgedReport(connectedNodes)
+    }
 
+    private fun resendUnacknowledgedReport(connectedNodes: List<Node>) {
+        if (connectedNodes.isEmpty()) return
         val prefs = getSharedPreferences("sync", MODE_PRIVATE)
         val report = prefs.getString("diagnostic_final_report", null) ?: return
         if (prefs.getBoolean("diagnostic_final_acknowledged", false)) return
