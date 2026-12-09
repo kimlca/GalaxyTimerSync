@@ -592,7 +592,8 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
                 val watchEpochMs = System.currentTimeMillis()
                 val watchElapsedMs = SystemClock.elapsedRealtime()
-                sendToPhone(
+                sendToNode(
+                    sourceNodeId,
                     "/diagnostics/watch/status",
                     JSONObject()
                         .put("sessionId", sessionId)
@@ -611,7 +612,7 @@ class TimerNotificationListener : NotificationListenerService() {
                 if (cachedReport != null &&
                     runCatching { JSONObject(cachedReport).optString("sessionId") == sessionId }.getOrDefault(false)) {
                     recordEvent("Diagnose-Abschlussbericht erneut angefordert; gespeicherten Bericht sende ich erneut")
-                    sendFinalReport(cachedReport)
+                    sendFinalReport(cachedReport, sourceNodeId)
                     return
                 }
                 val sessionMatched = DiagnosticLog.isRecording(this) &&
@@ -632,8 +633,9 @@ class TimerNotificationListener : NotificationListenerService() {
                         else "Startbefehl kam nicht an oder Sitzungskennung passte nicht. Enthalten ist der begrenzte Watch-Ereignispuffer."
                     )
                     .put("eventsSource", if (sessionMatched) "diagnostic_session" else "rolling_buffer")
-                sendFinalReport(report.toString())
-                sendToPhone(
+                sendFinalReport(report.toString(), sourceNodeId)
+                sendToNode(
+                    sourceNodeId,
                     "/diagnostics/watch/status",
                     JSONObject()
                         .put("sessionId", sessionId)
@@ -646,7 +648,7 @@ class TimerNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun sendFinalReport(rawReport: String) {
+    private fun sendFinalReport(rawReport: String, targetNodeId: String? = null) {
         val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
         val report = fitFinalReport(rawReport)
         val reportSessionId = runCatching { JSONObject(report).optString("sessionId") }.getOrDefault("")
@@ -660,7 +662,23 @@ class TimerNotificationListener : NotificationListenerService() {
             recordEvent("Watch-Abschlussbericht überschreitet das sichere Übertragungslimit; Versand abgebrochen")
             return
         }
-        sendToPhone("/diagnostics/watch/final", report)
+        sendToNode(targetNodeId.orEmpty(), "/diagnostics/watch/final", report)
+    }
+
+    private fun sendToNode(nodeId: String, path: String, payload: String) {
+        if (nodeId.isBlank()) {
+            sendToPhone(path, payload)
+            return
+        }
+        Wearable.getMessageClient(this)
+            .sendMessage(nodeId, path, payload.toByteArray(Charsets.UTF_8))
+            .addOnSuccessListener {
+                recordEvent("Diagnosedaten übertragen: $path")
+            }
+            .addOnFailureListener { error ->
+                recordEvent("Diagnosedaten-Übertragung fehlgeschlagen: $path – ${error.javaClass.simpleName}")
+                Log.e(tag, "Failed sending $path to node $nodeId", error)
+            }
     }
 
     private fun fitFinalReport(rawReport: String): String {
