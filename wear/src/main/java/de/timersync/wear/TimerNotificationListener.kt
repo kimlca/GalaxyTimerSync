@@ -659,10 +659,16 @@ class TimerNotificationListener : NotificationListenerService() {
         val report = fitFinalReport(rawReport)
         val reportSessionId = runCatching { JSONObject(report).optString("sessionId") }.getOrDefault("")
         if (reportSessionId.isBlank()) return
-        prefs.edit()
-            .putString("diagnostic_final_report", report)
-            .putBoolean("diagnostic_final_acknowledged", false)
-            .commit()
+        val sameCachedReport = prefs.getString("diagnostic_final_report", null) == report
+        val alreadyAcknowledged = sameCachedReport &&
+            prefs.getBoolean("diagnostic_final_acknowledged", false)
+        val editor = prefs.edit().putString("diagnostic_final_report", report)
+        if (!sameCachedReport) editor.putBoolean("diagnostic_final_acknowledged", false)
+        editor.commit()
+        if (alreadyAcknowledged) {
+            recordEvent("Watch-Abschlussbericht ist für diese Sitzung bereits bestätigt; kein erneuter Versand nötig")
+            return
+        }
         val payload = report.toByteArray(Charsets.UTF_8)
         if (payload.size > 70 * 1024) {
             recordEvent("Watch-Abschlussbericht überschreitet das sichere Übertragungslimit; Versand abgebrochen")
