@@ -372,7 +372,9 @@ class MainActivity : Activity() {
                     Wearable.getMessageClient(this)
                         .sendMessage(node.id, "/diagnostics/watch/ack", payload.toByteArray(Charsets.UTF_8))
                         .addOnSuccessListener {
-                            prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                            if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
+                                prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                            }
                             DiagnosticLog.record(
                                 this, "phone", "Watch-Empfangsbestätigung erneut übertragen",
                                 type = "diagnostic_transport", action = "final_report_ack", result = "sent"
@@ -380,7 +382,9 @@ class MainActivity : Activity() {
                             runOnUiThread { refreshDiagnosticControls() }
                         }
                         .addOnFailureListener { error ->
-                            prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                            if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
+                                prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                            }
                             DiagnosticLog.record(
                                 this, "phone", "Erneute Watch-Empfangsbestätigung fehlgeschlagen: " + error.javaClass.simpleName,
                                 type = "diagnostic_transport", action = "final_report_ack", result = "failed",
