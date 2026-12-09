@@ -794,8 +794,9 @@ class TimerNotificationListener : NotificationListenerService() {
             .put("appVersionCode", versionCode)
             .put("notificationListenerAccess", listenerEnabled)
             .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
-            .put("accessibilityObserverSnapshot", prefs.getString("accessibility_last_snapshot", null)?.let {
-                runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it.take(5000)) }
+            .put("accessibilityObserverSnapshot", prefs.getString("accessibility_last_snapshot", null)?.let { rawSnapshot ->
+                runCatching { JSONObject(rawSnapshot) }
+                    .getOrElse { JSONObject().put("raw", rawSnapshot.take(5000)) }
             } ?: JSONObject.NULL)
             .put("sessionStartedAt", prefs.getLong("diagnostic_session_started_at", 0L))
             .put("sessionStoppedAt", prefs.getLong("diagnostic_session_stopped_at", System.currentTimeMillis()))
@@ -855,8 +856,9 @@ class TimerNotificationListener : NotificationListenerService() {
                 .put("appVersionCode", versionCode)
                 .put("notificationListenerAccess", listenerEnabled)
                 .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
-                .put("accessibilityObserverSnapshot", prefs.getString("accessibility_last_snapshot", null)?.let {
-                    runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it.take(5000)) }
+                .put("accessibilityObserverSnapshot", prefs.getString("accessibility_last_snapshot", null)?.let { rawSnapshot ->
+                    runCatching { JSONObject(rawSnapshot) }
+                        .getOrElse { JSONObject().put("raw", rawSnapshot.take(5000)) }
                 } ?: JSONObject.NULL)
                 .put("activeTimerNotifications", JSONArray().apply {
                     active.forEach { item ->
