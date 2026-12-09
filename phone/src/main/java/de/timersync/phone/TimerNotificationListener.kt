@@ -71,6 +71,7 @@ class TimerNotificationListener : NotificationListenerService() {
                             .putString("watch_session_report", report)
                             .putBoolean("diagnostic_waiting_watch", false)
                             .putBoolean("diagnostic_watch_start_pending", false)
+                            .putString("diagnostic_watch_ack_status", "pending")
                             .commit()
                         DiagnosticLog.record(
                             this, "phone", "Watch-Abschlussbericht empfangen",
@@ -87,12 +88,18 @@ class TimerNotificationListener : NotificationListenerService() {
                             Wearable.getMessageClient(this)
                                 .sendMessage(message.sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
                                 .addOnSuccessListener {
+                                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                                        .putString("diagnostic_watch_ack_status", "sent")
+                                        .commit()
                                     DiagnosticLog.record(
                                         this, "phone", "Empfangsbestätigung an Watch übertragen",
                                         type = "diagnostic_transport", action = "final_report_ack", result = "sent"
                                     )
                                 }
                                 .addOnFailureListener { error ->
+                                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                                        .putString("diagnostic_watch_ack_status", "failed")
+                                        .commit()
                                     DiagnosticLog.record(
                                         this, "phone", "Empfangsbestätigung an Watch fehlgeschlagen: " + error.javaClass.simpleName,
                                         type = "diagnostic_transport", action = "final_report_ack", result = "failed",
