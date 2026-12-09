@@ -136,6 +136,7 @@ class MainActivity : Activity() {
             val packageName = json.optString("package")
             val postedAt = json.optLong("postedAt", json.optLong("postTime", 0L))
             val actionLabels = json.optString("actions").ifBlank { "Keine Aktionen auslesbar" }
+            val secondaryInfo = json.optString("secondaryInfo")
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val capturedAt = json.optLong("capturedAtEpochMs", 0L)
             val remainingText = if (remainingAtCapture >= 0L && capturedAt > 0L) {
@@ -174,7 +175,7 @@ class MainActivity : Activity() {
                 ?.take(500)
                 ?.ifBlank { "leer" } ?: "nicht vorhanden"
 
-            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
+            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nSamsung-Anzeige: ${secondaryInfo.ifBlank { "nicht vorhanden" }}\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
         } catch (_: Exception) {
             raw
         }
