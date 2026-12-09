@@ -137,6 +137,8 @@ class MainActivity : Activity() {
             val postedAt = json.optLong("postedAt", json.optLong("postTime", 0L))
             val actionLabels = json.optString("actions").ifBlank { "Keine Aktionen auslesbar" }
             val secondaryInfo = json.optString("secondaryInfo")
+            val timerDisplayText = json.optString("timerDisplayText")
+            val timerChronometerRunning = json.optBoolean("timerChronometerRunning")
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val capturedAt = json.optLong("capturedAtEpochMs", 0L)
             val remainingText = if (remainingAtCapture >= 0L && capturedAt > 0L) {
@@ -174,8 +176,18 @@ class MainActivity : Activity() {
                 ?.toString()
                 ?.take(500)
                 ?.ifBlank { "leer" } ?: "nicht vorhanden"
+            val samsungDisplay = listOf(secondaryInfo, timerDisplayText)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString(" · ")
+                .ifBlank { "nicht vorhanden" }
+            val samsungChronometer = if (timerChronometerRunning) {
+                "Samsung-Chronometer: läuft"
+            } else {
+                "Samsung-Chronometer: nicht gemeldet"
+            }
 
-            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nSamsung-Anzeige: ${secondaryInfo.ifBlank { "nicht vorhanden" }}\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
+            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nSamsung-Anzeige: $samsungDisplay\n$samsungChronometer\n$remainingText\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
         } catch (_: Exception) {
             raw
         }
