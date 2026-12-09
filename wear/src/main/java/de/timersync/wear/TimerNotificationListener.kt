@@ -2,6 +2,7 @@ package de.timersync.wear
 
 import android.app.Notification
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.ComponentInfo
@@ -102,6 +103,36 @@ class TimerNotificationListener : NotificationListenerService() {
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                         .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
                     recordEvent("Handy-Timer-Daten empfangen")
+                    sendWatchDiagnostic()
+                }
+                "/timer/command/result" -> {
+                    val rawResult = String(message.data, Charsets.UTF_8)
+                    val result = runCatching { JSONObject(rawResult) }.getOrNull()
+                    val command = result?.optString("command").orEmpty()
+                    val status = result?.optString("status").orEmpty()
+                    val detail = result?.optString("detail").orEmpty()
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("last_watch_to_phone_command_result", rawResult)
+                        .apply()
+                    recordAction(
+                        "Handy-Steuerung: Befehl=${command.ifBlank { "unbekannt" }}, Ergebnis=${status.ifBlank { "unbekannt" }}",
+                        command, status, detail
+                    )
+                    sendWatchDiagnostic()
+                }
+                "/timer/command/state" -> {
+                    val rawResult = String(message.data, Charsets.UTF_8)
+                    val result = runCatching { JSONObject(rawResult) }.getOrNull()
+                    val command = result?.optString("command").orEmpty()
+                    val status = result?.optString("status").orEmpty()
+                    val detail = result?.optString("detail").orEmpty()
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("last_watch_to_phone_command_state_result", rawResult)
+                        .apply()
+                    recordAction(
+                        "Handy-Timerzustand nach Watch-Befehl: ${command.ifBlank { "unbekannt" }} – ${status.ifBlank { "unbekannt" }}",
+                        command, status, detail
+                    )
                     sendWatchDiagnostic()
                 }
                 "/diagnostics/control" -> {
@@ -762,6 +793,10 @@ class TimerNotificationListener : NotificationListenerService() {
             .put("appVersion", packageInfo.versionName ?: "unbekannt")
             .put("appVersionCode", versionCode)
             .put("notificationListenerAccess", listenerEnabled)
+            .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
+            .put("accessibilityObserverSnapshot", prefs.getString("accessibility_last_snapshot", null)?.let {
+                runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it.take(5000)) }
+            } ?: JSONObject.NULL)
             .put("sessionStartedAt", prefs.getLong("diagnostic_session_started_at", 0L))
             .put("sessionStoppedAt", prefs.getLong("diagnostic_session_stopped_at", System.currentTimeMillis()))
             .put("activeTimerNotifications", JSONArray().apply {
@@ -780,6 +815,9 @@ class TimerNotificationListener : NotificationListenerService() {
                     .getOrElse { JSONObject().put("raw", rawState.take(4000)) }
             } ?: JSONObject.NULL)
             .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
+            .put("lastPhoneCommandStateResult", prefs.getString("last_phone_command_state_result", null) ?: JSONObject.NULL)
+            .put("lastWatchToPhoneCommandResult", prefs.getString("last_watch_to_phone_command_result", null) ?: JSONObject.NULL)
+            .put("lastWatchToPhoneCommandStateResult", prefs.getString("last_watch_to_phone_command_state_result", null) ?: JSONObject.NULL)
             .put("events", events)
             .put("eventsDropped", if (DiagnosticLog.sessionId(this) == sessionId) DiagnosticLog.sessionDroppedCount(this) else 0)
             .put("createdAtEpochMs", System.currentTimeMillis())
@@ -816,6 +854,10 @@ class TimerNotificationListener : NotificationListenerService() {
                 .put("appVersion", packageInfo.versionName ?: "unbekannt")
                 .put("appVersionCode", versionCode)
                 .put("notificationListenerAccess", listenerEnabled)
+                .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
+                .put("accessibilityObserverSnapshot", prefs.getString("accessibility_last_snapshot", null)?.let {
+                    runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it.take(5000)) }
+                } ?: JSONObject.NULL)
                 .put("activeTimerNotifications", JSONArray().apply {
                     active.forEach { item ->
                         put(JSONObject()
@@ -829,6 +871,9 @@ class TimerNotificationListener : NotificationListenerService() {
                 .put("localTimer", compactTimerState(localState))
                 .put("phoneTimer", compactTimerState(remoteState))
                 .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
+                .put("lastPhoneCommandStateResult", prefs.getString("last_phone_command_state_result", null) ?: JSONObject.NULL)
+                .put("lastWatchToPhoneCommandResult", prefs.getString("last_watch_to_phone_command_result", null) ?: JSONObject.NULL)
+                .put("lastWatchToPhoneCommandStateResult", prefs.getString("last_watch_to_phone_command_state_result", null) ?: JSONObject.NULL)
                 .put("events", eventArray)
                 .put("eventsDroppedInSession", DiagnosticLog.sessionDroppedCount(this))
                 .put("eventsOmittedFromSnapshot", maxOf(0, allRecentEvents.length() - eventArray.length()))
@@ -844,6 +889,15 @@ class TimerNotificationListener : NotificationListenerService() {
      * launch or invoke any component; it records only public PackageManager
      * metadata to identify a possible supported control entry point.
      */
+    private fun isAccessibilityObserverEnabled(): Boolean {
+        val enabledServices = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(this, SamsungTimerAccessibilityService::class.java).flattenToString()
+        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
     private fun inspectSamsungTimerPackage(): JSONObject {
         val targetPackage = "com.samsung.android.watch.timer"
         val flags = PackageManager.GET_ACTIVITIES or
