@@ -300,8 +300,15 @@ class TimerNotificationListener : NotificationListenerService() {
         val sessionId = command.optString("sessionId")
         when (operation) {
             "start" -> {
-                val buffered = DiagnosticLog.start(this, sessionId)
-                recordEvent("Diagnoseaufzeichnung vom Handy gestartet; Vorpuffer=$buffered Ereignisse")
+                val alreadyRecording = DiagnosticLog.isRecording(this) && DiagnosticLog.sessionId(this) == sessionId
+                val buffered = if (alreadyRecording) {
+                    DiagnosticLog.sessionEvents(this).length()
+                } else {
+                    DiagnosticLog.start(this, sessionId)
+                }
+                if (!alreadyRecording) {
+                    recordEvent("Diagnoseaufzeichnung vom Handy gestartet; Vorpuffer=$buffered Ereignisse")
+                }
                 sendToPhone(
                     "/diagnostics/watch/status",
                     JSONObject()
