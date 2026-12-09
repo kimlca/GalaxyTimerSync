@@ -139,6 +139,13 @@ class MainActivity : Activity() {
             val report = buildString {
                 appendLine("GALAXY TIMER SYNC – DIAGNOSE")
                 appendLine("Erstellt: " + DateFormat.getDateTimeInstance().format(Date()))
+                appendLine("Gerät: ${Build.MANUFACTURER} ${Build.MODEL}")
+                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                val packageInfo = packageManager.getPackageInfo(packageName, 0)
+                val appVersionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+                appendLine("App-Version: ${packageInfo.versionName} (Code ${appVersionCode})")
+                val listenerEnabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")?.contains(packageName) == true
+                appendLine("Benachrichtigungszugriff: ${if (listenerEnabled) "aktiv" else "NICHT aktiv"}")
                 appendLine()
                 appendLine("=== SMARTPHONE-TIMER ===")
                 appendLine(local?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
