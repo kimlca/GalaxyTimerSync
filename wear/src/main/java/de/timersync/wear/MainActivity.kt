@@ -198,7 +198,10 @@ class MainActivity : Activity() {
     }
 
     private fun sendCommand(command: String) {
-        DiagnosticLog.record(this, "watch", "Steuerung in Watch-App gedrückt: " + command)
+        DiagnosticLog.record(
+            this, "watch", "Steuerung in Watch-App gedrückt: " + command,
+            type = "timer_control", action = command, result = "pressed"
+        )
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
