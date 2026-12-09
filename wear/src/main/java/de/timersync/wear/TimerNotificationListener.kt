@@ -19,10 +19,35 @@ class TimerNotificationListener : NotificationListenerService() {
         super.onCreate()
         Wearable.getMessageClient(this).addListener { message ->
             when (message.path) {
-                "/timer/command" -> runCatching {
+                "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
-                    val pending = actions.entries.firstOrNull { (label, _) -> matches(command, label) }?.value
-                    if (pending != null) pending.send() else Log.w(tag, "No matching Samsung Timer action for $command")
+                    val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    val result = if (match == null) {
+                        JSONObject()
+                            .put("command", command)
+                            .put("status", "no_action")
+                            .put("detail", "Keine passende Samsung-Timer-Aktion in der Watch-Benachrichtigung")
+                    } else {
+                        runCatching {
+                            match.value.send()
+                            JSONObject()
+                                .put("command", command)
+                                .put("status", "sent")
+                                .put("action", match.key)
+                        }.getOrElse { error ->
+                            JSONObject()
+                                .put("command", command)
+                                .put("status", "error")
+                                .put("action", match.key)
+                                .put("detail", "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}")
+                        }
+                    }.put("time", System.currentTimeMillis()).toString()
+                    Wearable.getMessageClient(this)
+                        .sendMessage(message.sourceNodeId, "/timer/command/result", result.toByteArray(Charsets.UTF_8))
+                        .addOnFailureListener { error ->
+                            Log.e(tag, "Could not return timer command result to phone", error)
+                        }
+                    Log.i(tag, "Timer command result: $result")
                 }
                 "/timer/state" -> getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                     .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
