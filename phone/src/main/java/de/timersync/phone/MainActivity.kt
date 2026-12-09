@@ -222,6 +222,10 @@ class MainActivity : Activity() {
             sendDiagnosticControl("start", sessionId)
         } else if (sessionId.isNotBlank() && prefs.getBoolean("diagnostic_waiting_watch", false)) {
             sendDiagnosticControl("stop", sessionId)
+        } else if (sessionId.isNotBlank() &&
+            !prefs.getString("watch_session_report", null).isNullOrBlank() &&
+            prefs.getString("diagnostic_watch_ack_status", "not_sent") == "failed") {
+            sendDiagnosticAck(sessionId)
         }
         uiHandler.removeCallbacks(countdownTicker)
         uiHandler.post(countdownTicker)
@@ -330,6 +334,52 @@ class MainActivity : Activity() {
             }
     }
 
+    private fun sendDiagnosticAck(sessionId: String) {
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    DiagnosticLog.record(
+                        this, "phone", "Watch-Empfangsbestätigung wartet auf Verbindung",
+                        type = "diagnostic_transport", action = "final_report_ack", result = "waiting_connection"
+                    )
+                    return@addOnSuccessListener
+                }
+                nodes.forEach { node ->
+                    val payload = JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("status", "received")
+                        .put("phoneReceivedAtEpochMs", System.currentTimeMillis())
+                        .put("retryReason", "phone_activity_resumed")
+                        .toString()
+                    Wearable.getMessageClient(this)
+                        .sendMessage(node.id, "/diagnostics/watch/ack", payload.toByteArray(Charsets.UTF_8))
+                        .addOnSuccessListener {
+                            prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                            DiagnosticLog.record(
+                                this, "phone", "Watch-Empfangsbestätigung erneut übertragen",
+                                type = "diagnostic_transport", action = "final_report_ack", result = "sent"
+                            )
+                            runOnUiThread { refreshDiagnosticControls() }
+                        }
+                        .addOnFailureListener { error ->
+                            prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                            DiagnosticLog.record(
+                                this, "phone", "Erneute Watch-Empfangsbestätigung fehlgeschlagen: " + error.javaClass.simpleName,
+                                type = "diagnostic_transport", action = "final_report_ack", result = "failed",
+                                detail = error.message ?: ""
+                            )
+                            runOnUiThread { refreshDiagnosticControls() }
+                        }
+                }
+            }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "phone", "Watch-Verbindung für erneute Empfangsbestätigung fehlgeschlagen: " + error.javaClass.simpleName,
+                    type = "diagnostic_transport", action = "final_report_ack", result = "failed"
+                )
+            }
+    }
+
     private fun refreshDiagnosticControls() {
         if (!::diagnosticStatus.isInitialized || !::diagnosticButton.isInitialized) return
         val recording = DiagnosticLog.isRecording(this)
@@ -340,6 +390,8 @@ class MainActivity : Activity() {
         diagnosticStatus.text = when {
             recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
             recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
+            !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") == "failed" ->
+                "Watch-Bericht ist gespeichert; Empfangsbestätigung wird erneut versucht."
             waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
             !watchReport.isNullOrBlank() && runCatching { JSONObject(watchReport).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
                 "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen."
