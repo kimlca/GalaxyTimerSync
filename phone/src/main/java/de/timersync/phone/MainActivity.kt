@@ -338,6 +338,8 @@ class MainActivity : Activity() {
             recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
             recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
             waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
+            !watchReport.isNullOrBlank() && runCatching { JSONObject(watchReport).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
+                "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen."
             waiting -> "Handy-Aufzeichnung beendet. Warte auf den Abschlussbericht der Watch. Bei Verbindungsproblemen die App erneut öffnen."
             !watchReport.isNullOrBlank() -> "Letzter Watch-Abschlussbericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden."
             else -> "Noch keine Aufzeichnung. Beim Start werden zusätzlich die letzten 30 Sekunden vor dem Start übernommen."
@@ -386,8 +388,13 @@ class MainActivity : Activity() {
         val clockOffset = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L)
         val warningEvents = timeline.filter { event ->
             val message = event.optString("event")
+            val result = event.optString("result")
+            val detail = event.optString("detail")
             listOf("fehlgeschlagen", "nicht gesendet", "getrennt", "no_action", "session_mismatch", "NICHT aktiv")
-                .any { token -> message.contains(token, ignoreCase = true) }
+                .any { token -> message.contains(token, ignoreCase = true) } ||
+                listOf("failed", "send_failed", "no_action", "no_state_change_observed", "persist_failed", "sent_partial")
+                    .any { token -> result.equals(token, ignoreCase = true) } ||
+                detail.contains("Fehler", ignoreCase = true)
         }
         val report = buildString {
             appendLine("GALAXY TIMER SYNC – GEMEINSAME DIAGNOSEAUFZEICHNUNG")
@@ -424,12 +431,13 @@ class MainActivity : Activity() {
             })
             appendLine("Watch-Abschlussbericht: " + if (watchReport != null) "empfangen" else "FEHLT")
             appendLine("Watch-Sitzung: " + if (watchReport?.optBoolean("watchSessionMatched", true) == false) "nur Notfallpuffer – Startsignal fehlte oder Sitzungskennung passte nicht" else "regulär gestartet und beendet")
+            appendLine("Watch-Diagnose-ACK: " + if (watchReport != null) "Handy hat den Bericht gespeichert und eine Empfangsbestätigung gesendet" else "nicht verfügbar")
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
             if (warningEvents.isEmpty()) {
                 appendLine("Keine eindeutigen Übertragungs- oder Aktionsfehler anhand der protokollierten Texte erkannt.")
             } else {
                 warningEvents.take(30).forEach { event ->
-                    val time = event.optLong("time")
+                    val time = event.optLong("alignedTime", event.optLong("time"))
                     val clock = if (time > 0L) DateFormat.getTimeInstance().format(Date(time)) else "Zeit unbekannt"
                     appendLine(clock + " [" + event.optString("device", "unbekannt") + "] " + event.optString("event"))
                 }
