@@ -23,6 +23,7 @@ import org.json.JSONObject
 class TimerNotificationListener : NotificationListenerService() {
     private val tag = "TimerSyncWear"
     private val actions = mutableMapOf<String, PendingIntent>()
+    private var actionsUpdatedAtEpochMs = 0L
     private var messageListener: MessageClient.OnMessageReceivedListener? = null
 
     override fun onCreate() {
@@ -136,10 +137,6 @@ class TimerNotificationListener : NotificationListenerService() {
                 actionLabels += label
             }
         }
-        if (newActions.isNotEmpty()) {
-            actions.clear()
-            actions.putAll(newActions)
-        }
         val extras = n.extras
         val customDisplay = extras.get("customDisplayBundle") as? Bundle
         val nowBarData = customDisplay?.get("nowBarData") as? Bundle
@@ -157,6 +154,13 @@ class TimerNotificationListener : NotificationListenerService() {
         val remoteViewActionCandidates = JSONArray()
         addRemoteViewActions(cardChronometerRemoteViews, "card", newActions, actionLabels, remoteViewActionCandidates)
         addRemoteViewActions(expandChronometerRemoteViews, "expand", newActions, actionLabels, remoteViewActionCandidates)
+        if (newActions.isNotEmpty()) {
+            actions.clear()
+            actions.putAll(newActions)
+            actionsUpdatedAtEpochMs = System.currentTimeMillis()
+        } else if (System.currentTimeMillis() - actionsUpdatedAtEpochMs > 10 * 60 * 1000L) {
+            actions.clear()
+        }
         val capturedAtEpochMs = System.currentTimeMillis()
         val remainingAtCaptureMs = if (
             timerChronometerRunning &&
@@ -249,6 +253,7 @@ class TimerNotificationListener : NotificationListenerService() {
             return
         }
         actions.clear()
+        actionsUpdatedAtEpochMs = 0L
         val stopped = JSONObject()
             .put("source", "watch")
             .put("status", "notification_removed")
