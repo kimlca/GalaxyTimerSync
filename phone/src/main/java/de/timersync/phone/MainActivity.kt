@@ -267,6 +267,8 @@ class MainActivity : Activity() {
             addCardLine(card, if (removed) "BEENDET" else "ERKANNT", 11f, if (removed) muted else green, true)
             addCardLine(card, title, 19f, bright, true)
             val actions = json.optString("actions")
+            val secondaryInfo = json.optString("secondaryInfo")
+            if (secondaryInfo.isNotBlank()) addCardLine(card, "Samsung-Anzeige: $secondaryInfo", 15f, accent, true)
             if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val capturedAt = json.optLong("capturedAtEpochMs", 0L)
