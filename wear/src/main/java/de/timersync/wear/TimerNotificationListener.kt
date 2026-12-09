@@ -56,6 +56,8 @@ class TimerNotificationListener : NotificationListenerService() {
                     } else {
                         runCatching {
                             match.value.send()
+                            actions.clear()
+                            actionsUpdatedAtEpochMs = 0L
                             JSONObject()
                                 .put("command", command)
                                 .put("status", "pending_intent_sent")
@@ -758,9 +760,10 @@ class TimerNotificationListener : NotificationListenerService() {
                     "source", "package", "title", "text", "bigText", "secondaryInfo",
                     "timerDisplayText", "timerChronometerRunning",
                     "timerChronometerViewAvailable", "timerExpandChronometerViewAvailable",
+                    "timerExpandChronometerPosition", "timerType",
                     "timerChronometerBaseElapsedRealtime", "remainingAtCaptureMs",
                     "remainingSource", "capturedAtEpochMs", "actions",
-                    "cardRemoteViewActionDump", "expandRemoteViewActionDump",
+                    "remoteViewActionCandidates", "cardRemoteViewActionDump", "expandRemoteViewActionDump",
                     "notificationContentIntent", "extraKeys"
                 )
                 JSONObject().apply {
