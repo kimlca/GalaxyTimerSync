@@ -389,6 +389,10 @@ class MainActivity : Activity() {
             appendLine("=== WATCH-ABSCHLUSSBERICHT (TECHNISCHE DATEN) ===")
             appendLine(watchReport?.toString(2) ?: "Nicht verfügbar – Verbindung oder Watch-App hat keinen Bericht geliefert.")
             appendLine()
+            appendLine("=== LETZTE VOLLSTÄNDIGE WATCH-DIAGNOSE (ZUSATZDATEN) ===")
+            val watchSnapshot = prefs.getString("watch_diagnostic", null)
+            appendLine(watchSnapshot?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) } ?: "Keine Watch-Momentaufnahme vorhanden.")
+            appendLine()
             appendLine("=== HANDY-EREIGNISSE (JSON) ===")
             appendLine(phoneEvents.toString(2))
         }
