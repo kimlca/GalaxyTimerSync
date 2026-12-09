@@ -3,6 +3,8 @@ package de.timersync.wear
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.ComponentInfo
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -768,6 +770,7 @@ class TimerNotificationListener : NotificationListenerService() {
                         .put("key", item.key))
                 }
             })
+            .put("samsungTimerPackage", inspectSamsungTimerPackage())
             .put("localTimer", timerSummary)
             .put("phoneTimer", prefs.getString("remote_state", null)?.let { rawState ->
                 runCatching { JSONObject(rawState) }
@@ -819,6 +822,7 @@ class TimerNotificationListener : NotificationListenerService() {
                             .put("key", item.key))
                     }
                 })
+                .put("samsungTimerPackage", inspectSamsungTimerPackage())
                 .put("localTimer", compactTimerState(localState))
                 .put("phoneTimer", compactTimerState(remoteState))
                 .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
@@ -830,6 +834,59 @@ class TimerNotificationListener : NotificationListenerService() {
         }.onFailure { error ->
             Log.e(tag, "Could not assemble watch diagnostics", error)
         }
+    }
+
+    /**
+     * Read-only inspection of Samsung's installed Timer package. This does not
+     * launch or invoke any component; it records only public PackageManager
+     * metadata to identify a possible supported control entry point.
+     */
+    private fun inspectSamsungTimerPackage(): JSONObject {
+        val targetPackage = "com.samsung.android.watch.timer"
+        val flags = PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_RECEIVERS or
+            PackageManager.GET_SERVICES or
+            PackageManager.GET_PROVIDERS
+        val info = try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(targetPackage, flags)
+        } catch (error: Exception) {
+            return JSONObject()
+                .put("available", false)
+                .put("package", targetPackage)
+                .put("error", error.javaClass.simpleName + ": " + (error.message ?: ""))
+        }
+
+        fun componentList(items: Array<out ComponentInfo>?): JSONArray =
+            JSONArray().apply {
+                items.orEmpty().forEach { component ->
+                    put(JSONObject()
+                        .put("name", component.name ?: "")
+                        .put("exported", component.exported)
+                        .put("enabled", component.enabled)
+                        .put("permission", component.permission ?: "")
+                        .put("processName", component.processName ?: ""))
+                }
+            }
+
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
+        }
+        return JSONObject()
+            .put("available", true)
+            .put("package", targetPackage)
+            .put("versionName", info.versionName ?: "")
+            .put("versionCode", versionCode)
+            .put("requestedPermissions", JSONArray().apply {
+                info.requestedPermissions.orEmpty().forEach { put(it) }
+            })
+            .put("activities", componentList(info.activities))
+            .put("receivers", componentList(info.receivers))
+            .put("services", componentList(info.services))
+            .put("providers", componentList(info.providers))
     }
 
     private fun compactTimerStateForTransport(raw: String): String {
