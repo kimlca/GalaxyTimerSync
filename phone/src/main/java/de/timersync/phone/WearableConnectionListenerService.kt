@@ -38,12 +38,13 @@ class WearableConnectionListenerService : WearableListenerService() {
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (sessionId.isBlank()) return
 
+        val hasWatchReport = !prefs.getString("watch_session_report", null).isNullOrBlank()
         val operation = when {
+            hasWatchReport && prefs.getString("diagnostic_watch_ack_status", "not_sent") != "sent" -> "ack"
             DiagnosticLog.isRecording(this) &&
                 prefs.getBoolean("diagnostic_watch_start_pending", false) -> "start"
             !DiagnosticLog.isRecording(this) &&
-                prefs.getBoolean("diagnostic_waiting_watch", false) &&
-                prefs.getString("watch_session_report", null).isNullOrBlank() -> "stop"
+                prefs.getBoolean("diagnostic_waiting_watch", false) && !hasWatchReport -> "stop"
             else -> return
         }
 
@@ -52,27 +53,43 @@ class WearableConnectionListenerService : WearableListenerService() {
             if (operation == "start") {
                 prefs.edit().putLong("diagnostic_phone_start_sent_epoch_ms", sentAt).apply()
             }
-            val payload = JSONObject()
-                .put("operation", operation)
-                .put("sessionId", sessionId)
-                .put("phoneSentEpochMs", sentAt)
-                .put("phoneElapsedRealtimeMs", SystemClock.elapsedRealtime())
-                .put("retryReason", "wearable_capability_reachable")
-                .toString()
+            val payload = if (operation == "ack") {
+                JSONObject()
+                    .put("sessionId", sessionId)
+                    .put("status", "received")
+                    .put("phoneReceivedAtEpochMs", sentAt)
+                    .put("retryReason", "wearable_capability_reachable")
+                    .toString()
+            } else {
+                JSONObject()
+                    .put("operation", operation)
+                    .put("sessionId", sessionId)
+                    .put("phoneSentEpochMs", sentAt)
+                    .put("phoneElapsedRealtimeMs", SystemClock.elapsedRealtime())
+                    .put("retryReason", "wearable_capability_reachable")
+                    .toString()
+            }
+            val messagePath = if (operation == "ack") "/diagnostics/watch/ack" else "/diagnostics/control"
             DiagnosticLog.record(
                 this, "phone",
-                "Diagnosebefehl '" + operation + "' nach Verfügbarkeit der Watch erneut an " + node.displayName + " gesendet",
+                "Diagnosedaten '" + operation + "' nach Verfügbarkeit der Watch erneut an " + node.displayName + " gesendet",
                 type = "diagnostic_transport", action = operation, result = "reconnect_retry"
             )
             Wearable.getMessageClient(this)
-                .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
+                .sendMessage(node.id, messagePath, payload.toByteArray(Charsets.UTF_8))
                 .addOnSuccessListener {
+                    if (operation == "ack") {
+                        prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                    }
                     DiagnosticLog.record(
-                        this, "phone", "Diagnosebefehl '" + operation + "' nach Wiederverbindung übertragen",
+                        this, "phone", "Diagnosedaten '" + operation + "' nach Wiederverbindung übertragen",
                         type = "diagnostic_transport", action = operation, result = "sent"
                     )
                 }
                 .addOnFailureListener { error ->
+                    if (operation == "ack") {
+                        prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                    }
                     DiagnosticLog.record(
                         this, "phone", "Erneute Diagnoseübertragung fehlgeschlagen: " + error.javaClass.simpleName,
                         type = "diagnostic_transport", action = operation, result = "failed",
