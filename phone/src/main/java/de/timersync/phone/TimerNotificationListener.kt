@@ -23,6 +23,7 @@ class TimerNotificationListener : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         recordEvent("Listener-Service erstellt")
+        DiagnosticLog.advertiseCapability(this, "phone")
         val listener = MessageClient.OnMessageReceivedListener { message ->
             when (message.path) {
                 "/timer/command" -> {
