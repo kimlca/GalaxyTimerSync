@@ -220,7 +220,8 @@ class WearableConnectionListenerService : WearableListenerService() {
             Wearable.getMessageClient(this)
                 .sendMessage(node.id, messagePath, payload.toByteArray(Charsets.UTF_8))
                 .addOnSuccessListener {
-                    if (operation == "ack") {
+                    if (operation == "ack" &&
+                        prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
                         prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
                     }
                     DiagnosticLog.record(
@@ -229,7 +230,8 @@ class WearableConnectionListenerService : WearableListenerService() {
                     )
                 }
                 .addOnFailureListener { error ->
-                    if (operation == "ack") {
+                    if (operation == "ack" &&
+                        prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
                         prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
                     }
                     DiagnosticLog.record(
