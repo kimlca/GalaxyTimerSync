@@ -4,7 +4,9 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Bundle
+import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -23,10 +25,13 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        recordEvent("Listener-Service erstellt")
+        sendWatchDiagnostic()
         Wearable.getMessageClient(this).addListener { message ->
             when (message.path) {
                 "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
+                    recordEvent("Handy-Befehl empfangen: $command")
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     val result = if (match == null) {
                         JSONObject()
@@ -48,23 +53,36 @@ class TimerNotificationListener : NotificationListenerService() {
                                 .put("detail", "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}")
                         }
                     }.put("time", System.currentTimeMillis()).toString()
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("last_phone_command_result", result)
+                        .apply()
+                    val status = JSONObject(result).optString("status")
+                    recordEvent("Handy-Steuerung: Befehl=$command, Ergebnis=$status")
                     Wearable.getMessageClient(this)
                         .sendMessage(message.sourceNodeId, "/timer/command/result", result.toByteArray(Charsets.UTF_8))
                         .addOnFailureListener { error ->
                             Log.e(tag, "Could not return timer command result to phone", error)
                         }
                     Log.i(tag, "Timer command result: $result")
+                    sendWatchDiagnostic()
                 }
-                "/timer/state" -> getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                    .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
+                "/timer/state" -> {
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
+                    recordEvent("Handy-Timer-Daten empfangen")
+                    sendWatchDiagnostic()
+                }
             }
         }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        val active = activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
+        recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         // Re-read notifications that are already active when the listener reconnects.
-        activeNotifications?.forEach { onNotificationPosted(it) }
+        active.forEach { onNotificationPosted(it) }
+        sendWatchDiagnostic()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -166,7 +184,9 @@ class TimerNotificationListener : NotificationListenerService() {
             put("postedAt", System.currentTimeMillis())
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
+        recordEvent("Timer-Benachrichtigung erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; Restzeitquelle=$remainingSource")
         sendToPhone("/timer/state", data)
+        sendWatchDiagnostic()
         Log.i(tag, "Samsung Timer notification captured: $data")
     }
 
@@ -188,7 +208,9 @@ class TimerNotificationListener : NotificationListenerService() {
             .put("postedAt", System.currentTimeMillis())
             .toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
+        recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
         sendToPhone("/timer/state", stopped)
+        sendWatchDiagnostic()
     }
 
     private fun findChronometerBase(remoteViews: RemoteViews?): Long {
@@ -214,6 +236,73 @@ class TimerNotificationListener : NotificationListenerService() {
             }
         }
         return -1L
+    }
+
+    private fun recordEvent(message: String) {
+        runCatching {
+            val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+            val events = runCatching { JSONArray(prefs.getString("diagnostic_events", "[]")) }
+                .getOrElse { JSONArray() }
+            events.put(JSONObject()
+                .put("time", System.currentTimeMillis())
+                .put("event", message))
+            val trimmed = JSONArray()
+            for (index in maxOf(0, events.length() - 20) until events.length()) {
+                trimmed.put(events.getJSONObject(index))
+            }
+            prefs.edit().putString("diagnostic_events", trimmed.toString()).apply()
+        }
+    }
+
+    private fun sendWatchDiagnostic() {
+        runCatching {
+            val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+            val packageInfo = packageManager.getPackageInfo(packageName, 0)
+            val versionCode = if (Build.VERSION.SDK_INT >= 28) {
+                packageInfo.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                packageInfo.versionCode.toLong()
+            }
+            val listenerEnabled = Settings.Secure.getString(
+                contentResolver,
+                "enabled_notification_listeners"
+            )?.contains(packageName) == true
+            val active = runCatching {
+                activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
+            }.getOrDefault(emptyList())
+            val eventArray = runCatching { JSONArray(prefs.getString("diagnostic_events", "[]")) }
+                .getOrElse { JSONArray() }
+            val localState = prefs.getString("local_state", null)
+            val remoteState = prefs.getString("remote_state", null)
+            val report = JSONObject()
+                .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+                .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                .put("appVersion", packageInfo.versionName ?: "unbekannt")
+                .put("appVersionCode", versionCode)
+                .put("notificationListenerAccess", listenerEnabled)
+                .put("activeTimerNotifications", JSONArray().apply {
+                    active.forEach { item ->
+                        put(JSONObject()
+                            .put("package", item.packageName)
+                            .put("id", item.id)
+                            .put("tag", item.tag ?: "")
+                            .put("key", item.key))
+                    }
+                })
+                .put("localTimer", localState?.let {
+                    runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it) }
+                } ?: JSONObject.NULL)
+                .put("phoneTimer", remoteState?.let {
+                    runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it) }
+                } ?: JSONObject.NULL)
+                .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
+                .put("events", eventArray)
+                .put("createdAtEpochMs", System.currentTimeMillis())
+            sendToPhone("/diagnostics/watch", report.toString())
+        }.onFailure { error ->
+            Log.e(tag, "Could not assemble watch diagnostics", error)
+        }
     }
 
     private fun bundleToJson(bundle: Bundle): JSONObject {
