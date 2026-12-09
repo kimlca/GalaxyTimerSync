@@ -277,7 +277,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("postedAt", System.currentTimeMillis())
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
-        sendToWatch("/timer/state", data)
+        sendToWatch("/timer/state", compactTimerStateForTransport(data))
         recordEvent("Timer-Daten erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}")
         Log.i(tag, "Samsung Timer notification captured: $data")
     }
@@ -301,6 +301,23 @@ class TimerNotificationListener : NotificationListenerService() {
         sendToWatch("/timer/state", stopped)
     }
 
+
+    private fun compactTimerStateForTransport(raw: String): String {
+        val source = runCatching { JSONObject(raw) }.getOrElse { return raw.take(60 * 1024) }
+        val allowedKeys = listOf(
+            "source", "status", "package", "notificationId", "notificationTag", "notificationKey",
+            "title", "text", "bigText", "subText", "infoText", "summaryText", "secondaryInfo",
+            "remainingSource", "when", "postTime", "ongoing", "usesChronometer",
+            "chronometerCountDown", "chronometerBase", "remainingAtCaptureMs", "capturedAtEpochMs",
+            "progress", "progressMax", "progressIndeterminate", "actions", "extraKeys", "postedAt"
+        )
+        val compact = JSONObject().apply {
+            allowedKeys.forEach { key -> if (source.has(key)) put(key, source.opt(key)) }
+            put("transportReduced", true)
+            put("transportOriginalBytes", raw.toByteArray(Charsets.UTF_8).size)
+        }
+        return compact.toString()
+    }
 
     private fun recordEvent(message: String) {
         DiagnosticLog.record(this, "phone", message)
