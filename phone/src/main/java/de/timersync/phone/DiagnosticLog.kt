@@ -48,7 +48,16 @@ object DiagnosticLog {
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     }
 
-    private fun store(context: Context) = Store(context.applicationContext)
+    @Volatile
+    private var database: Store? = null
+
+    private fun store(context: Context): Store {
+        database?.let { return it }
+        return synchronized(this) {
+            database ?: Store(context.applicationContext).also { database = it }
+        }
+    }
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
