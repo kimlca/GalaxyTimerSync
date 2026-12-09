@@ -1,6 +1,7 @@
 package de.timersync.wear
 
 import android.util.Log
+import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Node
@@ -28,7 +29,20 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onConnectedNodes(connectedNodes: List<Node>) {
         super.onConnectedNodes(connectedNodes)
-        resendUnacknowledgedReport(connectedNodes)
+        Wearable.getCapabilityClient(this)
+            .getCapability(DiagnosticLog.CAPABILITY_NAME, CapabilityClient.FILTER_REACHABLE)
+            .addOnSuccessListener { capability ->
+                resendUnacknowledgedReport(capability.nodes.toList())
+            }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "watch",
+                    "Timer-Sync-Gegenstelle konnte nicht ermittelt werden: " + error.javaClass.simpleName,
+                    type = "diagnostic_transport", action = "capability_lookup", result = "failed",
+                    detail = error.message ?: ""
+                )
+                Log.w(tag, "Could not resolve Timer Sync companion capability", error)
+            }
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
