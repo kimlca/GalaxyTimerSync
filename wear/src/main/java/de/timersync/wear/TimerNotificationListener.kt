@@ -188,16 +188,16 @@ class TimerNotificationListener : NotificationListenerService() {
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
-                    Log.w(tag, "No connected phone node; cannot send §{path}")
+                    Log.w(tag, "No connected phone node; cannot send " + path)
                 } else {
                     nodes.forEach { node ->
                         Wearable.getMessageClient(this)
                             .sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8))
                             .addOnSuccessListener {
-                                Log.i(tag, "Sent §{path} to §{node.displayName}")
+                                Log.i(tag, "Sent " + path + " to " + node.displayName)
                             }
                             .addOnFailureListener { error ->
-                                Log.e(tag, "Failed sending §{path} to §{node.displayName}", error)
+                                Log.e(tag, "Failed sending " + path + " to " + node.displayName, error)
                             }
                     }
                 }
