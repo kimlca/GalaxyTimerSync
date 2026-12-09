@@ -1,1 +1,3 @@
-<resources><string name="app_name">Timer Sync</string></resources>
+<resources><string name="app_name">Timer Sync</string>    <string name="accessibility_service_label">Timer Sync – Timer-Oberfläche beobachten</string>
+    <string name="accessibility_service_description">Liest ausschließlich die sichtbare Oberfläche des originalen Samsung-Timers aus. Führt keine Klicks oder anderen Aktionen aus.</string>
+</resources>
