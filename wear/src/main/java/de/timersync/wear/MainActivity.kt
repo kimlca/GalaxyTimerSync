@@ -364,6 +364,13 @@ class MainActivity : Activity() {
                 }
             }
             .addOnFailureListener { error ->
+                prefs.edit().putString(
+                    "last_watch_to_phone_command_send_status",
+                    JSONObject().put("command", command).put("status", "connection_lookup_failed")
+                        .put("detail", error.javaClass.simpleName)
+                        .put("time", System.currentTimeMillis()).toString()
+                ).apply()
+                refreshCommandStatus()
                 DiagnosticLog.record(this, "watch", "Handy-Verbindung fehlgeschlagen: " + error.javaClass.simpleName)
             }
     }
