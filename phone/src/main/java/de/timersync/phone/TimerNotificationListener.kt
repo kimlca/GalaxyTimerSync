@@ -18,6 +18,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        recordEvent("Listener-Service erstellt")
         Wearable.getMessageClient(this).addListener { message ->
             when (message.path) {
                 "/timer/command" -> runCatching {
@@ -33,13 +34,21 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        val active = activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
+        recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         // Re-read notifications that are already active when the listener reconnects.
-        activeNotifications?.forEach { onNotificationPosted(it) }
+        active.forEach { onNotificationPosted(it) }
+    }
+
+    override fun onListenerDisconnected() {
+        recordEvent("Benachrichtigungszugriff getrennt")
+        super.onListenerDisconnected()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
         val n = sbn.notification ?: return
+        recordEvent("Timer-Benachrichtigung empfangen: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
         actions.clear()
         val actionLabels = mutableListOf<String>()
         n.actions?.forEach { action ->
@@ -102,17 +111,35 @@ class TimerNotificationListener : NotificationListenerService() {
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         sendToWatch("/timer/state", data)
+        recordEvent("Timer-Daten gespeichert und an Watch gesendet; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}")
         Log.i(tag, "Samsung Timer notification captured: $data")
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
         actions.clear()
+        recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
         val stopped = JSONObject().put("source", "phone").put("status", "notification_removed").put("postedAt", System.currentTimeMillis()).toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
         sendToWatch("/timer/state", stopped)
     }
 
+
+    private fun recordEvent(message: String) {
+        runCatching {
+            val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+            val events = runCatching { JSONArray(prefs.getString("diagnostic_events", "[]")) }
+                .getOrElse { JSONArray() }
+            events.put(JSONObject()
+                .put("time", System.currentTimeMillis())
+                .put("event", message))
+            val trimmed = JSONArray()
+            for (i in maxOf(0, events.length() - 20) until events.length()) {
+                trimmed.put(events.getJSONObject(i))
+            }
+            prefs.edit().putString("diagnostic_events", trimmed.toString()).apply()
+        }
+    }
 
     private fun bundleToJson(bundle: Bundle): JSONObject {
         val result = JSONObject()
