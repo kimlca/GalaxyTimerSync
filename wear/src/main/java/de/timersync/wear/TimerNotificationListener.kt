@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.os.Bundle
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -24,6 +26,11 @@ class TimerNotificationListener : NotificationListenerService() {
     private val tag = "TimerSyncWear"
     private val actions = mutableMapOf<String, PendingIntent>()
     private var actionsUpdatedAtEpochMs = 0L
+    private val commandVerificationHandler = Handler(Looper.getMainLooper())
+    private var pendingVerifiedCommand = ""
+    private var pendingCommandBaselineRunning: Boolean? = null
+    private var pendingCommandNodeId = ""
+    private var pendingCommandTimeout: Runnable? = null
     private var messageListener: MessageClient.OnMessageReceivedListener? = null
 
     override fun onCreate() {
@@ -36,6 +43,10 @@ class TimerNotificationListener : NotificationListenerService() {
                     val command = String(message.data, Charsets.UTF_8)
                     recordAction("Handy-Befehl empfangen: $command", command, "received")
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    val baselineRunning = runCatching {
+                        JSONObject(getSharedPreferences("sync", Context.MODE_PRIVATE).getString("local_state", "{}") ?: "{}")
+                            .optBoolean("timerChronometerRunning")
+                    }.getOrNull()
                     val result = if (match == null) {
                         JSONObject()
                             .put("command", command)
@@ -61,6 +72,9 @@ class TimerNotificationListener : NotificationListenerService() {
                         .putString("last_phone_command_result", result)
                         .apply()
                     val parsedResult = JSONObject(result)
+                    if (parsedResult.optString("status") == "pending_intent_sent") {
+                        armCommandVerification(command, baselineRunning, message.sourceNodeId)
+                    }
                     val status = parsedResult.optString("status")
                     recordAction(
                         "Handy-Steuerung: Befehl=$command, Ergebnis=$status",
@@ -238,6 +252,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("postedAt", System.currentTimeMillis())
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
+        verifyPendingCommandState(timerChronometerRunning)
         recordEvent("Timer-Benachrichtigung erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; Restzeitquelle=$remainingSource")
         sendToPhone("/timer/state", data)
         sendWatchDiagnostic()
@@ -254,6 +269,12 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         actions.clear()
         actionsUpdatedAtEpochMs = 0L
+        if (pendingVerifiedCommand == "cancel") {
+            completeCommandVerification(
+                "state_changed",
+                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt"
+            )
+        }
         val stopped = JSONObject()
             .put("source", "watch")
             .put("status", "notification_removed")
@@ -266,6 +287,75 @@ class TimerNotificationListener : NotificationListenerService() {
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
         sendToPhone("/timer/state", stopped)
         sendWatchDiagnostic()
+    }
+
+    private fun armCommandVerification(command: String, baselineRunning: Boolean?, nodeId: String) {
+        pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
+        pendingVerifiedCommand = command
+        pendingCommandBaselineRunning = baselineRunning
+        pendingCommandNodeId = nodeId
+        val timeout = Runnable {
+            if (pendingVerifiedCommand == command) {
+                completeCommandVerification(
+                    "no_state_change_observed",
+                    "Innerhalb von 4 Sekunden wurde keine eindeutige Timer-Statusänderung erkannt; das beweist nicht, dass Samsung den Klick ignoriert hat"
+                )
+            }
+        }
+        pendingCommandTimeout = timeout
+        commandVerificationHandler.postDelayed(timeout, 4_000L)
+    }
+
+    private fun verifyPendingCommandState(running: Boolean) {
+        val command = pendingVerifiedCommand
+        val baseline = pendingCommandBaselineRunning ?: return
+        val confirmed = when (command) {
+            "pause" -> baseline && !running
+            "resume" -> !baseline && running
+            else -> false
+        }
+        if (confirmed) {
+            completeCommandVerification(
+                "state_changed",
+                "Samsung-Chronometer-Status wechselte von $baseline zu $running"
+            )
+        }
+    }
+
+    private fun completeCommandVerification(result: String, detail: String) {
+        val command = pendingVerifiedCommand
+        if (command.isBlank()) return
+        pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
+        pendingCommandTimeout = null
+        pendingVerifiedCommand = ""
+        val payload = JSONObject()
+            .put("command", command)
+            .put("status", result)
+            .put("detail", detail)
+            .put("time", System.currentTimeMillis())
+            .toString()
+        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+            .putString("last_phone_command_state_result", payload)
+            .commit()
+        recordAction(
+            "Timer-Zustandsprüfung: $command – $result",
+            command,
+            result,
+            detail
+        )
+        if (pendingCommandNodeId.isNotBlank()) {
+            Wearable.getMessageClient(this).sendMessage(
+                pendingCommandNodeId,
+                "/timer/command/state",
+                payload.toByteArray(Charsets.UTF_8)
+            ).addOnFailureListener { error ->
+                recordEvent("Timer-Zustandsbestätigung konnte nicht ans Handy übertragen werden: ${error.javaClass.simpleName}")
+            }
+        } else {
+            sendToPhone("/timer/command/state", payload)
+        }
+        pendingCommandNodeId = ""
+        pendingCommandBaselineRunning = null
     }
 
     /**
