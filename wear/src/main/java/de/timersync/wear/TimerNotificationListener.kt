@@ -622,7 +622,6 @@ class TimerNotificationListener : NotificationListenerService() {
                 } else {
                     recordEvent("Stop-Befehl ohne passende Start-Sitzung; Watch-Puffer wird als Notfallbericht verwendet")
                     val bufferedEvents = DiagnosticLog.recentEvents(this)
-                    DiagnosticLog.stop(this)
                     bufferedEvents
                 }
                 val report = buildSessionReport(sessionId, events)
@@ -632,6 +631,7 @@ class TimerNotificationListener : NotificationListenerService() {
                         if (sessionMatched) "Watch hat die Sitzung regulär aufgezeichnet."
                         else "Startbefehl kam nicht an oder Sitzungskennung passte nicht. Enthalten ist der begrenzte Watch-Ereignispuffer."
                     )
+                    .put("eventsSource", if (sessionMatched) "diagnostic_session" else "rolling_buffer")
                 sendFinalReport(report.toString())
                 sendToPhone(
                     "/diagnostics/watch/status",
