@@ -26,6 +26,18 @@
                     android:pathPrefix="/diagnostics/watch/ack"/>
             </intent-filter>
         </service>
+        <service
+            android:name=".SamsungTimerAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/timer_accessibility_service"/>
+        </service>
         <service android:name=".TimerNotificationListener" android:label="Timer Sync notification reader" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>
