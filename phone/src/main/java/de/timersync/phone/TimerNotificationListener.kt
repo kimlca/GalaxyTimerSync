@@ -27,16 +27,25 @@ class TimerNotificationListener : NotificationListenerService() {
             when (message.path) {
                 "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8)
-                    recordEvent("Watch-Befehl empfangen: $command")
+                    recordAction("Watch-Befehl empfangen: $command", command, "received")
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     if (match == null) {
-                        recordEvent("Kein passender Samsung-Timer-Button für Befehl: $command")
+                        recordAction("Kein passender Samsung-Timer-Button für Befehl: $command", command, "no_action")
                         Log.w(tag, "No matching Samsung Timer action for $command")
                     } else {
                         runCatching { match.value.send() }
-                            .onSuccess { recordEvent("Samsung-Timer-Aktion ausgelöst: ${match.key}") }
+                            .onSuccess {
+                                recordAction(
+                                    "Samsung-Timer-PendingIntent gesendet: ${match.key}",
+                                    command, "pending_intent_sent",
+                                    "Send-Aufruf ohne Exception; tatsächliche Timer-Statusänderung wird separat geprüft"
+                                )
+                            }
                             .onFailure {
-                                recordEvent("Fehler beim Auslösen der Timer-Aktion: ${it.javaClass.simpleName}")
+                                recordAction(
+                                    "Fehler beim Auslösen der Timer-Aktion: ${it.javaClass.simpleName}",
+                                    command, "send_failed", it.message ?: ""
+                                )
                                 Log.e(tag, "Could not send Samsung Timer action", it)
                             }
                     }
@@ -56,15 +65,40 @@ class TimerNotificationListener : NotificationListenerService() {
                     val reportSessionId = parsed?.optString("sessionId").orEmpty()
                     val currentSessionId = getSharedPreferences("sync", Context.MODE_PRIVATE)
                         .getString("diagnostic_session_id", "").orEmpty()
-                    if (reportSessionId == currentSessionId && reportSessionId.isNotBlank()) {
-                        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                    if (reportSessionId == currentSessionId && reportSessionId.isNotBlank() && parsed != null) {
+                        val stored = getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                             .putString("watch_session_report", report)
                             .putBoolean("diagnostic_waiting_watch", false)
                             .putBoolean("diagnostic_watch_start_pending", false)
-                            .apply()
-                        recordEvent("Abschlussbericht der Watch empfangen")
+                            .commit()
+                        DiagnosticLog.record(
+                            this, "phone", "Watch-Abschlussbericht empfangen und gespeichert",
+                            type = "diagnostic_transport", action = "final_report", result = if (stored) "persisted" else "persist_failed",
+                            detail = "bytes=" + message.data.size + ", events=" + (parsed.optJSONArray("events")?.length() ?: 0)
+                        )
+                        val ack = JSONObject()
+                            .put("sessionId", reportSessionId)
+                            .put("status", "received")
+                            .put("phoneReceivedAtEpochMs", System.currentTimeMillis())
+                            .put("reportBytes", message.data.size)
+                            .toString()
+                        Wearable.getMessageClient(this)
+                            .sendMessage(message.sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
+                            .addOnSuccessListener {
+                                DiagnosticLog.record(
+                                    this, "phone", "Empfangsbestätigung an Watch übertragen",
+                                    type = "diagnostic_transport", action = "final_report_ack", result = "sent"
+                                )
+                            }
+                            .addOnFailureListener { error ->
+                                DiagnosticLog.record(
+                                    this, "phone", "Empfangsbestätigung an Watch fehlgeschlagen: " + error.javaClass.simpleName,
+                                    type = "diagnostic_transport", action = "final_report_ack", result = "failed",
+                                    detail = error.message ?: ""
+                                )
+                            }
                     } else {
-                        recordEvent("Veralteter Watch-Abschlussbericht ignoriert; Sitzung passt nicht")
+                        recordEvent("Veralteter oder ungültiger Watch-Abschlussbericht ignoriert; Sitzung passt nicht")
                     }
                 }
                 "/diagnostics/watch/status" -> {
@@ -72,15 +106,32 @@ class TimerNotificationListener : NotificationListenerService() {
                     val parsed = runCatching { JSONObject(status) }.getOrNull()
                     val statusValue = parsed?.optString("status").orEmpty()
                     val statusSessionId = parsed?.optString("sessionId").orEmpty()
-                    val currentSessionId = getSharedPreferences("sync", Context.MODE_PRIVATE)
-                        .getString("diagnostic_session_id", "").orEmpty()
-                    if (statusSessionId == currentSessionId && statusSessionId.isNotBlank()) {
-                        val editor = getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                            .putString("watch_diagnostic_status", status)
-                        if (statusValue == "recording") editor.putBoolean("diagnostic_watch_start_pending", false)
-                        editor.apply()
+                    val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                    val currentSessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
+                    if (statusSessionId == currentSessionId && statusSessionId.isNotBlank() && parsed != null) {
+                        val editor = prefs.edit().putString("watch_diagnostic_status", status)
+                        if (statusValue == "recording") {
+                            val phoneSent = prefs.getLong("diagnostic_phone_start_sent_epoch_ms", 0L)
+                            val phoneReceived = System.currentTimeMillis()
+                            val watchEpoch = parsed.optLong("watchEpochMs", 0L)
+                            val watchElapsed = parsed.optLong("watchElapsedRealtimeMs", 0L)
+                            if (phoneSent > 0L && phoneReceived >= phoneSent && watchEpoch > 0L && watchElapsed > 0L) {
+                                val phoneAnchor = phoneSent + (phoneReceived - phoneSent) / 2L
+                                editor
+                                    .putLong("diagnostic_clock_anchor_phone_epoch_ms", phoneAnchor)
+                                    .putLong("diagnostic_clock_anchor_watch_elapsed_ms", watchElapsed)
+                                    .putLong("diagnostic_clock_offset_phone_minus_watch_ms", phoneAnchor - watchEpoch)
+                                    .putLong("diagnostic_clock_uncertainty_ms", (phoneReceived - phoneSent) / 2L)
+                            }
+                            editor.putBoolean("diagnostic_watch_start_pending", false)
+                        }
+                        editor.commit()
                     }
-                    recordEvent("Watch-Diagnose-Status empfangen: " + statusValue)
+                    DiagnosticLog.record(
+                        this, "phone", "Watch-Diagnose-Status empfangen: " + statusValue,
+                        type = "diagnostic_transport", action = "watch_status", result = statusValue,
+                        detail = status
+                    )
                 }
                 "/timer/command/result" -> {
                     val result = String(message.data, Charsets.UTF_8)
@@ -232,6 +283,13 @@ class TimerNotificationListener : NotificationListenerService() {
 
     private fun recordEvent(message: String) {
         DiagnosticLog.record(this, "phone", message)
+    }
+
+    private fun recordAction(message: String, action: String, result: String, detail: String = "") {
+        DiagnosticLog.record(
+            this, "phone", message,
+            type = "timer_control", action = action, result = result, detail = detail
+        )
     }
 
     private fun parseRemainingDurationMs(value: String): Long {
