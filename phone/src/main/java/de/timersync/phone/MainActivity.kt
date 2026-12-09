@@ -35,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var updateStatus: TextView
     private lateinit var diagnosticStatus: TextView
     private lateinit var diagnosticButton: Button
+    private lateinit var commandStatus: TextView
     private lateinit var prefs: SharedPreferences
     private var phoneRemainingView: TextView? = null
     private var watchRemainingView: TextView? = null
@@ -59,7 +60,8 @@ class MainActivity : Activity() {
         if (key == "local_state" || key == "remote_state") refresh()
         if (key == "diagnostic_recording" || key == "diagnostic_waiting_watch" ||
             key == "watch_session_report" || key == "watch_diagnostic_status" ||
-            key == "diagnostic_watch_ack_status") {
+            key == "diagnostic_watch_ack_status" || key == "last_watch_command_result" ||
+            key == "last_watch_command_state_result" || key == "last_phone_to_watch_command_send_status") {
             refreshDiagnosticControls()
         }
     }
@@ -182,6 +184,13 @@ class MainActivity : Activity() {
         root.addView(actionButton("Uhr-Timer pausieren") { sendCommand("pause") })
         root.addView(actionButton("Uhr-Timer fortsetzen") { sendCommand("resume") })
         root.addView(actionButton("Uhr-Timer abbrechen") { sendCommand("cancel") })
+        commandStatus = TextView(this).apply {
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(surface, 12)
+        }
+        root.addView(commandStatus, matchWrap())
 
         updateStatus = TextView(this).apply {
             text = "Updates werden nur auf Knopfdruck gesucht."
@@ -254,6 +263,7 @@ class MainActivity : Activity() {
         } else {
             runCatching { JSONObject(localState).toString(2) }.getOrElse { localState }
         }
+        refreshControlStatus()
     }
 
     private fun toggleDiagnosticRecording() {
@@ -744,7 +754,30 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private fun refreshControlStatus() {
+        val candidates = listOf(
+            prefs.getString("last_phone_to_watch_command_send_status", null),
+            prefs.getString("last_watch_command_result", null),
+            prefs.getString("last_watch_command_state_result", null)
+        ).mapNotNull { raw -> runCatching { raw?.let { JSONObject(it) } }.getOrNull() }
+        val latest = candidates.maxByOrNull { it.optLong("time", 0L) }
+        commandStatus.text = latest?.let { result ->
+            val stage = result.optString("status")
+            val command = result.optString("command")
+            val detail = result.optString("detail")
+            "Letzte Steuerung: $command – $stage" +
+                if (detail.isNotBlank()) "\n$detail" else ""
+        } ?: "Warte auf Rückmeldung der Watch."
+    }
+
     private fun sendCommand(command: String) {
+        val pending = JSONObject()
+            .put("command", command)
+            .put("status", "sending")
+            .put("time", System.currentTimeMillis())
+            .toString()
+        prefs.edit().putString("last_phone_to_watch_command_send_status", pending).apply()
+        refreshControlStatus()
         DiagnosticLog.record(
             this, "phone", "Steuerung in Handy-App gedrückt: " + command,
             type = "timer_control", action = command, result = "pressed"
@@ -753,6 +786,12 @@ class MainActivity : Activity() {
             .addOnSuccessListener { nodes ->
                 if (nodes.isEmpty()) {
                     DiagnosticLog.record(this, "phone", "Timer-Befehl nicht übertragen: keine verbundene Watch")
+                    prefs.edit().putString(
+                        "last_phone_to_watch_command_send_status",
+                        JSONObject().put("command", command).put("status", "no_watch_connected")
+                            .put("time", System.currentTimeMillis()).toString()
+                    ).apply()
+                    refreshControlStatus()
                 }
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this).sendMessage(
@@ -760,8 +799,21 @@ class MainActivity : Activity() {
                         "/timer/command",
                         command.toByteArray()
                     ).addOnSuccessListener {
+                        prefs.edit().putString(
+                            "last_phone_to_watch_command_send_status",
+                            JSONObject().put("command", command).put("status", "sent_to_watch")
+                                .put("time", System.currentTimeMillis()).toString()
+                        ).apply()
+                        refreshControlStatus()
                         DiagnosticLog.record(this, "phone", "Timer-Befehl '" + command + "' an Watch gesendet")
                     }.addOnFailureListener { error ->
+                        prefs.edit().putString(
+                            "last_phone_to_watch_command_send_status",
+                            JSONObject().put("command", command).put("status", "send_failed")
+                                .put("detail", error.javaClass.simpleName)
+                                .put("time", System.currentTimeMillis()).toString()
+                        ).apply()
+                        refreshControlStatus()
                         DiagnosticLog.record(this, "phone", "Timer-Befehl '" + command + "' fehlgeschlagen: " + error.javaClass.simpleName)
                     }
                 }
