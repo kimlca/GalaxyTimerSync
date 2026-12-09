@@ -83,6 +83,10 @@ object DiagnosticLog {
         readArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(SESSION_KEY, "[]"))
 
+    fun recentEvents(context: Context): JSONArray =
+        readArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(ROLLING_KEY, "[]"))
+
     fun sessionId(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("diagnostic_session_id", "").orEmpty()
