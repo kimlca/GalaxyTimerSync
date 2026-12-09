@@ -133,6 +133,21 @@ class TimerNotificationListener : NotificationListenerService() {
                         detail = status
                     )
                 }
+                "/timer/command/state" -> {
+                    val result = String(message.data, Charsets.UTF_8)
+                    val parsed = runCatching { JSONObject(result) }.getOrNull()
+                    val command = parsed?.optString("command").orEmpty()
+                    val status = parsed?.optString("status").orEmpty()
+                    val detail = parsed?.optString("detail").orEmpty()
+                    DiagnosticLog.record(
+                        this, "phone",
+                        "Watch-Timer-Zustandsprüfung: " + command + " – " + status,
+                        type = "timer_control", action = command, result = status, detail = detail
+                    )
+                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                        .putString("last_watch_command_state_result", result)
+                        .apply()
+                }
                 "/timer/command/result" -> {
                     val result = String(message.data, Charsets.UTF_8)
                     val parsed = runCatching { JSONObject(result) }.getOrNull()
@@ -140,10 +155,11 @@ class TimerNotificationListener : NotificationListenerService() {
                     val status = parsed?.optString("status").orEmpty()
                     val action = parsed?.optString("action").orEmpty()
                     val detail = parsed?.optString("detail").orEmpty()
-                    recordEvent(
+                    DiagnosticLog.record(
+                        this, "phone",
                         "Watch-Steuerung: Befehl=${command.ifBlank { "unbekannt" }}, Ergebnis=${status.ifBlank { "unbekannt" }}" +
-                            (if (action.isNotBlank()) ", Aktion=$action" else "") +
-                            (if (detail.isNotBlank()) ", Details=$detail" else "")
+                            (if (action.isNotBlank()) ", Aktion=$action" else ""),
+                        type = "timer_control", action = command, result = status, detail = detail
                     )
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                         .putString("last_watch_command_result", result)
