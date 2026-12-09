@@ -36,7 +36,8 @@ class MainActivity : Activity() {
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "local_state" || key == "remote_state") refresh()
         if (key == "last_watch_to_phone_command_result" ||
-            key == "last_watch_to_phone_command_state_result") refreshCommandStatus()
+            key == "last_watch_to_phone_command_state_result" ||
+            key == "last_watch_to_phone_command_send_status") refreshCommandStatus()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -263,7 +264,11 @@ class MainActivity : Activity() {
             prefs.getString("last_watch_to_phone_command_state_result", null)
         ).mapNotNull { raw -> runCatching { raw?.let { JSONObject(it) } }.getOrNull() }
         val latest = candidates.maxByOrNull { it.optLong("time", 0L) }
-        commandStatus.text = latest?.let { result ->
+        val sendStatus = runCatching {
+            prefs.getString("last_watch_to_phone_command_send_status", null)?.let { JSONObject(it) }
+        }.getOrNull()
+        val shown = latest ?: sendStatus
+        commandStatus.text = shown?.let { result ->
             val detail = result.optString("detail")
             "Handy-Steuerung: ${result.optString("command")} – ${result.optString("status")}" +
                 if (detail.isNotBlank()) "\n$detail" else ""
@@ -307,7 +312,11 @@ class MainActivity : Activity() {
             .put("status", "sending")
             .put("time", System.currentTimeMillis())
             .toString()
-        prefs.edit().putString("last_watch_to_phone_command_result", pending).apply()
+        prefs.edit()
+            .remove("last_watch_to_phone_command_result")
+            .remove("last_watch_to_phone_command_state_result")
+            .putString("last_watch_to_phone_command_send_status", pending)
+            .apply()
         refreshCommandStatus()
         DiagnosticLog.record(
             this, "watch", "Steuerung in Watch-App gedrückt: " + command,
@@ -318,7 +327,7 @@ class MainActivity : Activity() {
                 if (nodes.isEmpty()) {
                     DiagnosticLog.record(this, "watch", "Timer-Befehl nicht übertragen: kein verbundenes Handy")
                     prefs.edit().putString(
-                        "last_watch_to_phone_command_result",
+                        "last_watch_to_phone_command_send_status",
                         JSONObject().put("command", command).put("status", "no_phone_connected")
                             .put("time", System.currentTimeMillis()).toString()
                     ).apply()
@@ -331,7 +340,7 @@ class MainActivity : Activity() {
                         command.toByteArray()
                     ).addOnSuccessListener {
                         prefs.edit().putString(
-                            "last_watch_to_phone_command_result",
+                            "last_watch_to_phone_command_send_status",
                             JSONObject().put("command", command).put("status", "sent_to_phone")
                                 .put("time", System.currentTimeMillis()).toString()
                         ).apply()
@@ -339,7 +348,7 @@ class MainActivity : Activity() {
                         DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' an Handy gesendet")
                     }.addOnFailureListener { error ->
                         prefs.edit().putString(
-                            "last_watch_to_phone_command_result",
+                            "last_watch_to_phone_command_send_status",
                             JSONObject().put("command", command).put("status", "send_failed")
                                 .put("detail", error.javaClass.simpleName)
                                 .put("time", System.currentTimeMillis()).toString()
