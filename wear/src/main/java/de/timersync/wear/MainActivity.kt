@@ -258,15 +258,16 @@ class MainActivity : Activity() {
     }
 
     private fun refreshCommandStatus() {
-        val resultRaw = prefs.getString("last_watch_to_phone_command_result", null)
-        val stateRaw = prefs.getString("last_watch_to_phone_command_state_result", null)
-        val result = runCatching { resultRaw?.let { JSONObject(it) } }.getOrNull()
-        val stateResult = runCatching { stateRaw?.let { JSONObject(it) } }.getOrNull()
-        commandStatus.text = when {
-            stateResult != null -> "Timerzustand: ${stateResult.optString("command")} – ${stateResult.optString("status")}"
-            result != null -> "Steuerbefehl: ${result.optString("command")} – ${result.optString("status")}"
-            else -> "Warte auf Rückmeldung vom Handy."
-        }
+        val candidates = listOf(
+            prefs.getString("last_watch_to_phone_command_result", null),
+            prefs.getString("last_watch_to_phone_command_state_result", null)
+        ).mapNotNull { raw -> runCatching { raw?.let { JSONObject(it) } }.getOrNull() }
+        val latest = candidates.maxByOrNull { it.optLong("time", 0L) }
+        commandStatus.text = latest?.let { result ->
+            val detail = result.optString("detail")
+            "Handy-Steuerung: ${result.optString("command")} – ${result.optString("status")}" +
+                if (detail.isNotBlank()) "\n$detail" else ""
+        } ?: "Warte auf Rückmeldung vom Handy."
     }
 
     private fun openSamsungTimer() {
@@ -329,8 +330,21 @@ class MainActivity : Activity() {
                         "/timer/command",
                         command.toByteArray()
                     ).addOnSuccessListener {
+                        prefs.edit().putString(
+                            "last_watch_to_phone_command_result",
+                            JSONObject().put("command", command).put("status", "sent_to_phone")
+                                .put("time", System.currentTimeMillis()).toString()
+                        ).apply()
+                        refreshCommandStatus()
                         DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' an Handy gesendet")
                     }.addOnFailureListener { error ->
+                        prefs.edit().putString(
+                            "last_watch_to_phone_command_result",
+                            JSONObject().put("command", command).put("status", "send_failed")
+                                .put("detail", error.javaClass.simpleName)
+                                .put("time", System.currentTimeMillis()).toString()
+                        ).apply()
+                        refreshCommandStatus()
                         DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' fehlgeschlagen: " + error.javaClass.simpleName)
                     }
                 }
