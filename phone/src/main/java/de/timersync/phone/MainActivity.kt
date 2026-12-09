@@ -304,14 +304,18 @@ class MainActivity : Activity() {
                 }
                 nodes.forEach { node ->
                     val phoneSentAt = System.currentTimeMillis()
+                    val phoneSentElapsed = android.os.SystemClock.elapsedRealtime()
                     if (operation == "start") {
-                        prefs.edit().putLong("diagnostic_phone_start_sent_epoch_ms", phoneSentAt).apply()
+                        prefs.edit()
+                            .putLong("diagnostic_phone_start_sent_epoch_ms", phoneSentAt)
+                            .putLong("diagnostic_phone_start_sent_elapsed_ms", phoneSentElapsed)
+                            .apply()
                     }
                     val payload = JSONObject()
                         .put("operation", operation)
                         .put("sessionId", sessionId)
                         .put("phoneSentEpochMs", phoneSentAt)
-                        .put("phoneElapsedRealtimeMs", android.os.SystemClock.elapsedRealtime())
+                        .put("phoneElapsedRealtimeMs", phoneSentElapsed)
                         .toString()
                     DiagnosticLog.record(
                         this, "phone", "Diagnosebefehl '" + operation + "' an Watch " + node.displayName + " gesendet",
@@ -408,11 +412,18 @@ class MainActivity : Activity() {
         val watchEvents = watchReport?.optJSONArray("events") ?: org.json.JSONArray()
         val timeline = mutableListOf<JSONObject>()
         val phoneAnchorEpoch = prefs.getLong("diagnostic_clock_anchor_phone_epoch_ms", 0L)
+        val phoneAnchorElapsed = prefs.getLong("diagnostic_clock_anchor_phone_elapsed_ms", 0L)
         val watchAnchorElapsed = prefs.getLong("diagnostic_clock_anchor_watch_elapsed_ms", 0L)
         for (index in 0 until phoneEvents.length()) {
             phoneEvents.optJSONObject(index)?.let { event ->
                 val copy = JSONObject(event.toString())
-                copy.put("alignedTime", copy.optLong("time"))
+                val elapsed = copy.optLong("elapsedRealtimeMs", 0L)
+                val aligned = if (phoneAnchorEpoch > 0L && phoneAnchorElapsed > 0L && elapsed > 0L) {
+                    phoneAnchorEpoch + (elapsed - phoneAnchorElapsed)
+                } else {
+                    copy.optLong("time")
+                }
+                copy.put("alignedTime", aligned)
                 timeline.add(copy)
             }
         }
