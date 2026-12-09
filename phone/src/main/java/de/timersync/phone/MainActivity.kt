@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.view.WindowInsets
 import android.provider.Settings
@@ -32,6 +34,17 @@ class MainActivity : Activity() {
     private lateinit var debugView: TextView
     private lateinit var updateStatus: TextView
     private lateinit var prefs: SharedPreferences
+    private var phoneRemainingView: TextView? = null
+    private var watchRemainingView: TextView? = null
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val countdownTicker = object : Runnable {
+        override fun run() {
+            updateRemainingCountdown(phoneRemainingView, prefs.getString("local_state", null))
+            updateRemainingCountdown(watchRemainingView, prefs.getString("remote_state", null))
+            uiHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     private val backgroundColor = Color.rgb(13, 19, 30)
     private val surface = Color.rgb(25, 34, 49)
@@ -165,6 +178,12 @@ class MainActivity : Activity() {
                     }
                 }
                 appendLine()
+                appendLine("=== WATCH-GERÄT & WATCH-EREIGNISSE ===")
+                val watchDiagnostic = prefs.getString("watch_diagnostic", null)
+                appendLine(watchDiagnostic?.let {
+                    runCatching { JSONObject(it).toString(2) }.getOrDefault(it)
+                } ?: "Noch keine Watch-Diagnose empfangen. Watch-App öffnen oder Timer-Benachrichtigung auslösen.")
+                appendLine()
                 appendLine("=== WATCH-TIMER (zuletzt empfangen) ===")
                 appendLine(remote?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) }
                     ?: "Keine Daten empfangen")
@@ -222,9 +241,12 @@ class MainActivity : Activity() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         refresh()
+        uiHandler.removeCallbacks(countdownTicker)
+        uiHandler.post(countdownTicker)
     }
 
     override fun onPause() {
+        uiHandler.removeCallbacks(countdownTicker)
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         super.onPause()
     }
@@ -249,6 +271,8 @@ class MainActivity : Activity() {
     }
 
     private fun renderCard(card: LinearLayout, raw: String?, empty: String) {
+        if (card === phoneCard) phoneRemainingView = null
+        if (card === watchCard) watchRemainingView = null
         card.removeAllViews()
         if (raw.isNullOrBlank()) {
             addCardLine(card, empty, 16f, bright, true)
@@ -277,8 +301,15 @@ class MainActivity : Activity() {
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val capturedAt = json.optLong("capturedAtEpochMs", 0L)
             if (remainingAtCapture >= 0L && capturedAt > 0L) {
-                val remainingNow = (remainingAtCapture - (System.currentTimeMillis() - capturedAt)).coerceAtLeast(0L)
-                addCardLine(card, "Noch übrig: ${formatDuration(remainingNow)}", 22f, accent, true)
+                val remainingView = TextView(this).apply {
+                    textSize = 22f
+                    setTextColor(accent)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(2), 0, dp(5))
+                }
+                card.addView(remainingView)
+                if (card === watchCard) watchRemainingView = remainingView else phoneRemainingView = remainingView
+                updateRemainingCountdown(remainingView, raw)
             } else if (json.optBoolean("usesChronometer") && json.optBoolean("chronometerCountDown")) {
                 addCardLine(card, "Countdown erkannt – Restzeit nicht verfügbar", 14f, accent)
             }
@@ -299,6 +330,16 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun updateRemainingCountdown(view: TextView?, raw: String?) {
+        if (view == null || raw.isNullOrBlank()) return
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
+        val capturedAt = json.optLong("capturedAtEpochMs", 0L)
+        if (remainingAtCapture < 0L || capturedAt <= 0L) return
+        val remainingNow = (remainingAtCapture - (System.currentTimeMillis() - capturedAt)).coerceAtLeast(0L)
+        view.text = "Noch übrig: ${formatDuration(remainingNow)}"
+    }
 
     private fun formatDuration(milliseconds: Long): String {
         val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
