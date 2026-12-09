@@ -31,7 +31,7 @@ android {
         }
     }
     defaultConfig {
-        applicationId = "de.timersync.wear"
+        applicationId = "de.timersync.phone"
         minSdk = 30
         targetSdk = 35
         versionCode = 3
