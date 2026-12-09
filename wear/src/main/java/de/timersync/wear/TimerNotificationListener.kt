@@ -72,6 +72,9 @@ class TimerNotificationListener : NotificationListenerService() {
                     recordEvent("Handy-Timer-Daten empfangen")
                     sendWatchDiagnostic()
                 }
+                "/diagnostics/control" -> {
+                    handleDiagnosticControl(message.sourceNodeId, String(message.data, Charsets.UTF_8))
+                }
             }
         }
     }
@@ -288,19 +291,119 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun recordEvent(message: String) {
-        runCatching {
-            val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
-            val events = runCatching { JSONArray(prefs.getString("diagnostic_events", "[]")) }
-                .getOrElse { JSONArray() }
-            events.put(JSONObject()
-                .put("time", System.currentTimeMillis())
-                .put("event", message))
-            val trimmed = JSONArray()
-            for (index in maxOf(0, events.length() - 20) until events.length()) {
-                trimmed.put(events.getJSONObject(index))
+        DiagnosticLog.record(this, "watch", message)
+    }
+
+    private fun handleDiagnosticControl(sourceNodeId: String, raw: String) {
+        val command = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val operation = command.optString("operation")
+        val sessionId = command.optString("sessionId")
+        when (operation) {
+            "start" -> {
+                val buffered = DiagnosticLog.start(this, sessionId)
+                recordEvent("Diagnoseaufzeichnung vom Handy gestartet; Vorpuffer=$buffered Ereignisse")
+                sendToPhone(
+                    "/diagnostics/watch/status",
+                    JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("status", "recording")
+                        .put("bufferedEvents", buffered)
+                        .put("time", System.currentTimeMillis())
+                        .toString()
+                )
             }
-            prefs.edit().putString("diagnostic_events", trimmed.toString()).apply()
+            "stop" -> {
+                if (sessionId.isBlank() || sessionId != DiagnosticLog.sessionId(this)) {
+                    sendToPhone(
+                        "/diagnostics/watch/status",
+                        JSONObject()
+                            .put("sessionId", sessionId)
+                            .put("status", "session_mismatch")
+                            .put("watchSessionId", DiagnosticLog.sessionId(this))
+                            .put("time", System.currentTimeMillis())
+                            .toString()
+                    )
+                    return
+                }
+                recordEvent("Diagnoseaufzeichnung vom Handy beendet")
+                val events = DiagnosticLog.stop(this)
+                val report = buildSessionReport(sessionId, events)
+                sendToPhone("/diagnostics/watch/final", report.toString())
+                sendToPhone(
+                    "/diagnostics/watch/status",
+                    JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("status", "sent")
+                        .put("eventCount", events.length())
+                        .put("time", System.currentTimeMillis())
+                        .toString()
+                )
+            }
         }
+    }
+
+    private fun buildSessionReport(sessionId: String, events: JSONArray): JSONObject {
+        val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) {
+            packageInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
+        val listenerEnabled = Settings.Secure.getString(
+            contentResolver,
+            "enabled_notification_listeners"
+        )?.contains(packageName) == true
+        val active = runCatching {
+            activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
+        }.getOrDefault(emptyList())
+        val localTimer = prefs.getString("local_state", null)
+        val timerSummary = localTimer?.let { rawTimer ->
+            val timer = runCatching { JSONObject(rawTimer) }.getOrNull()
+            if (timer == null) {
+                JSONObject().put("raw", rawTimer.take(4000))
+            } else {
+                val keys = listOf(
+                    "source", "package", "title", "text", "bigText", "secondaryInfo",
+                    "timerDisplayText", "timerChronometerRunning",
+                    "timerChronometerViewAvailable", "timerExpandChronometerViewAvailable",
+                    "timerChronometerBaseElapsedRealtime", "remainingAtCaptureMs",
+                    "remainingSource", "capturedAtEpochMs", "actions",
+                    "cardRemoteViewActionDump", "expandRemoteViewActionDump",
+                    "notificationContentIntent", "extraKeys"
+                )
+                JSONObject().apply {
+                    keys.forEach { key -> if (timer.has(key)) put(key, timer.opt(key)) }
+                }
+            }
+        } ?: JSONObject.NULL
+
+        return JSONObject()
+            .put("sessionId", sessionId)
+            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            .put("appVersion", packageInfo.versionName ?: "unbekannt")
+            .put("appVersionCode", versionCode)
+            .put("notificationListenerAccess", listenerEnabled)
+            .put("sessionStartedAt", prefs.getLong("diagnostic_session_started_at", 0L))
+            .put("sessionStoppedAt", prefs.getLong("diagnostic_session_stopped_at", System.currentTimeMillis()))
+            .put("activeTimerNotifications", JSONArray().apply {
+                active.forEach { item ->
+                    put(JSONObject()
+                        .put("package", item.packageName)
+                        .put("id", item.id)
+                        .put("tag", item.tag ?: "")
+                        .put("key", item.key))
+                }
+            })
+            .put("localTimer", timerSummary)
+            .put("phoneTimer", prefs.getString("remote_state", null)?.let {
+                runCatching { JSONObject(it) }.getOrElse { JSONObject().put("raw", it.take(4000)) }
+            } ?: JSONObject.NULL)
+            .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
+            .put("events", events)
+            .put("createdAtEpochMs", System.currentTimeMillis())
     }
 
     private fun sendWatchDiagnostic() {
