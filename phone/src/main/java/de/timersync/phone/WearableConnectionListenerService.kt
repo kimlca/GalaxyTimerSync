@@ -40,7 +40,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
         val hasWatchReport = !prefs.getString("watch_session_report", null).isNullOrBlank()
         val operation = when {
-            hasWatchReport && prefs.getString("diagnostic_watch_ack_status", "not_sent") != "sent" -> "ack"
+            hasWatchReport && prefs.getString("diagnostic_watch_ack_status", "not_sent") != "confirmed" -> "ack"
             DiagnosticLog.isRecording(this) &&
                 prefs.getBoolean("diagnostic_watch_start_pending", false) -> "start"
             !DiagnosticLog.isRecording(this) &&
