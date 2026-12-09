@@ -77,6 +77,23 @@ class TimerNotificationListener : NotificationListenerService() {
                 "/diagnostics/control" -> {
                     handleDiagnosticControl(message.sourceNodeId, String(message.data, Charsets.UTF_8))
                 }
+                "/diagnostics/watch/ack" -> {
+                    val ack = runCatching { JSONObject(String(message.data, Charsets.UTF_8)) }.getOrNull()
+                    val ackSession = ack?.optString("sessionId").orEmpty()
+                    if (ackSession.isNotBlank() && ackSession == DiagnosticLog.sessionId(this)) {
+                        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                            .putBoolean("diagnostic_final_acknowledged", true)
+                            .putLong("diagnostic_final_ack_at", System.currentTimeMillis())
+                            .commit()
+                        DiagnosticLog.record(
+                            this, "watch", "Handy hat den Watch-Abschlussbericht bestätigt",
+                            type = "diagnostic_transport", action = "final_report", result = "acknowledged",
+                            detail = "sessionId=$ackSession"
+                        )
+                    } else {
+                        recordEvent("Ungültige oder veraltete Diagnose-Empfangsbestätigung ignoriert")
+                    }
+                }
             }
         }
         messageListener = listener
@@ -96,6 +113,7 @@ class TimerNotificationListener : NotificationListenerService() {
         // Re-read notifications that are already active when the listener reconnects.
         active.forEach { onNotificationPosted(it) }
         sendWatchDiagnostic()
+        resendPendingFinalReport()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -417,6 +435,13 @@ class TimerNotificationListener : NotificationListenerService() {
         DiagnosticLog.record(this, "watch", message)
     }
 
+    private fun recordAction(message: String, action: String, result: String, detail: String = "") {
+        DiagnosticLog.record(
+            this, "watch", message,
+            type = "timer_control", action = action, result = result, detail = detail
+        )
+    }
+
     private fun handleDiagnosticControl(sourceNodeId: String, raw: String) {
         val command = runCatching { JSONObject(raw) }.getOrNull() ?: return
         val operation = command.optString("operation")
@@ -432,18 +457,30 @@ class TimerNotificationListener : NotificationListenerService() {
                 if (!alreadyRecording) {
                     recordEvent("Diagnoseaufzeichnung vom Handy gestartet; Vorpuffer=$buffered Ereignisse")
                 }
+                val watchEpochMs = System.currentTimeMillis()
+                val watchElapsedMs = SystemClock.elapsedRealtime()
                 sendToPhone(
                     "/diagnostics/watch/status",
                     JSONObject()
                         .put("sessionId", sessionId)
                         .put("status", "recording")
                         .put("bufferedEvents", buffered)
-                        .put("time", System.currentTimeMillis())
+                        .put("watchEpochMs", watchEpochMs)
+                        .put("watchElapsedRealtimeMs", watchElapsedMs)
+                        .put("time", watchEpochMs)
                         .toString()
                 )
             }
             "stop" -> {
                 if (sessionId.isBlank()) return
+                val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                val cachedReport = prefs.getString("diagnostic_final_report", null)
+                if (cachedReport != null &&
+                    runCatching { JSONObject(cachedReport).optString("sessionId") == sessionId }.getOrDefault(false)) {
+                    recordEvent("Diagnose-Abschlussbericht erneut angefordert; gespeicherten Bericht sende ich erneut")
+                    sendFinalReport(cachedReport)
+                    return
+                }
                 val sessionMatched = DiagnosticLog.isRecording(this) &&
                     sessionId == DiagnosticLog.sessionId(this)
                 val events = if (sessionMatched) {
@@ -451,7 +488,7 @@ class TimerNotificationListener : NotificationListenerService() {
                     DiagnosticLog.stop(this)
                 } else {
                     recordEvent("Stop-Befehl ohne passende Start-Sitzung; Watch-Puffer wird als Notfallbericht verwendet")
-                    val bufferedEvents = DiagnosticLog.recentEvents()
+                    val bufferedEvents = DiagnosticLog.recentEvents(this)
                     DiagnosticLog.stop(this)
                     bufferedEvents
                 }
@@ -462,7 +499,7 @@ class TimerNotificationListener : NotificationListenerService() {
                         if (sessionMatched) "Watch hat die Sitzung regulär aufgezeichnet."
                         else "Startbefehl kam nicht an oder Sitzungskennung passte nicht. Enthalten ist der begrenzte Watch-Ereignispuffer."
                     )
-                sendToPhone("/diagnostics/watch/final", report.toString())
+                sendFinalReport(report.toString())
                 sendToPhone(
                     "/diagnostics/watch/status",
                     JSONObject()
@@ -473,6 +510,58 @@ class TimerNotificationListener : NotificationListenerService() {
                         .toString()
                 )
             }
+        }
+    }
+
+    private fun sendFinalReport(rawReport: String) {
+        val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+        val report = fitFinalReport(rawReport)
+        val reportSessionId = runCatching { JSONObject(report).optString("sessionId") }.getOrDefault("")
+        if (reportSessionId.isBlank()) return
+        prefs.edit()
+            .putString("diagnostic_final_report", report)
+            .putBoolean("diagnostic_final_acknowledged", false)
+            .commit()
+        val payload = report.toByteArray(Charsets.UTF_8)
+        if (payload.size > 70 * 1024) {
+            recordEvent("Watch-Abschlussbericht überschreitet das sichere Übertragungslimit; Versand abgebrochen")
+            return
+        }
+        sendToPhone("/diagnostics/watch/final", report)
+    }
+
+    private fun fitFinalReport(rawReport: String): String {
+        val report = runCatching { JSONObject(rawReport) }.getOrElse { return rawReport }
+        val originalEvents = report.optJSONArray("events") ?: JSONArray()
+        val originalCount = originalEvents.length()
+        var events = originalEvents
+        while (report.toString().toByteArray(Charsets.UTF_8).size > 70 * 1024 && events.length() > 5) {
+            val trimmed = JSONArray()
+            for (index in events.length() / 4 until events.length()) {
+                events.optJSONObject(index)?.let { trimmed.put(JSONObject(it.toString())) }
+            }
+            events = trimmed
+            report.put("events", events)
+        }
+        if (events.length() < originalCount) {
+            report.put("eventsTruncated", originalCount - events.length())
+            report.put("eventsOriginalCount", originalCount)
+        }
+        if (report.toString().toByteArray(Charsets.UTF_8).size > 70 * 1024) {
+            val timer = report.optJSONObject("localTimer")
+            timer?.remove("cardRemoteViewActionDump")
+            timer?.remove("expandRemoteViewActionDump")
+            report.put("technicalPayloadReduced", true)
+        }
+        return report.toString()
+    }
+
+    private fun resendPendingFinalReport() {
+        val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+        val report = prefs.getString("diagnostic_final_report", null) ?: return
+        if (!prefs.getBoolean("diagnostic_final_acknowledged", false)) {
+            recordEvent("Noch nicht bestätigter Watch-Abschlussbericht wird erneut übertragen")
+            sendToPhone("/diagnostics/watch/final", report)
         }
     }
 
@@ -537,6 +626,7 @@ class TimerNotificationListener : NotificationListenerService() {
             } ?: JSONObject.NULL)
             .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
             .put("events", events)
+            .put("eventsDropped", DiagnosticLog.sessionDroppedCount(this))
             .put("createdAtEpochMs", System.currentTimeMillis())
     }
 
