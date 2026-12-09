@@ -1,104 +1,248 @@
 package de.timersync.wear
 
+import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.os.SystemClock
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Bounded, local diagnostic buffer. Only an explicitly started session is
- * retained as a session; the rolling buffer keeps at most 300 recent events.
+ * SQLite-backed diagnostic event store.
+ * A short rolling buffer is kept on each device; an explicit session copies
+ * the previous 30 seconds and stores up to 300 further events.
  */
 object DiagnosticLog {
     private const val PREFS = "sync"
-    private const val ROLLING_KEY = "diagnostic_events"
-    private const val SESSION_KEY = "diagnostic_session_events"
+    private const val DB_NAME = "timer_diagnostics.db"
+    private const val DB_VERSION = 1
+    private const val TABLE = "events"
     private const val MAX_ROLLING_EVENTS = 300
     private const val MAX_SESSION_EVENTS = 300
-    private const val PRE_ROLL_SECONDS_MS = 30_000L
+    private const val PRE_ROLL_MS = 30_000L
+
+    private class Store(context: Context) : SQLiteOpenHelper(
+        context.applicationContext, DB_NAME, null, DB_VERSION
+    ) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE $TABLE (
+                    _id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL,
+                    time_ms INTEGER NOT NULL,
+                    elapsed_ms INTEGER NOT NULL,
+                    boot_epoch_ms INTEGER NOT NULL,
+                    device TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    detail TEXT NOT NULL
+                )""".trimIndent()
+            )
+            db.execSQL("CREATE INDEX idx_events_session_id ON $TABLE(session_id, _id)")
+            db.execSQL("CREATE INDEX idx_events_time ON $TABLE(time_ms)")
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+
+    private fun store(context: Context) = Store(context.applicationContext)
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Synchronized
-    fun record(context: Context, device: String, message: String) {
+    fun record(
+        context: Context,
+        device: String,
+        message: String,
+        type: String = "event",
+        action: String = "",
+        result: String = "",
+        detail: String = ""
+    ) {
         runCatching {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
-            val event = JSONObject()
-                .put("time", now)
-                .put("device", device)
-                .put("event", message)
+            val elapsed = SystemClock.elapsedRealtime()
+            val p = prefs(context)
+            val sessionId = if (p.getBoolean("diagnostic_recording", false)) {
+                p.getString("diagnostic_session_id", "").orEmpty()
+            } else ""
 
-            val rolling = readArray(prefs.getString(ROLLING_KEY, "[]"))
-            rolling.put(event)
-            val trimmedRolling = trimArray(rolling, MAX_ROLLING_EVENTS)
-
-            val editor = prefs.edit().putString(ROLLING_KEY, trimmedRolling.toString())
-            if (prefs.getBoolean("diagnostic_recording", false)) {
-                val session = readArray(prefs.getString(SESSION_KEY, "[]"))
-                session.put(JSONObject(event.toString()))
-                editor.putString(SESSION_KEY, trimArray(session, MAX_SESSION_EVENTS).toString())
+            val db = store(context).writableDatabase
+            db.beginTransaction()
+            try {
+                insertEvent(db, "", now, elapsed, now - elapsed, device, message, type, action, result, detail)
+                prune(db, "", MAX_ROLLING_EVENTS)
+                if (sessionId.isNotBlank()) {
+                    val currentCount = count(db, sessionId)
+                    if (currentCount >= MAX_SESSION_EVENTS) {
+                        p.edit().putInt(
+                            "diagnostic_session_events_dropped",
+                            p.getInt("diagnostic_session_events_dropped", 0) + 1
+                        ).apply()
+                    }
+                    insertEvent(db, sessionId, now, elapsed, now - elapsed, device, message, type, action, result, detail)
+                    prune(db, sessionId, MAX_SESSION_EVENTS)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
             }
-            editor.apply()
         }
     }
 
     @Synchronized
     fun start(context: Context, sessionId: String): Int {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        require(sessionId.isNotBlank()) { "sessionId must not be blank" }
         val now = System.currentTimeMillis()
-        val rolling = readArray(prefs.getString(ROLLING_KEY, "[]"))
-        val session = JSONArray()
-        for (index in 0 until rolling.length()) {
-            val item = rolling.optJSONObject(index) ?: continue
-            if (item.optLong("time") >= now - PRE_ROLL_SECONDS_MS) {
-                session.put(JSONObject(item.toString()))
+        val p = prefs(context)
+        val db = store(context).writableDatabase
+        var copied = 0
+        db.beginTransaction()
+        try {
+            db.delete(TABLE, "session_id = ?", arrayOf(sessionId))
+            val cursor = db.query(
+                TABLE,
+                arrayOf("time_ms", "elapsed_ms", "boot_epoch_ms", "device", "event",
+                    "event_type", "action", "result", "detail"),
+                "session_id = ? AND time_ms >= ?",
+                arrayOf("", (now - PRE_ROLL_MS).toString()),
+                null, null, "_id ASC"
+            )
+            cursor.use {
+                while (it.moveToNext()) {
+                    val values = ContentValues().apply {
+                        put("session_id", sessionId)
+                        put("time_ms", it.getLong(0))
+                        put("elapsed_ms", it.getLong(1))
+                        put("boot_epoch_ms", it.getLong(2))
+                        put("device", it.getString(3))
+                        put("event", it.getString(4))
+                        put("event_type", it.getString(5))
+                        put("action", it.getString(6))
+                        put("result", it.getString(7))
+                        put("detail", it.getString(8))
+                    }
+                    db.insertOrThrow(TABLE, null, values)
+                    copied++
+                }
             }
+            prune(db, sessionId, MAX_SESSION_EVENTS)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
-        prefs.edit()
+        p.edit()
             .putBoolean("diagnostic_recording", true)
             .putString("diagnostic_session_id", sessionId)
             .putLong("diagnostic_session_started_at", now)
             .putLong("diagnostic_session_stopped_at", 0L)
-            .putString(SESSION_KEY, session.toString())
-            .apply()
-        return session.length()
+            .putInt("diagnostic_session_events_dropped", 0)
+            .commit()
+        return copied
     }
 
     @Synchronized
     fun stop(context: Context): JSONArray {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val events = readArray(prefs.getString(SESSION_KEY, "[]"))
-        prefs.edit()
+        prefs(context).edit()
             .putBoolean("diagnostic_recording", false)
-            .putLong("diagnostic_session_stopped_at", now)
-            .putString(SESSION_KEY, events.toString())
-            .apply()
-        return events
+            .putLong("diagnostic_session_stopped_at", System.currentTimeMillis())
+            .commit()
+        return sessionEvents(context)
     }
 
     fun isRecording(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean("diagnostic_recording", false)
+        prefs(context).getBoolean("diagnostic_recording", false)
 
+    @Synchronized
     fun sessionEvents(context: Context): JSONArray =
-        readArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(SESSION_KEY, "[]"))
+        readEvents(store(context).readableDatabase, prefs(context).getString("diagnostic_session_id", "").orEmpty())
 
+    @Synchronized
     fun recentEvents(context: Context): JSONArray =
-        readArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(ROLLING_KEY, "[]"))
+        readEvents(store(context).readableDatabase, "")
 
     fun sessionId(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("diagnostic_session_id", "").orEmpty()
+        prefs(context).getString("diagnostic_session_id", "").orEmpty()
 
-    private fun readArray(raw: String?): JSONArray =
-        runCatching { JSONArray(raw ?: "[]") }.getOrElse { JSONArray() }
+    fun sessionDroppedCount(context: Context): Int =
+        prefs(context).getInt("diagnostic_session_events_dropped", 0)
 
-    private fun trimArray(source: JSONArray, max: Int): JSONArray {
+    fun sessionStartedAt(context: Context): Long =
+        prefs(context).getLong("diagnostic_session_started_at", 0L)
+
+    fun sessionStoppedAt(context: Context): Long =
+        prefs(context).getLong("diagnostic_session_stopped_at", 0L)
+
+    private fun insertEvent(
+        db: SQLiteDatabase,
+        sessionId: String,
+        time: Long,
+        elapsed: Long,
+        bootEpoch: Long,
+        device: String,
+        message: String,
+        type: String,
+        action: String,
+        result: String,
+        detail: String
+    ) {
+        val values = ContentValues().apply {
+            put("session_id", sessionId)
+            put("time_ms", time)
+            put("elapsed_ms", elapsed)
+            put("boot_epoch_ms", bootEpoch)
+            put("device", device)
+            put("event", message)
+            put("event_type", type)
+            put("action", action)
+            put("result", result)
+            put("detail", detail)
+        }
+        db.insertOrThrow(TABLE, null, values)
+    }
+
+    private fun count(db: SQLiteDatabase, sessionId: String): Int {
+        db.rawQuery("SELECT COUNT(*) FROM $TABLE WHERE session_id = ?", arrayOf(sessionId)).use {
+            return if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
+    private fun prune(db: SQLiteDatabase, sessionId: String, max: Int) {
+        db.delete(
+            TABLE,
+            "_id NOT IN (SELECT _id FROM $TABLE WHERE session_id = ? ORDER BY _id DESC LIMIT ?)"
+            + " AND session_id = ?",
+            arrayOf(sessionId, max.toString(), sessionId)
+        )
+    }
+
+    private fun readEvents(db: SQLiteDatabase, sessionId: String): JSONArray {
         val result = JSONArray()
-        for (index in maxOf(0, source.length() - max) until source.length()) {
-            val item = source.optJSONObject(index) ?: continue
-            result.put(JSONObject(item.toString()))
+        db.query(
+            TABLE,
+            arrayOf("time_ms", "elapsed_ms", "boot_epoch_ms", "device", "event",
+                "event_type", "action", "result", "detail"),
+            "session_id = ?",
+            arrayOf(sessionId),
+            null, null, "_id ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result.put(
+                    JSONObject()
+                        .put("time", cursor.getLong(0))
+                        .put("elapsedRealtimeMs", cursor.getLong(1))
+                        .put("bootEpochMs", cursor.getLong(2))
+                        .put("device", cursor.getString(3))
+                        .put("event", cursor.getString(4))
+                        .put("type", cursor.getString(5))
+                        .put("action", cursor.getString(6))
+                        .put("result", cursor.getString(7))
+                        .put("detail", cursor.getString(8))
+                )
+            }
         }
         return result
     }
