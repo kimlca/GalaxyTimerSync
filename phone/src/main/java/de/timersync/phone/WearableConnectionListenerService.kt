@@ -104,7 +104,9 @@ class WearableConnectionListenerService : WearableListenerService() {
                 )
             }
             .addOnFailureListener { error ->
-                if (!alreadyConfirmed) prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
+                    prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                }
                 DiagnosticLog.record(
                     this, "phone", "Watch-ACK vom Hintergrunddienst fehlgeschlagen: " + error.javaClass.simpleName,
                     type = "diagnostic_transport", action = "final_report_ack", result = "failed",
