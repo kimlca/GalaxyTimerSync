@@ -383,6 +383,7 @@ class MainActivity : Activity() {
             appendLine("=== AUTOMATISCHE KURZÜBERSICHT ===")
             appendLine("Ereignisse: Handy " + phoneEvents.length() + ", Watch " + watchEvents.length() + ", zusammen " + timeline.size)
             appendLine("Watch-Abschlussbericht: " + if (watchReport != null) "empfangen" else "FEHLT")
+            appendLine("Watch-Sitzung: " + if (watchReport?.optBoolean("watchSessionMatched", true) == false) "nur Notfallpuffer – Startsignal fehlte oder Sitzungskennung passte nicht" else "regulär gestartet und beendet")
             appendLine("Offensichtliche Warn-/Fehlerereignisse: " + warningEvents.size)
             if (warningEvents.isEmpty()) {
                 appendLine("Keine eindeutigen Übertragungs- oder Aktionsfehler anhand der protokollierten Texte erkannt.")
