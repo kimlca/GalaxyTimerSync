@@ -6,6 +6,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.SystemClock
 import android.util.Log
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.wearable.Wearable
+import com.google.android.gms.wearable.WearableStatusCodes
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +18,7 @@ import org.json.JSONObject
  * the previous 30 seconds and stores up to 300 further events.
  */
 object DiagnosticLog {
+    const val CAPABILITY_NAME = "galaxy_timer_sync_diagnostics"
     private const val PREFS = "sync"
     private const val DB_NAME = "timer_diagnostics.db"
     private const val DB_VERSION = 1
@@ -61,6 +65,28 @@ object DiagnosticLog {
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun advertiseCapability(context: Context, device: String) {
+        Wearable.getCapabilityClient(context).addLocalCapability(CAPABILITY_NAME)
+            .addOnSuccessListener {
+                record(
+                    context, device, "Diagnoseschnittstelle im Wearable-Netz bekannt gemacht",
+                    type = "diagnostic_transport", action = "capability", result = "advertised"
+                )
+            }
+            .addOnFailureListener { error ->
+                val duplicate = error is ApiException &&
+                    error.statusCode == WearableStatusCodes.DUPLICATE_CAPABILITY
+                if (!duplicate) {
+                    record(
+                        context, device, "Diagnosefähigkeit konnte nicht veröffentlicht werden",
+                        type = "diagnostic_transport", action = "capability", result = "failed",
+                        detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+                    )
+                    Log.w("TimerSyncDiagnostics", "Could not advertise Wearable capability", error)
+                }
+            }
+    }
 
     @Synchronized
     fun record(
