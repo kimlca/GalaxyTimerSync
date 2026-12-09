@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        DiagnosticLog.advertiseCapability(this, "watch")
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
