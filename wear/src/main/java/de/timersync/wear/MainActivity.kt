@@ -18,6 +18,7 @@ import java.util.Date
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var state: TextView
+    private lateinit var updateStatus: TextView
     private lateinit var prefs: SharedPreferences
 
     private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -43,6 +44,19 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 8)
         }
         content.addView(status)
+
+        updateStatus = TextView(this).apply {
+            text = "Updates werden nur auf Knopfdruck gesucht."
+            textSize = 12f
+            setPadding(0, 10, 0, 6)
+        }
+        content.addView(updateStatus)
+        content.addView(Button(this).apply {
+            text = "Nach Updates suchen"
+            setOnClickListener {
+                ReleaseUpdater.check(this@MainActivity, "watch") { message -> updateStatus.text = message }
+            }
+        })
 
         content.addView(Button(this).apply {
             text = "Benachrichtigungszugriff öffnen"
