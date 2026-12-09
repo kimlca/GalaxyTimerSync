@@ -102,49 +102,6 @@ class TimerNotificationListener : NotificationListenerService() {
                 "/diagnostics/control" -> {
                     handleDiagnosticControl(message.sourceNodeId, String(message.data, Charsets.UTF_8))
                 }
-                "/diagnostics/watch/ack" -> {
-                    val ack = runCatching { JSONObject(String(message.data, Charsets.UTF_8)) }.getOrNull()
-                    val ackSession = ack?.optString("sessionId").orEmpty()
-                    val savedReport = getSharedPreferences("sync", Context.MODE_PRIVATE)
-                        .getString("diagnostic_final_report", null)
-                    val savedSession = savedReport?.let {
-                        runCatching { JSONObject(it).optString("sessionId") }.getOrDefault("")
-                    }.orEmpty()
-                    if (ackSession.isNotBlank() && ackSession == savedSession) {
-                        val acknowledgedAt = System.currentTimeMillis()
-                        val saved = getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                            .putBoolean("diagnostic_final_acknowledged", true)
-                            .putLong("diagnostic_final_ack_at", acknowledgedAt)
-                            .commit()
-                        if (saved) {
-                            DiagnosticLog.record(
-                                this, "watch", "Handy hat den Watch-Abschlussbericht bestätigt",
-                                type = "diagnostic_transport", action = "final_report", result = "acknowledged",
-                                detail = "sessionId=$ackSession"
-                            )
-                            val confirmation = JSONObject()
-                                .put("sessionId", ackSession)
-                                .put("status", "acknowledged")
-                                .put("watchConfirmedAtEpochMs", acknowledgedAt)
-                                .toString()
-                            Wearable.getMessageClient(this)
-                                .sendMessage(
-                                    message.sourceNodeId,
-                                    "/diagnostics/watch/ack_confirmed",
-                                    confirmation.toByteArray(Charsets.UTF_8)
-                                )
-                                .addOnFailureListener { error ->
-                                    DiagnosticLog.record(
-                                        this, "watch", "Bestätigung an Handy konnte nicht zurückgesendet werden: " + error.javaClass.simpleName,
-                                        type = "diagnostic_transport", action = "ack_confirmation", result = "failed",
-                                        detail = error.message ?: ""
-                                    )
-                                }
-                        }
-                    } else {
-                        recordEvent("Ungültige oder veraltete Diagnose-Empfangsbestätigung ignoriert")
-                    }
-                }
             }
         }
         messageListener = listener
