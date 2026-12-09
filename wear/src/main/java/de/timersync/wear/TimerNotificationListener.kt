@@ -157,6 +157,13 @@ class TimerNotificationListener : NotificationListenerService() {
             put("timerExpandChronometerPosition", timerExpandChronometerPosition)
             put("timerType", timerType)
             put("timerChronometerBaseElapsedRealtime", timerChronometerBaseElapsedRealtime)
+            put("cardRemoteViewActionDump", remoteViewsActionDump(cardChronometerRemoteViews))
+            put("expandRemoteViewActionDump", remoteViewsActionDump(expandChronometerRemoteViews))
+            put("notificationContentIntent", n.contentIntent?.let {
+                JSONObject()
+                    .put("creatorPackage", it.creatorPackage)
+                    .put("creatorUid", it.creatorUid)
+            } ?: JSONObject.NULL)
             put("remainingAtCaptureMs", remainingAtCaptureMs)
             put("capturedAtEpochMs", capturedAtEpochMs)
             put("remainingSource", remainingSource)
@@ -211,6 +218,48 @@ class TimerNotificationListener : NotificationListenerService() {
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
         sendToPhone("/timer/state", stopped)
         sendWatchDiagnostic()
+    }
+
+    private fun remoteViewsActionDump(remoteViews: RemoteViews?): JSONArray {
+        if (remoteViews == null) return JSONArray()
+        return runCatching {
+            val actionsField = RemoteViews::class.java.getDeclaredField("mActions").apply {
+                isAccessible = true
+            }
+            val actions = actionsField.get(remoteViews) as? List<*> ?: emptyList<Any>()
+            JSONArray().apply {
+                actions.forEach { action ->
+                    if (action == null) return@forEach
+                    val item = JSONObject().put("class", action.javaClass.name)
+                    var currentClass: Class<*>? = action.javaClass
+                    while (currentClass != null && currentClass != Any::class.java) {
+                        currentClass.declaredFields.forEach { field ->
+                            runCatching {
+                                field.isAccessible = true
+                                val value = field.get(action)
+                                when (value) {
+                                    null -> Unit
+                                    is String, is Number, is Boolean -> item.put(field.name, value)
+                                    is PendingIntent -> item.put(
+                                        field.name,
+                                        JSONObject()
+                                            .put("creatorPackage", value.creatorPackage)
+                                            .put("creatorUid", value.creatorUid)
+                                    )
+                                    else -> item.put(field.name + "Type", value.javaClass.name)
+                                }
+                            }.onFailure {
+                                item.put(field.name + "ReadError", it.javaClass.simpleName)
+                            }
+                        }
+                        currentClass = currentClass.superclass
+                    }
+                    put(item)
+                }
+            }
+        }.getOrElse { error ->
+            JSONArray().put(JSONObject().put("reflectionError", "${error.javaClass.simpleName}: ${error.message ?: ""}"))
+        }
     }
 
     private fun findChronometerBase(remoteViews: RemoteViews?): Long {
