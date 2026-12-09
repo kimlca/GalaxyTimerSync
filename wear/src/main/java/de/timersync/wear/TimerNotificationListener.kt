@@ -320,27 +320,31 @@ class TimerNotificationListener : NotificationListenerService() {
                 )
             }
             "stop" -> {
-                if (sessionId.isBlank() || sessionId != DiagnosticLog.sessionId(this)) {
-                    sendToPhone(
-                        "/diagnostics/watch/status",
-                        JSONObject()
-                            .put("sessionId", sessionId)
-                            .put("status", "session_mismatch")
-                            .put("watchSessionId", DiagnosticLog.sessionId(this))
-                            .put("time", System.currentTimeMillis())
-                            .toString()
-                    )
-                    return
+                if (sessionId.isBlank()) return
+                val sessionMatched = DiagnosticLog.isRecording(this) &&
+                    sessionId == DiagnosticLog.sessionId(this)
+                val events = if (sessionMatched) {
+                    recordEvent("Diagnoseaufzeichnung vom Handy beendet")
+                    DiagnosticLog.stop(this)
+                } else {
+                    recordEvent("Stop-Befehl ohne passende Start-Sitzung; Watch-Puffer wird als Notfallbericht verwendet")
+                    val bufferedEvents = DiagnosticLog.recentEvents()
+                    DiagnosticLog.stop(this)
+                    bufferedEvents
                 }
-                recordEvent("Diagnoseaufzeichnung vom Handy beendet")
-                val events = DiagnosticLog.stop(this)
                 val report = buildSessionReport(sessionId, events)
+                    .put("watchSessionMatched", sessionMatched)
+                    .put(
+                        "diagnosticNote",
+                        if (sessionMatched) "Watch hat die Sitzung regulär aufgezeichnet."
+                        else "Startbefehl kam nicht an oder Sitzungskennung passte nicht. Enthalten ist der begrenzte Watch-Ereignispuffer."
+                    )
                 sendToPhone("/diagnostics/watch/final", report.toString())
                 sendToPhone(
                     "/diagnostics/watch/status",
                     JSONObject()
                         .put("sessionId", sessionId)
-                        .put("status", "sent")
+                        .put("status", if (sessionMatched) "sent" else "sent_partial")
                         .put("eventCount", events.length())
                         .put("time", System.currentTimeMillis())
                         .toString()
