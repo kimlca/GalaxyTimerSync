@@ -50,8 +50,12 @@ class WearableConnectionListenerService : WearableListenerService() {
 
         connectedNodes.forEach { node ->
             val sentAt = System.currentTimeMillis()
+            val sentElapsed = SystemClock.elapsedRealtime()
             if (operation == "start") {
-                prefs.edit().putLong("diagnostic_phone_start_sent_epoch_ms", sentAt).apply()
+                prefs.edit()
+                    .putLong("diagnostic_phone_start_sent_epoch_ms", sentAt)
+                    .putLong("diagnostic_phone_start_sent_elapsed_ms", sentElapsed)
+                    .apply()
             }
             val payload = if (operation == "ack") {
                 JSONObject()
@@ -65,7 +69,7 @@ class WearableConnectionListenerService : WearableListenerService() {
                     .put("operation", operation)
                     .put("sessionId", sessionId)
                     .put("phoneSentEpochMs", sentAt)
-                    .put("phoneElapsedRealtimeMs", SystemClock.elapsedRealtime())
+                    .put("phoneElapsedRealtimeMs", sentElapsed)
                     .put("retryReason", "wearable_capability_reachable")
                     .toString()
             }
