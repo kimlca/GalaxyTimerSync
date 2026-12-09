@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var connection: TextView
     private lateinit var phoneCard: LinearLayout
     private lateinit var watchCard: LinearLayout
+    private lateinit var updateStatus: TextView
     private lateinit var prefs: SharedPreferences
 
     private val backgroundColor = Color.rgb(13, 19, 30)
@@ -132,6 +133,17 @@ class MainActivity : Activity() {
         root.addView(actionButton("Uhr-Timer pausieren") { sendCommand("pause") })
         root.addView(actionButton("Uhr-Timer fortsetzen") { sendCommand("resume") })
         root.addView(actionButton("Uhr-Timer abbrechen") { sendCommand("cancel") })
+
+        updateStatus = TextView(this).apply {
+            text = "Updates werden nur auf Knopfdruck gesucht."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        root.addView(updateStatus, matchWrap())
+        root.addView(actionButton("Nach Updates suchen") {
+            ReleaseUpdater.check(this, "phone") { message -> updateStatus.text = message }
+        })
 
         root.addView(Button(this).apply {
             text = "Benachrichtigungszugriff verwalten"
