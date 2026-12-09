@@ -2,6 +2,7 @@ package de.timersync.wear
 
 import android.util.Log
 import com.google.android.gms.wearable.CapabilityInfo
+import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
@@ -28,6 +29,57 @@ class WearableConnectionListenerService : WearableListenerService() {
     override fun onConnectedNodes(connectedNodes: List<Node>) {
         super.onConnectedNodes(connectedNodes)
         resendUnacknowledgedReport(connectedNodes)
+    }
+
+    override fun onMessageReceived(messageEvent: MessageEvent) {
+        super.onMessageReceived(messageEvent)
+        if (messageEvent.path != "/diagnostics/watch/ack") return
+
+        val ack = runCatching { org.json.JSONObject(String(messageEvent.data, Charsets.UTF_8)) }.getOrNull()
+        val ackSession = ack?.optString("sessionId").orEmpty()
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val savedReport = prefs.getString("diagnostic_final_report", null)
+        val savedSession = savedReport?.let {
+            runCatching { org.json.JSONObject(it).optString("sessionId") }.getOrDefault("")
+        }.orEmpty()
+        if (ackSession.isBlank() || ackSession != savedSession) {
+            DiagnosticLog.record(
+                this, "watch", "Unpassende Diagnose-Empfangsbestätigung im Hintergrunddienst verworfen",
+                type = "diagnostic_transport", action = "final_report_ack", result = "session_mismatch"
+            )
+            return
+        }
+
+        val acknowledgedAt = System.currentTimeMillis()
+        val stored = prefs.edit()
+            .putBoolean("diagnostic_final_acknowledged", true)
+            .putLong("diagnostic_final_ack_at", acknowledgedAt)
+            .commit()
+        if (!stored) return
+        DiagnosticLog.record(
+            this, "watch", "Handy-ACK vom Hintergrunddienst gespeichert",
+            type = "diagnostic_transport", action = "final_report_ack", result = "acknowledged",
+            detail = "sessionId=$ackSession"
+        )
+        val confirmation = org.json.JSONObject()
+            .put("sessionId", ackSession)
+            .put("status", "acknowledged")
+            .put("watchConfirmedAtEpochMs", acknowledgedAt)
+            .toString()
+        Wearable.getMessageClient(this)
+            .sendMessage(
+                messageEvent.sourceNodeId,
+                "/diagnostics/watch/ack_confirmed",
+                confirmation.toByteArray(Charsets.UTF_8)
+            )
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "watch", "ACK-Bestätigung an Handy fehlgeschlagen: " + error.javaClass.simpleName,
+                    type = "diagnostic_transport", action = "ack_confirmation", result = "failed",
+                    detail = error.message ?: ""
+                )
+                Log.e(tag, "Could not confirm Watch report ACK", error)
+            }
     }
 
     private fun resendUnacknowledgedReport(connectedNodes: List<Node>) {
