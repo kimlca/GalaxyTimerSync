@@ -124,17 +124,23 @@ class TimerNotificationListener : NotificationListenerService() {
                     if (statusSessionId == currentSessionId && statusSessionId.isNotBlank() && parsed != null) {
                         val editor = prefs.edit().putString("watch_diagnostic_status", status)
                         if (statusValue == "recording") {
-                            val phoneSent = prefs.getLong("diagnostic_phone_start_sent_epoch_ms", 0L)
-                            val phoneReceived = System.currentTimeMillis()
+                            val phoneSentEpoch = prefs.getLong("diagnostic_phone_start_sent_epoch_ms", 0L)
+                            val phoneSentElapsed = prefs.getLong("diagnostic_phone_start_sent_elapsed_ms", 0L)
+                            val phoneReceivedElapsed = SystemClock.elapsedRealtime()
                             val watchEpoch = parsed.optLong("watchEpochMs", 0L)
                             val watchElapsed = parsed.optLong("watchElapsedRealtimeMs", 0L)
-                            if (phoneSent > 0L && phoneReceived >= phoneSent && watchEpoch > 0L && watchElapsed > 0L) {
-                                val phoneAnchor = phoneSent + (phoneReceived - phoneSent) / 2L
+                            if (phoneSentEpoch > 0L && phoneSentElapsed > 0L &&
+                                phoneReceivedElapsed >= phoneSentElapsed && watchEpoch > 0L && watchElapsed > 0L) {
+                                val roundTripElapsed = phoneReceivedElapsed - phoneSentElapsed
+                                val halfRoundTrip = roundTripElapsed / 2L
+                                val phoneAnchorEpoch = phoneSentEpoch + halfRoundTrip
+                                val phoneAnchorElapsed = phoneSentElapsed + halfRoundTrip
                                 editor
-                                    .putLong("diagnostic_clock_anchor_phone_epoch_ms", phoneAnchor)
+                                    .putLong("diagnostic_clock_anchor_phone_epoch_ms", phoneAnchorEpoch)
+                                    .putLong("diagnostic_clock_anchor_phone_elapsed_ms", phoneAnchorElapsed)
                                     .putLong("diagnostic_clock_anchor_watch_elapsed_ms", watchElapsed)
-                                    .putLong("diagnostic_clock_offset_phone_minus_watch_ms", phoneAnchor - watchEpoch)
-                                    .putLong("diagnostic_clock_uncertainty_ms", (phoneReceived - phoneSent) / 2L)
+                                    .putLong("diagnostic_clock_offset_phone_minus_watch_ms", phoneAnchorEpoch - watchEpoch)
+                                    .putLong("diagnostic_clock_uncertainty_ms", halfRoundTrip)
                             }
                             editor.putBoolean("diagnostic_watch_start_pending", false)
                         }
