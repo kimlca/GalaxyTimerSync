@@ -36,6 +36,7 @@ class TimerNotificationListener : NotificationListenerService() {
                     } else {
                         runCatching { match.value.send() }
                             .onSuccess {
+                                actions.clear()
                                 recordAction(
                                     "Samsung-Timer-PendingIntent gesendet: ${match.key}",
                                     command, "pending_intent_sent",
