@@ -100,10 +100,16 @@ class TimerNotificationListener : NotificationListenerService() {
         val showChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val countDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
         val chronometerBase = n.`when`
+        val secondaryInfo = extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty()
         val remainingAtCapture = if (showChronometer && countDown && chronometerBase > 0L) {
             (chronometerBase - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         } else {
-            -1L
+            parseRemainingDurationMs(secondaryInfo)
+        }
+        val remainingSource = when {
+            showChronometer && countDown && chronometerBase > 0L -> "notification_chronometer"
+            remainingAtCapture >= 0L -> "samsung_secondary_info"
+            else -> "unavailable"
         }
         val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
         val extraValues = bundleToJson(extras)
@@ -130,7 +136,8 @@ class TimerNotificationListener : NotificationListenerService() {
             put("subText", extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty())
             put("infoText", extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString().orEmpty())
             put("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString().orEmpty())
-            put("secondaryInfo", extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty())
+            put("secondaryInfo", secondaryInfo)
+            put("remainingSource", remainingSource)
             put("when", n.`when`)
             put("postTime", sbn.postTime)
             put("ongoing", (n.flags and Notification.FLAG_ONGOING_EVENT) != 0)
@@ -188,6 +195,24 @@ class TimerNotificationListener : NotificationListenerService() {
             }
             prefs.edit().putString("diagnostic_events", trimmed.toString()).apply()
         }
+    }
+
+    private fun parseRemainingDurationMs(value: String): Long {
+        val durationText = value.substringBefore('/').trim()
+        if (durationText.isBlank()) return -1L
+
+        fun amount(pattern: String): Long =
+            Regex(pattern, RegexOption.IGNORE_CASE)
+                .find(durationText)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toLongOrNull() ?: 0L
+
+        val hours = amount("""(\\d+)\\s*(?:h|hr|hrs|hour|hours|std|stunde|stunden)\\b""")
+        val minutes = amount("""(\\d+)\\s*(?:min(?:ute)?s?\\.?|minuten?)\\b""")
+        val seconds = amount("""(\\d+)\\s*(?:s|sec(?:ond)?s?|sek(?:unde)?n?\\.?|seconds?|sekunden?)\\b""")
+        val totalSeconds = hours * 3600L + minutes * 60L + seconds
+        return if (totalSeconds > 0L) totalSeconds * 1000L else -1L
     }
 
     private fun bundleToJson(bundle: Bundle): JSONObject {
