@@ -95,7 +95,9 @@ class WearableConnectionListenerService : WearableListenerService() {
         Wearable.getMessageClient(this)
             .sendMessage(sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
             .addOnSuccessListener {
-                if (!alreadyConfirmed) prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
+                    prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                }
                 DiagnosticLog.record(
                     this, "phone", "Watch-ACK vom Hintergrunddienst übertragen",
                     type = "diagnostic_transport", action = "final_report_ack", result = "sent"
