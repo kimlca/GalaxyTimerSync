@@ -68,24 +68,24 @@ class TimerNotificationListener : NotificationListenerService() {
                                 command, "action_found", "Methode=notification_action"
                             )
                             runCatching {
-                            match.value.send()
-                            actions.clear()
-                            actionsUpdatedAtEpochMs = 0L
-                            commandResult(
-                                command, "pending_intent_sent", match.key,
-                                "Samsung Notification-PendingIntent wurde ausgelöst; Timerzustand wird separat geprüft."
-                            )
-                        }.getOrElse { error ->
-                            recordAction(
-                                "Fehler beim Auslösen der Timer-Aktion: ${error.javaClass.simpleName}",
-                                command, "send_failed", error.message ?: ""
-                            )
-                            Log.e(tag, "Could not send Samsung Timer action", error)
-                            commandResult(
-                                command, "send_failed", match.key,
-                                "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}"
-                            )
-                        }
+                                match.value.send()
+                                actions.clear()
+                                actionsUpdatedAtEpochMs = 0L
+                                commandResult(
+                                    command, "pending_intent_sent", match.key,
+                                    "Samsung Notification-PendingIntent wurde ausgelöst; Timerzustand wird separat geprüft."
+                                )
+                            }.getOrElse { error ->
+                                recordAction(
+                                    "Fehler beim Auslösen der Timer-Aktion: ${error.javaClass.simpleName}",
+                                    command, "send_failed", error.message ?: ""
+                                )
+                                Log.e(tag, "Could not send Samsung Timer action", error)
+                                commandResult(
+                                    command, "send_failed", match.key,
+                                    "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}"
+                                )
+                            }
                         }
                     }.put("time", System.currentTimeMillis()).toString()
 
