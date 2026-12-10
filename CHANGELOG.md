@@ -1,0 +1,87 @@
+# Changelog
+
+Alle nennenswerten Änderungen an Galaxy Timer Sync. Das Format orientiert sich an
+[Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionsnummern an
+[Semantic Versioning](https://semver.org/lang/de/) (vor 1.0 können sich Protokoll und
+Verhalten jederzeit ändern).
+
+Der Release-Workflow übernimmt den Abschnitt der jeweiligen Version als Release-Notiz.
+Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
+
+## [Unveröffentlicht]
+
+## [0.1.10]
+
+> Phone und Watch müssen beide auf 0.1.10 aktualisiert werden: Die Diagnoseübertragung
+> ist nicht mit 0.1.9 kompatibel.
+
+### Hinzugefügt
+
+- Handy erkennt pausierte Samsung-Timer an den angebotenen Benachrichtigungsaktionen
+  (Pause bzw. Fortsetzen) und überträgt `status` und `timerChronometerRunning` an die Watch.
+- Pausierte Timer werden auf Handy und Watch mit stehender Restzeit angezeigt.
+- Erkannte Timerzustände der Watch werden in der Watch-App angezeigt (auch „pausiert“) und
+  beim Handy als `timerStatus` mitgeliefert.
+- Unit-Tests für Timerlogik, Versionsvergleich, Accessibility-Auswertung und den
+  kompakten Diagnosebericht (37 Tests).
+
+### Geändert
+
+- Diagnoseübertragung der Watch als einzelne, bestätigte Nachricht statt Blockübertragung
+  (nicht kompatibel mit 0.1.9).
+- Kompakter Diagnosebericht „DIAGNOSE KOMPAKT v2“ mit zusammengefassten Wiederholungen.
+- Diagnose protokolliert nur noch Zustandsänderungen: Accessibility-Beobachtungen,
+  Benachrichtigungs-Updates, RemoteViews-Aktionen und empfangene Handy-Zustände erzeugen
+  kein Ereignis pro Sekunde mehr. Bisher verdrängten diese Ereignisse die Steuerereignisse
+  aus dem begrenzten Sitzungspuffer.
+- Updater lädt die APK nur noch, wenn das neueste Release-Tag tatsächlich neuer ist.
+- Einheitlicher App-Name „Galaxy Timer Sync“.
+- Release-APKs sind jetzt echte Release-Builds (bisher signierte Debug-Builds).
+- Gemeinsames Modul `:common` statt doppelter Klassen in Phone und Watch.
+
+### Behoben
+
+- Handy: Die Restzeit aus einem Countdown-Chronometer der Benachrichtigung wurde mit der
+  falschen Uhr berechnet (`elapsedRealtime` statt Wanduhrzeit).
+- Handy: Samsung-Angaben wie `1 Std. 5 Min.` wurden nicht als Stunden erkannt.
+- Die Beschreibung des Accessibility-Dienstes behauptete, er führe keine Klicks aus.
+
+## [0.1.9] – 2026-12-10
+
+### Hinzugefügt
+
+- Fernsteuerung des Watch-Timers auch bei geschlossener Samsung-Timer-App: Der
+  Accessibility-Dienst öffnet die Timer-Ansicht über den Benachrichtigungs-Intent bzw. die
+  Startaktivität und klickt danach die passende Schaltfläche.
+
+## [0.1.8] – 2026-12-10
+
+### Hinzugefügt
+
+- Accessibility-Fallback: Fehlen passende Benachrichtigungsaktionen, klickt der Dienst
+  Pause/Fortsetzen/Abbrechen gezielt in der geöffneten Samsung-Timer-App.
+
+## [0.1.7] – 2026-12-10
+
+### Hinzugefügt
+
+- CI-Workflow für Kompilierung und Unit-Tests.
+- Technische Dokumentation.
+
+## [0.1.6] – 2026-12-09
+
+### Geändert
+
+- Genauere Rückmeldungen der Fernsteuerung (Aktion gefunden vs. PendingIntent gesendet,
+  Zustandsprüfung, veraltete Aktionen).
+
+## [0.1.5] und älter
+
+Frühe Prototypen; siehe Git-Historie.
+
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...HEAD
+[0.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...v0.1.10
+[0.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.8...v0.1.9
+[0.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.7...v0.1.8
+[0.1.7]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.6...v0.1.7
+[0.1.6]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.5...v0.1.6
