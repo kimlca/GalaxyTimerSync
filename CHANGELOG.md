@@ -10,7 +10,7 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
-## [0.1.10]
+## [0.1.10] – 2026-12-10
 
 > Phone und Watch müssen beide auf 0.1.10 aktualisiert werden: Die Diagnoseübertragung
 > ist nicht mit 0.1.9 kompatibel.
