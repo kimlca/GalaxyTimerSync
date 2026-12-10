@@ -44,7 +44,7 @@ class TimerNotificationListener : NotificationListenerService() {
         recordEvent("Listener-Service erstellt")
         DiagnosticLog.advertiseCapability(this, "watch")
         sendWatchDiagnostic()
-        val listener = MessageClient.OnMessageReceivedListener { message ->
+        val listener = MessageClient.OnMessageReceivedListener listener@{ message ->
             when (message.path) {
                 "/timer/command" -> {
                     val command = String(message.data, Charsets.UTF_8).trim().lowercase()
@@ -65,13 +65,41 @@ class TimerNotificationListener : NotificationListenerService() {
                         actionsUpdatedAtEpochMs = 0L
                     }
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    var deferredControl = false
                     val accessibilityFallback = if (
                         match == null && command in setOf("pause", "resume", "cancel")
                     ) {
-                        SamsungTimerAccessibilityService.performTimerControl(command)
+                        val immediate = SamsungTimerAccessibilityService.performTimerControl(command)
+                        if (immediate.optString("status") == "accessibility_window_unavailable") {
+                            val timerContentIntent = runCatching {
+                                activeNotifications.orEmpty()
+                                    .filter { it.packageName == "com.samsung.android.watch.timer" }
+                                    .maxByOrNull { it.postTime }
+                                    ?.notification
+                                    ?.contentIntent
+                            }.getOrNull()
+                            if (timerContentIntent != null) {
+                                deferredControl = SamsungTimerAccessibilityService.performTimerControlAfterOpening(
+                                    command, timerContentIntent
+                                ) { openedResult ->
+                                    finishPhoneTimerCommand(
+                                        command, openedResult, baselineRunning, message.sourceNodeId
+                                    )
+                                }
+                            }
+                        }
+                        if (deferredControl) null else immediate
                     } else {
                         null
                     }
+                    if (deferredControl) {
+                        recordAction(
+                            "Samsung-Timer wird für Fernsteuerung geöffnet",
+                            command, "timer_launch_requested",
+                            "Kein aktives Timer-Fenster; verwende notification contentIntent."
+                        )
+                        sendWatchDiagnostic()
+                    } else {
                     val result = when {
                         command !in setOf("pause", "resume", "cancel") ->
                             JSONObject()
@@ -133,20 +161,8 @@ class TimerNotificationListener : NotificationListenerService() {
                         )) {
                         armCommandVerification(command, baselineRunning, message.sourceNodeId)
                     }
-                    val status = parsedResult.optString("status")
-                    recordAction(
-                        "Handy-Steuerung: Befehl=$command, Ergebnis=$status",
-                        command,
-                        status,
-                        parsedResult.optString("detail")
-                    )
-                    Wearable.getMessageClient(this)
-                        .sendMessage(message.sourceNodeId, "/timer/command/result", result.toByteArray(Charsets.UTF_8))
-                        .addOnFailureListener { error ->
-                            Log.e(tag, "Could not return timer command result to phone", error)
-                        }
-                    Log.i(tag, "Timer command result: $result")
-                    sendWatchDiagnostic()
+                    finishPhoneTimerCommand(command, parsedResult, baselineRunning, message.sourceNodeId)
+                    }
                 }
                 "/timer/state" -> {
                     getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
@@ -189,6 +205,39 @@ class TimerNotificationListener : NotificationListenerService() {
         messageListener = listener
         Wearable.getMessageClient(this).addListener(listener)
         resendPendingFinalReport()
+    }
+
+    private fun finishPhoneTimerCommand(
+        command: String,
+        resultObject: JSONObject,
+        baselineRunning: Boolean?,
+        sourceNodeId: String
+    ) {
+        val result = JSONObject(resultObject.toString())
+            .put("time", System.currentTimeMillis())
+            .toString()
+        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+            .putString("last_phone_command_result", result)
+            .apply()
+        val parsedResult = JSONObject(result)
+        if (parsedResult.optString("status") in setOf(
+                "pending_intent_sent",
+                "accessibility_click_performed"
+            )) {
+            armCommandVerification(command, baselineRunning, sourceNodeId)
+        }
+        val status = parsedResult.optString("status")
+        recordAction(
+            "Handy-Steuerung: Befehl=$command, Ergebnis=$status",
+            command, status, parsedResult.optString("detail")
+        )
+        Wearable.getMessageClient(this)
+            .sendMessage(sourceNodeId, "/timer/command/result", result.toByteArray(Charsets.UTF_8))
+            .addOnFailureListener { error ->
+                Log.e(tag, "Could not return timer command result to phone", error)
+            }
+        Log.i(tag, "Timer command result: $result")
+        sendWatchDiagnostic()
     }
 
     override fun onDestroy() {
