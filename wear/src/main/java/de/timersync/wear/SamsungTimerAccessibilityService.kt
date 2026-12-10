@@ -8,6 +8,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.google.android.gms.wearable.Wearable
+import java.util.ArrayDeque
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,7 +49,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
         val nodes = JSONArray()
         var visited = 0
-        if (root != null) collectNodes(root, nodes, 0) { visited = it }
+        if (root != null) visited = collectNodesBreadthFirst(root, nodes)
 
         val timerUi = extractTimerUi(nodes, now)
         val eventText = event.text.orEmpty().joinToString(" ").take(300)
@@ -119,52 +120,56 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
-    private fun collectNodes(
-        node: AccessibilityNodeInfo,
-        output: JSONArray,
-        depth: Int,
-        onCount: (Int) -> Unit
-    ) {
-        if (output.length() >= 80 || depth > 16) return
-        val bounds = Rect()
-        runCatching { node.getBoundsInScreen(bounds) }
-        val actions = JSONArray().apply {
-            runCatching {
-                node.actionList.take(8).forEach { action ->
-                    put(JSONObject()
-                        .put("id", action.id)
-                        .put("label", action.label?.toString()?.take(80).orEmpty()))
+    /**
+     * Breadth-first traversal prevents a deep visual subtree (for example the
+     * animated digits) from consuming the entire node budget before controls
+     * elsewhere in the Timer window are visited.
+     */
+    private fun collectNodesBreadthFirst(root: AccessibilityNodeInfo, output: JSONArray): Int {
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        queue.addLast(root to 0)
+        while (queue.isNotEmpty() && output.length() < 120) {
+            val (node, depth) = queue.removeFirst()
+            if (depth > 18) continue
+            val bounds = Rect()
+            runCatching { node.getBoundsInScreen(bounds) }
+            val actions = JSONArray().apply {
+                runCatching {
+                    node.actionList.take(8).forEach { action ->
+                        put(JSONObject()
+                            .put("id", action.id)
+                            .put("label", action.label?.toString()?.take(80).orEmpty()))
+                    }
                 }
             }
+            output.put(JSONObject()
+                .put("depth", depth)
+                .put("class", node.className?.toString().orEmpty())
+                .put("text", node.text?.toString()?.take(120).orEmpty())
+                .put("description", node.contentDescription?.toString()?.take(160).orEmpty())
+                .put("viewId", node.viewIdResourceName ?: "")
+                .put("clickable", node.isClickable)
+                .put("longClickable", node.isLongClickable)
+                .put("enabled", node.isEnabled)
+                .put("visible", node.isVisibleToUser)
+                .put("focusable", node.isFocusable)
+                .put("bounds", "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
+                .put("actions", actions))
+            for (index in 0 until node.childCount) {
+                val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                queue.addLast(child to depth + 1)
+            }
         }
-        val nodeJson = JSONObject()
-            .put("depth", depth)
-            .put("class", node.className?.toString().orEmpty())
-            .put("text", node.text?.toString()?.take(120).orEmpty())
-            .put("description", node.contentDescription?.toString()?.take(160).orEmpty())
-            .put("viewId", node.viewIdResourceName ?: "")
-            .put("clickable", node.isClickable)
-            .put("longClickable", node.isLongClickable)
-            .put("enabled", node.isEnabled)
-            .put("visible", node.isVisibleToUser)
-            .put("focusable", node.isFocusable)
-            .put("bounds", "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
-            .put("actions", actions)
-        output.put(nodeJson)
-        onCount(output.length())
-
-        for (index in 0 until node.childCount) {
-            if (output.length() >= 80) break
-            val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
-            collectNodes(child, output, depth + 1, onCount)
-        }
+        return output.length()
     }
 
     private fun extractTimerUi(nodes: JSONArray, capturedAt: Long): JSONObject {
         var runningDescription = ""
         var timerName = ""
         val timeParts = JSONObject()
+        val numericTimeParts = mutableMapOf<String, String>()
         val controls = JSONArray()
+        val focusableCandidates = JSONArray()
         val candidatePattern = Regex("pause|resume|stop|cancel|abbrechen|fortsetzen|start|reset|button|control", RegexOption.IGNORE_CASE)
 
         for (index in 0 until nodes.length()) {
@@ -184,6 +189,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             if (key != null && (key.startsWith("timer_hour") ||
                     key.startsWith("timer_minute") || key.startsWith("timer_second"))) {
                 timeParts.put(key, text)
+                numericTimeParts[key] = text
             }
 
             val actionArray = item.optJSONArray("actions") ?: JSONArray()
@@ -210,9 +216,23 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                     .put("actionIds", actionIds)
                     .put("bounds", item.optString("bounds")))
             }
+            if (item.optBoolean("enabled") && item.optBoolean("focusable") &&
+                !item.optBoolean("clickable") && !hasClickAction &&
+                focusableCandidates.length() < 24) {
+                focusableCandidates.put(JSONObject()
+                    .put("viewId", viewId)
+                    .put("class", item.optString("class"))
+                    .put("text", text)
+                    .put("description", description)
+                    .put("bounds", item.optString("bounds"))
+                    .put("clickable", item.optBoolean("clickable"))
+                    .put("actionIds", actionIds))
+            }
         }
 
-        val remainingMs = parseRemainingDurationMs(runningDescription)
+        val remainingMs = TimerAccessibilityParser.parseRemainingDurationMs(
+            runningDescription, numericTimeParts
+        )
         return JSONObject()
             .put("screen", "running_timer")
             .put("timerName", timerName)
@@ -223,20 +243,10 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("timeTextParts", timeParts)
             .put("controlCandidates", controls)
             .put("controlCandidateCount", controls.length())
+            .put("focusableNonControlCandidates", focusableCandidates)
+            .put("focusableNonControlCandidateCount", focusableCandidates.length())
+            .put("clickableControlCount", controls.length())
             .put("readOnly", true)
-    }
-
-    private fun parseRemainingDurationMs(value: String): Long {
-        if (value.isBlank()) return -1L
-        fun amount(pattern: String): Long {
-            val match = Regex(pattern, RegexOption.IGNORE_CASE).find(value) ?: return 0L
-            return match.groupValues.getOrNull(1)?.toLongOrNull() ?: 0L
-        }
-        val hours = amount("(\\d+)\\s*(?:h|hr|hrs|hour|hours|std|stunde|stunden)\\b")
-        val minutes = amount("(\\d+)\\s*(?:m|min|mins|minute|minutes|minuten?)\\b")
-        val seconds = amount("(\\d+)\\s*(?:s|sec|secs|second|seconds|sek|sekunde|sekunden)\\b")
-        if (hours == 0L && minutes == 0L && seconds == 0L) return -1L
-        return hours * 3_600_000L + minutes * 60_000L + seconds * 1_000L
     }
 
     private fun sendTimerStateToPhone(timerUi: JSONObject, capturedAt: Long) {
