@@ -151,6 +151,12 @@ class WearableConnectionListenerService : WearableListenerService() {
     ): JSONObject {
         val prefs = getSharedPreferences("sync", MODE_PRIVATE)
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val appVersionCode = if (Build.VERSION.SDK_INT >= 28) {
+            packageInfo.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.versionCode.toLong()
+        }
         val listenerEnabled = Settings.Secure.getString(
             contentResolver, "enabled_notification_listeners"
         )?.contains(packageName) == true
@@ -178,7 +184,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             .put("appVersion", packageInfo.versionName ?: "unbekannt")
-            .put("appVersionCode", if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode)
+            .put("appVersionCode", appVersionCode)
             .put("notificationListenerAccess", listenerEnabled)
             .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
             .put("accessibilityObserverSnapshot", accessibility ?: JSONObject.NULL)
