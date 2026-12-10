@@ -1,30 +1,44 @@
-name: Verify Timer Sync source and unit tests
+name: Verify
+
+# Compiles all modules, runs the JVM unit tests and builds unsigned release
+# APKs (which also runs Android's fatal lint checks). No signing secrets are
+# used here, so this is safe for pull requests and feature branches.
 
 on:
   push:
-    branches: [main]
     paths:
+      - "common/**"
       - "phone/**"
       - "wear/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/verify.yml"
   pull_request:
     paths:
+      - "common/**"
       - "phone/**"
       - "wear/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
+      - "*.gradle.kts"
       - "gradle.properties"
+      - ".github/workflows/verify.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
-    name: Compile Kotlin and run JVM unit tests (no APK packaging)
+    name: Unit tests and release build (unsigned)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -44,14 +58,20 @@ jobs:
       - name: Install Android 35 platform and build tools
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
+      # Uses the Gradle version pinned in gradle/wrapper and validates the wrapper JAR.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
 
-      - name: Compile both apps and run unit tests
-        env:
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: gradle :phone:testDebugUnitTest :wear:testDebugUnitTest
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Release build (unsigned, includes lint vital checks)
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"
+          if-no-files-found: ignore

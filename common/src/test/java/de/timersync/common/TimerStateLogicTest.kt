@@ -1,4 +1,4 @@
-package de.timersync.phone
+package de.timersync.common
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +89,7 @@ class TimerStateLogicTest {
     fun watchNotificationStatusIsUsedWhenGenericStatusMissing() {
         assertEquals("finished", TimerStateLogic.effectiveStatus("", "finished"))
         assertEquals("paused", TimerStateLogic.effectiveStatus("paused", "running"))
+        assertEquals("notification_removed", TimerStateLogic.effectiveStatus("notification_removed", ""))
     }
 
     @Test

@@ -1,7 +1,9 @@
 package de.timersync.wear
 
+import de.timersync.common.SystemSettings
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.SyncProtocol
 import android.os.Build
-import android.provider.Settings
 import android.util.Log
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
@@ -54,8 +56,8 @@ class WearableConnectionListenerService : WearableListenerService() {
         super.onMessageReceived(messageEvent)
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
-            "/diagnostics/control" -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
-            "/diagnostics/watch/ack" -> receiveReportAck(raw)
+            SyncProtocol.PATH_DIAGNOSTIC_CONTROL -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
+            SyncProtocol.PATH_DIAGNOSTIC_WATCH_ACK -> receiveReportAck(raw)
         }
     }
 
@@ -65,7 +67,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         val sessionId = command.optString("sessionId")
         if (sessionId.isBlank()) return
 
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         when (operation) {
             "start" -> {
                 val alreadyRecording = DiagnosticLog.isRecording(this) &&
@@ -84,7 +86,7 @@ class WearableConnectionListenerService : WearableListenerService() {
                 // The phone uses this reply to align both device clocks.
                 val nowEpoch = System.currentTimeMillis()
                 sendToNode(
-                    sourceNodeId, "/diagnostics/watch/status",
+                    sourceNodeId, SyncProtocol.PATH_DIAGNOSTIC_WATCH_STATUS,
                     JSONObject()
                         .put("sessionId", sessionId)
                         .put("status", "recording")
@@ -129,7 +131,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         events: JSONArray,
         sessionMatched: Boolean
     ): JSONObject {
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
         val appVersionCode = if (Build.VERSION.SDK_INT >= 28) {
             packageInfo.longVersionCode
@@ -137,9 +139,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             @Suppress("DEPRECATION")
             packageInfo.versionCode.toLong()
         }
-        val listenerEnabled = Settings.Secure.getString(
-            contentResolver, "enabled_notification_listeners"
-        )?.contains(packageName) == true
+        val listenerEnabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
 
         var kept = JSONArray()
         for (index in maxOf(0, events.length() - MAX_REPORT_EVENTS) until events.length()) {
@@ -199,16 +199,11 @@ class WearableConnectionListenerService : WearableListenerService() {
     }
 
     private fun isAccessibilityObserverEnabled(): Boolean {
-        val enabled = Settings.Secure.getString(
-            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        val component = android.content.ComponentName(this, SamsungTimerAccessibilityService::class.java)
-            .flattenToString()
-        return enabled.split(':').any { it.equals(component, ignoreCase = true) }
+        return SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java)
     }
 
     private fun sendFinalReport(report: String, targetNodeId: String) {
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val sessionId = runCatching { JSONObject(report).optString("sessionId") }.getOrDefault("")
         if (sessionId.isBlank()) return
         val sameCachedReport = prefs.getString("diagnostic_final_report", null) == report
@@ -223,12 +218,12 @@ class WearableConnectionListenerService : WearableListenerService() {
             )
             return
         }
-        sendToNode(targetNodeId, "/diagnostics/watch/final", report)
+        sendToNode(targetNodeId, SyncProtocol.PATH_DIAGNOSTIC_WATCH_FINAL, report)
     }
 
     private fun receiveReportAck(raw: String) {
         val ackSession = runCatching { JSONObject(raw).optString("sessionId") }.getOrDefault("")
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val savedSession = prefs.getString("diagnostic_final_report", null)?.let {
             runCatching { JSONObject(it).optString("sessionId") }.getOrDefault("")
         }.orEmpty()
@@ -256,7 +251,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     private fun resendUnacknowledgedReport(connectedNodes: List<Node>) {
         if (connectedNodes.isEmpty()) return
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val report = prefs.getString("diagnostic_final_report", null) ?: return
         if (prefs.getBoolean("diagnostic_final_acknowledged", false)) return
         connectedNodes.forEach { node -> sendFinalReport(report, node.id) }

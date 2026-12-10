@@ -1,4 +1,4 @@
-package de.timersync.wear
+package de.timersync.common
 
 import android.content.ContentValues
 import android.content.Context
@@ -13,13 +13,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * SQLite-backed diagnostic event store.
- * A short rolling buffer is kept on each device; an explicit session copies
- * the previous 30 seconds and stores up to 150 events; two sessions are kept.
+ * SQLite-backed diagnostic event store used by both apps.
+ *
+ * Every event goes into a rolling buffer (session id ""), capped at 100
+ * events. While a diagnostic session is recording (or its transport is still
+ * being captured) the event is also stored under the session id, capped at
+ * 150 events. Starting a session copies the last 30 seconds of the rolling
+ * buffer as pre-roll; at most two sessions are kept.
+ *
+ * Event fields: device ("phone"/"watch"), event (human readable text), type,
+ * action, result and detail; see docs/DIAGNOSE.md.
  */
 object DiagnosticLog {
-    const val CAPABILITY_NAME = "galaxy_timer_sync_diagnostics"
-    private const val PREFS = "sync"
+    const val CAPABILITY_NAME = SyncProtocol.CAPABILITY
+    private const val PREFS = SyncProtocol.PREFS
     private const val DB_NAME = "timer_diagnostics.db"
     private const val DB_VERSION = 1
     private const val TABLE = "events"
@@ -195,6 +202,11 @@ object DiagnosticLog {
         return sessionEvents(context)
     }
 
+    /**
+     * Close the session event stream only after the Watch has acknowledged
+     * durable receipt of its final report. Transport events after the user
+     * taps Stop must remain part of the same diagnostic session.
+     */
     @Synchronized
     fun finishTransportCapture(context: Context) {
         prefs(context).edit()

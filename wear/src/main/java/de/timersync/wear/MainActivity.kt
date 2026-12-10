@@ -1,7 +1,11 @@
 package de.timersync.wear
 
+import de.timersync.common.SystemSettings
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.ReleaseUpdater
+import de.timersync.common.TimerStateLogic
+import de.timersync.common.SyncProtocol
 import android.app.Activity
-import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -42,7 +46,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "watch")
 
         val content = LinearLayout(this).apply {
@@ -51,7 +55,7 @@ class MainActivity : Activity() {
         }
 
         content.addView(TextView(this).apply {
-            text = "Samsung Timer Sync"
+            text = "Galaxy Timer Sync"
             textSize = 20f
         })
 
@@ -142,10 +146,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners"
-        )?.contains(packageName) == true
+        val enabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
 
         status.text = if (enabled) {
             "Benachrichtigungszugriff: aktiv"
@@ -256,12 +257,7 @@ class MainActivity : Activity() {
 
 
     private fun isTimerAccessibilityEnabled(): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        val expected = ComponentName(this, SamsungTimerAccessibilityService::class.java).flattenToString()
-        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+        return SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java)
     }
 
     private fun refreshCommandStatus() {
@@ -282,7 +278,7 @@ class MainActivity : Activity() {
     }
 
     private fun openSamsungTimer() {
-        val targetPackage = "com.samsung.android.watch.timer"
+        val targetPackage = SyncProtocol.WATCH_TIMER_PACKAGE
         val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
         if (launchIntent == null) {
             DiagnosticLog.record(
@@ -342,7 +338,7 @@ class MainActivity : Activity() {
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this).sendMessage(
                         node.id,
-                        "/timer/command",
+                        SyncProtocol.PATH_TIMER_COMMAND,
                         command.toByteArray()
                     ).addOnSuccessListener {
                         prefs.edit().putString(

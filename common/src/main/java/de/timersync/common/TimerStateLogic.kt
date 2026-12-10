@@ -1,4 +1,4 @@
-package de.timersync.phone
+package de.timersync.common
 
 import java.util.Locale
 

@@ -1,15 +1,14 @@
 package de.timersync.wear
 
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.SyncProtocol
 import android.accessibilityservice.AccessibilityService
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Rect
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
-import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.google.android.gms.wearable.Wearable
@@ -85,8 +84,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private val tag = "TimerSyncA11y"
-    private val targetPackage = "com.samsung.android.watch.timer"
+    private val targetPackage = SyncProtocol.WATCH_TIMER_PACKAGE
     private val controlHandler = Handler(Looper.getMainLooper())
     private var pendingControlRunnable: Runnable? = null
     private var lastFingerprint = ""
@@ -102,7 +100,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             type = "accessibility_observation", action = "service", result = "connected",
             detail = "Beobachtung aktiv; explizite Timer-Steuerung per ACTION_CLICK freigeschaltet; Zielpaket=$targetPackage"
         )
-        getSharedPreferences("sync", MODE_PRIVATE).edit()
+        getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
             .putBoolean("accessibility_observer_connected", true)
             .commit()
     }
@@ -149,7 +147,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val serialized = snapshot.toString()
         lastFingerprint = fingerprint
         lastRecordedAt = now
-        getSharedPreferences("sync", MODE_PRIVATE).edit()
+        getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
             .putString("accessibility_last_snapshot", serialized)
             .putLong("accessibility_last_snapshot_at", now)
             .commit()
@@ -476,7 +474,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
         if (activeService === this) activeService = null
-        getSharedPreferences("sync", MODE_PRIVATE).edit()
+        getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
             .putBoolean("accessibility_observer_connected", false)
             .commit()
         DiagnosticLog.record(
@@ -664,14 +662,14 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("remainingSource", "accessibility_running_timer_layout")
             .put("accessibilityTimerUi", timerUi)
         val serialized = state.toString()
-        getSharedPreferences("sync", MODE_PRIVATE).edit()
+        getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
             .putString("local_state", serialized)
             .commit()
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this)
-                        .sendMessage(node.id, "/timer/state", serialized.toByteArray(Charsets.UTF_8))
+                        .sendMessage(node.id, SyncProtocol.PATH_TIMER_STATE, serialized.toByteArray(Charsets.UTF_8))
                         .addOnFailureListener { error ->
                             DiagnosticLog.record(
                                 this, "watch", "Live-Restzeit konnte nicht ans Handy übertragen werden",
