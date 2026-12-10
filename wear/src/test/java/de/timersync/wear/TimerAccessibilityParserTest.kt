@@ -52,6 +52,26 @@ class TimerAccessibilityParserTest {
     fun returnsUnavailableWhenNoTimeCanBeRead() {
         assertEquals(-1L, TimerAccessibilityParser.parseRemainingDurationMs("Timer läuft"))
     }
+
+    @Test
+    fun detectsRunningStateFromPauseButton() {
+        assertEquals(true, TimerAccessibilityParser.parseRunningState(
+            listOf("com.samsung.android.watch.timer:id/pause_btn", "cancel_btn")
+        ))
+    }
+
+    @Test
+    fun detectsPausedStateFromResumeButton() {
+        assertEquals(false, TimerAccessibilityParser.parseRunningState(
+            listOf("com.samsung.android.watch.timer:id/resume_btn", "cancel_btn")
+        ))
+    }
+
+    @Test
+    fun returnsUnknownWhenRunningControlsAreAmbiguousOrMissing() {
+        assertNull(TimerAccessibilityParser.parseRunningState(emptyList()))
+        assertNull(TimerAccessibilityParser.parseRunningState(listOf("pause_btn", "resume_btn")))
+    }
 }
 
 class DiagnosticReportChunkCodecTest {
