@@ -1,6 +1,7 @@
 package de.timersync.wear
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -63,6 +64,34 @@ class TimerAccessibilityParserTest {
         assertEquals(false, TimerAccessibilityParser.parseRunningState(
             listOf("com.samsung.android.watch.timer:id/resume_btn", "cancel_btn")
         ))
+    }
+
+    @Test
+    fun observationKeyIgnoresControlOrderAndPackagePrefix() {
+        val first = TimerAccessibilityParser.observationStateKey(
+            true, "running", true, "Pasta",
+            listOf("com.samsung.android.watch.timer:id/pause_btn", "cancel_btn")
+        )
+        val second = TimerAccessibilityParser.observationStateKey(
+            true, "running", true, "Pasta",
+            listOf("cancel_btn", "pause_btn", "")
+        )
+        assertEquals(first, second)
+    }
+
+    @Test
+    fun observationKeyChangesWhenVisibleTimerStateChanges() {
+        val running = TimerAccessibilityParser.observationStateKey(
+            true, "running", true, "", listOf("pause_btn", "cancel_btn")
+        )
+        val paused = TimerAccessibilityParser.observationStateKey(
+            true, "paused", false, "", listOf("resume_btn", "cancel_btn")
+        )
+        val windowGone = TimerAccessibilityParser.observationStateKey(
+            false, "unknown", null, "", emptyList()
+        )
+        assertNotEquals(running, paused)
+        assertNotEquals(running, windowGone)
     }
 
     @Test

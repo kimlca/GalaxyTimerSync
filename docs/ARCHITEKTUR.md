@@ -1,0 +1,182 @@
+# Architektur
+
+Dieses Dokument beschreibt den Aufbau von Galaxy Timer Sync: Module, Komponenten,
+Datenflüsse und die Gründe für zentrale Entscheidungen. Das Nachrichtenformat steht in
+[PROTOKOLL.md](PROTOKOLL.md), die Diagnose in [DIAGNOSE.md](DIAGNOSE.md).
+
+## 1. Grundidee und Abgrenzung
+
+Galaxy Timer Sync ersetzt keine Timer-App. Die Wahrheit über einen Timer liegt immer bei der
+originalen Samsung-App des jeweiligen Geräts:
+
+| Gerät | Samsung-App | Paket |
+|---|---|---|
+| Smartphone | Samsung Clock | `com.sec.android.app.clockpackage` |
+| Galaxy Watch | Samsung Timer | `com.samsung.android.watch.timer` |
+
+Galaxy Timer Sync **liest** diesen Zustand, **überträgt** ihn zum anderen Gerät und **löst**
+auf ausdrücklichen Befehl Bedienelemente aus, die Samsung selbst anbietet. Es gibt keine
+eigene Timerlogik und keine Annahmen über undokumentierte Start-APIs. Deshalb kann ein Timer
+auf dem anderen Gerät auch nicht erstellt oder gestartet werden.
+
+## 2. Module
+
+```
+GalaxyTimerSync/
+├── common/   Android-Library: gemeinsamer Code beider Apps
+├── phone/    Smartphone-App
+└── wear/     Watch-App (Wear OS)
+```
+
+| Modul | Typ | Inhalt |
+|---|---|---|
+| `:common` | Android-Library | Protokollkonstanten, Diagnosespeicher, Updater, Timerlogik, Berechtigungsprüfungen |
+| `:phone` | Android-App | Samsung-Clock-Listener, Handy-Oberfläche, Diagnosesteuerung und -bericht |
+| `:wear` | Android-App (Wear OS) | Samsung-Timer-Listener, Accessibility-Dienst, Watch-Oberfläche, Watch-Diagnosebericht |
+
+### `:common` (`de.timersync.common`)
+
+| Klasse | Aufgabe |
+|---|---|
+| `SyncProtocol` | Alle Namen, die beide Apps teilen: Data-Layer-Pfade, Samsung-Pakete, Preferences-Datei, Capability, Releases-URL |
+| `TimerStateLogic` | Android-unabhängige Timerlogik: Laufstatus aus Aktionsbeschriftungen, Restzeit aus Chronometer bzw. Samsung-Text, eingefrorener Countdown bei Pause, Befehlszuordnung, Formatierung |
+| `DiagnosticLog` | SQLite-Ereignisspeicher mit Rollpuffer und Diagnosesitzungen |
+| `ReleaseUpdater`, `UpdateInstallReceiver` | Manuelle Updateprüfung über GitHub Releases und Installation über `PackageInstaller` |
+| `AppVersion` | Numerischer Versionsvergleich (`0.1.10` > `0.1.9`) |
+| `SystemSettings` | Prüft, ob Benachrichtigungszugriff bzw. Accessibility-Dienst aktiv sind |
+
+### `:phone` (`de.timersync.phone`)
+
+| Klasse | Aufgabe |
+|---|---|
+| `TimerNotificationListener` | Liest Samsung-Clock-Benachrichtigungen, leitet Restzeit und Laufstatus ab, sendet den Zustand an die Watch. Registriert außerdem den `MessageClient`-Listener für alle `/timer/...`-Nachrichten und führt Befehle der Watch aus. |
+| `WearableConnectionListenerService` | Empfängt Startbestätigung und Abschlussbericht der Watch-Diagnose (auch bei geschlossener App) und wiederholt offene Diagnosebefehle nach einer Wiederverbindung. |
+| `MainActivity` | Oberfläche: Statuskarten beider Timer, Steuerung des Watch-Timers, Diagnose starten/stoppen/kopieren, Updates |
+| `DiagnosticReport` | Erstellt den kompakten gemeinsamen Diagnosebericht |
+
+### `:wear` (`de.timersync.wear`)
+
+| Klasse | Aufgabe |
+|---|---|
+| `TimerNotificationListener` | Liest Samsung-Timer-Benachrichtigungen einschließlich Samsungs privatem `customDisplayBundle`/`nowBarData` und RemoteViews. Registriert den `MessageClient`-Listener für `/timer/...` und führt Befehle des Handys aus. |
+| `SamsungTimerAccessibilityService` | Beobachtet die Oberfläche der Samsung-Timer-App, liest Restzeit und Laufstatus und sendet sie live ans Handy. Klickt auf ausdrücklichen Befehl Pause/Fortsetzen/Abbrechen und öffnet dafür bei Bedarf die Samsung-Timer-App. |
+| `TimerAccessibilityParser` | Android-unabhängige Auswertung der Oberfläche: Countdown-Text, Ziffern-Views, Laufstatus, Zustandsschlüssel für die Diagnose |
+| `WearableConnectionListenerService` | Diagnosesitzung auf der Watch: Start bestätigen, Abschlussbericht bauen, senden und bis zur Bestätigung wiederholen |
+| `MainActivity` | Oberfläche: Zustand beider Timer, Steuerung des Handy-Timers, Samsung-Timer öffnen, Accessibility-Einstellungen, Updates |
+
+## 3. Datenflüsse
+
+### 3.1 Timerzustand
+
+```mermaid
+sequenceDiagram
+    participant S as Samsung-App
+    participant L as Notification Listener
+    participant P as SharedPreferences
+    participant O as anderes Gerät
+    S->>L: Benachrichtigung gepostet/aktualisiert
+    L->>L: Restzeit, Laufstatus, Aktionen ableiten
+    L->>P: local_state (vollständig)
+    L->>O: /timer/state (gekürzt)
+    O->>O: remote_state speichern, Anzeige aktualisieren
+```
+
+**Smartphone.** Die Restzeit stammt aus einem Countdown-Chronometer der Benachrichtigung
+(`Notification.when` ist das Ziel als Wanduhrzeit) oder aus Samsungs Zusatztext
+`android.ongoingActivityNoti.secondaryInfo` (z. B. `24 Min. 47 Sek.`). Den Laufstatus leitet
+die App aus den angebotenen Aktionen ab: Pause vorhanden bedeutet „läuft“, Fortsetzen vorhanden
+bedeutet „pausiert“.
+
+**Watch.** Die Benachrichtigung enthält in `customDisplayBundle/nowBarData` unter anderem
+`cardChronometerIsRunning` und einen RemoteViews-Chronometer, dessen Basis eine
+`elapsedRealtime`-Zeit ist. Zuverlässiger ist die Accessibility-Beobachtung der geöffneten
+Samsung-Timer-App: Sie liest den Countdown (`running_timer_layout` oder einzelne Ziffern-Views)
+und den Laufstatus (`pause_btn` vs. `resume_btn`). Ein höchstens 5 Sekunden alter
+Accessibility-Zustand hat Vorrang vor den Benachrichtigungsdaten.
+
+**Anzeige.** Beide Apps zählen eine laufende Restzeit lokal weiter
+(`remainingAtCaptureMs − (jetzt − capturedAtEpochMs)`) und frieren sie bei „pausiert“ ein.
+
+### 3.2 Fernsteuerung
+
+```mermaid
+sequenceDiagram
+    participant A as Gerät A (Befehl)
+    participant B as Gerät B (Samsung-Timer)
+    A->>B: /timer/command "pause"
+    B->>B: passende Notification-Aktion senden<br/>(Watch: sonst Accessibility-Klick)
+    B-->>A: /timer/command/result (z. B. pending_intent_sent)
+    B->>B: 4–5 s auf Zustandswechsel warten
+    B-->>A: /timer/command/state (state_changed / no_state_change_observed)
+```
+
+Reihenfolge auf der Watch:
+
+1. Aktuelle Notification-Aktion oder erkannter RemoteViews-PendingIntent mit passender
+   Beschriftung bzw. Ressourcen-ID. Unbekannte PendingIntents werden nie ausgelöst; Aktionen,
+   die älter als 10 Minuten sind, gelten als veraltet.
+2. Sonst Accessibility: In der aktiven Samsung-Timer-Oberfläche wird genau das passende,
+   aktivierte Steuerelement per `ACTION_CLICK` ausgelöst (`pause_btn`, `resume_btn`/`start_btn`/
+   `play_btn`, `cancel_btn` oder eindeutige Beschriftung).
+3. Ist die Samsung-Timer-App nicht geöffnet, öffnet der Dienst sie über den `contentIntent` der
+   Timer-Benachrichtigung (nach 900 ms ersatzweise über die Startaktivität), wartet bis etwa
+   6 Sekunden auf das Fenster und klickt dann.
+
+Auf dem Handy gibt es nur Schritt 1 (Samsung-Clock-Benachrichtigungsaktionen).
+
+### 3.3 Diagnose
+
+Beschrieben in [DIAGNOSE.md](DIAGNOSE.md).
+
+## 4. Lebenszyklus und Threads
+
+- **Notification Listener** laufen, solange der Benachrichtigungszugriff erteilt ist; Android
+  bindet sie selbstständig. Sie registrieren in `onCreate` einen `MessageClient`-Listener für die
+  `/timer/...`-Pfade. Ohne Benachrichtigungszugriff werden daher auch keine Befehle empfangen.
+- **WearableListenerService** werden von Google Play Services nur für die im Manifest
+  gefilterten Pfade gestartet (Diagnose und Capability-Änderungen), auch bei geschlossener App.
+- `MessageClient`-Callbacks laufen auf dem Main-Thread. Der Accessibility-Klick wird auf dem
+  Main-Thread des Dienstes ausgeführt; aus anderen Threads wird er dorthin übergeben.
+- `DiagnosticLog` ist synchronisiert und schreibt in eine SQLite-Datenbank pro App.
+- `ReleaseUpdater` arbeitet auf einem eigenen Thread und meldet Ergebnisse auf dem UI-Thread.
+
+## 5. Gespeicherte Daten
+
+Alle Zustände liegen in der SharedPreferences-Datei `sync`, Diagnoseereignisse in der
+SQLite-Datenbank `timer_diagnostics.db`. Backups sind deaktiviert (`allowBackup=false`).
+
+| Schlüssel | Gerät | Inhalt |
+|---|---|---|
+| `local_state` | beide | letzter eigener Timerzustand (JSON, vollständig) |
+| `remote_state` | beide | letzter Timerzustand des anderen Geräts (JSON, gekürzt) |
+| `last_watch_command_result`, `last_watch_command_state_result` | Phone | Rückmeldungen der Watch zu Handy-Befehlen |
+| `last_phone_to_watch_command_send_status` | Phone | Sendestatus des letzten Handy-Befehls |
+| `last_watch_to_phone_command_result`, `..._state_result` | beide | Ergebnis von Watch→Handy-Befehlen (auf dem Handy: ausgeführt; auf der Watch: empfangen) |
+| `last_watch_to_phone_command_send_status` | Watch | Sendestatus des letzten Watch-Befehls |
+| `last_phone_command_result`, `last_phone_command_state_result` | Watch | Ergebnis von Handy-Befehlen auf der Watch |
+| `accessibility_last_snapshot`, `accessibility_last_snapshot_at` | Watch | letzter Accessibility-Snapshot der Samsung-Timer-Oberfläche |
+| `diagnostic_*`, `watch_session_report` | beide | Diagnosesitzung, Zeitabgleich, Watch-Bericht (siehe [DIAGNOSE.md](DIAGNOSE.md)) |
+
+## 6. Designentscheidungen
+
+| Entscheidung | Begründung |
+|---|---|
+| Phone- und Watch-App haben dieselbe `applicationId` (`de.timersync.phone`) | Die Wear OS Data Layer verbindet nur Apps mit gleichem Paketnamen und gleicher Signatur. Die Kotlin-Pakete (`de.timersync.phone`/`.wear`) unterscheiden sich trotzdem. |
+| Beide APKs immer mit derselben Version | Das Nachrichtenprotokoll ist nicht versioniert. Die Version steht deshalb nur einmal in `gradle.properties`. |
+| Benachrichtigungsaktionen vor Accessibility | Aktionen sind die von Samsung vorgesehene Schnittstelle und brauchen keine sichtbare Oberfläche. Accessibility ist nur ein Fallback für fehlende Aktionen. |
+| Accessibility klickt nur eindeutig erkannte Elemente | Keine Koordinaten-Taps, keine anderen Apps (`packageNames` ist auf Samsung Timer beschränkt), nur auf ausdrücklichen Befehl. |
+| Befehl und Bestätigung getrennt | Ein gesendeter PendingIntent oder ein angenommener Klick beweist noch keine Timeränderung. |
+| Diagnose protokolliert Zustandsänderungen, keine Ticks | Die Puffer sind bewusst klein (100/150 Ereignisse); sekündliche Ereignisse würden die relevanten verdrängen. |
+| Updater statt Play Store | Das Projekt wird nicht über einen Store verteilt. Die Installation bleibt eine vom Nutzer bestätigte Android-Installation. |
+| Keine AndroidX-/Compose-Abhängigkeiten | Kleine, schnell baubare Apps mit Plattform-Views; die einzige Bibliothek ist `play-services-wearable`. |
+
+## 7. Bekannte technische Risiken
+
+- **Private Samsung-Strukturen:** `customDisplayBundle`, `nowBarData`, `secondaryInfo`,
+  RemoteViews-Felder (per Reflection) und Ressourcen-IDs der Timer-Oberfläche sind nicht
+  dokumentiert und können sich mit jedem Firmware-Update ändern.
+- **Beschriftungen:** Die Zuordnung von Aktionen zu Befehlen basiert auf deutschen und
+  englischen Beschriftungen (`Pause`, `Fortsetzen`/`Weiter`/`Resume`, `Abbrechen`/`Cancel`/
+  `Stop`). Andere Sprachen werden nicht erkannt.
+- **Verbindung:** Nachrichten werden nicht zwischengespeichert. Ist das andere Gerät nicht
+  erreichbar, geht ein Zustand oder Befehl verloren; der Nutzer sieht den Sendestatus.

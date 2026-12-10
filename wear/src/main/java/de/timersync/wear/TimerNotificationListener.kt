@@ -1,20 +1,16 @@
 package de.timersync.wear
 
+import de.timersync.common.SystemSettings
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.TimerStateLogic
+import de.timersync.common.SyncProtocol
 import android.app.Notification
 import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Context
-import android.content.pm.ActivityInfo
-import android.content.pm.ComponentInfo
-import android.content.pm.PackageManager
-import android.content.pm.ProviderInfo
-import android.content.pm.ServiceInfo
 import android.os.Bundle
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -39,18 +35,24 @@ class TimerNotificationListener : NotificationListenerService() {
     private var pendingCommandTimeout: Runnable? = null
     private var messageListener: MessageClient.OnMessageReceivedListener? = null
 
+    // Samsung updates its timer notification frequently. These summaries make
+    // sure a diagnostic event is only written when something relevant changed.
+    private val remoteViewNotes = mutableListOf<String>()
+    private var lastRemoteViewSummary = ""
+    private var lastCaptureSummary = ""
+
     override fun onCreate() {
         super.onCreate()
         recordEvent("Listener-Service erstellt")
         DiagnosticLog.advertiseCapability(this, "watch")
         val listener = MessageClient.OnMessageReceivedListener listener@{ message ->
             when (message.path) {
-                "/timer/command" -> {
+                SyncProtocol.PATH_TIMER_COMMAND -> {
                     val command = String(message.data, Charsets.UTF_8).trim().lowercase()
                     recordAction("Handy-Befehl empfangen: $command", command, "received")
                     val baselineRunning = runCatching {
                         val state = JSONObject(
-                            getSharedPreferences("sync", Context.MODE_PRIVATE)
+                            getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
                                 .getString("local_state", "{}") ?: "{}"
                         )
                         if (state.has("timerChronometerRunning")) {
@@ -66,13 +68,13 @@ class TimerNotificationListener : NotificationListenerService() {
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     var deferredControl = false
                     val accessibilityFallback = if (
-                        match == null && command in setOf("pause", "resume", "cancel")
+                        match == null && command in TimerStateLogic.SUPPORTED_COMMANDS
                     ) {
                         val immediate = SamsungTimerAccessibilityService.performTimerControl(command)
                         if (immediate.optString("status") == "accessibility_window_unavailable") {
                             val timerContentIntent = runCatching {
                                 activeNotifications.orEmpty()
-                                    .filter { it.packageName == "com.samsung.android.watch.timer" }
+                                    .filter { it.packageName == SyncProtocol.WATCH_TIMER_PACKAGE }
                                     .maxByOrNull { it.postTime }
                                     ?.notification
                                     ?.contentIntent
@@ -97,7 +99,7 @@ class TimerNotificationListener : NotificationListenerService() {
                         )
                     } else {
                     val result = when {
-                        command !in setOf("pause", "resume", "cancel") ->
+                        command !in TimerStateLogic.SUPPORTED_COMMANDS ->
                             JSONObject()
                                 .put("command", command)
                                 .put("status", "invalid_command")
@@ -150,18 +152,23 @@ class TimerNotificationListener : NotificationListenerService() {
                     finishPhoneTimerCommand(command, result, baselineRunning, message.sourceNodeId)
                     }
                 }
-                "/timer/state" -> {
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                        .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
-                    recordEvent("Handy-Timer-Daten empfangen")
+                SyncProtocol.PATH_TIMER_STATE -> {
+                    val raw = String(message.data, Charsets.UTF_8)
+                    val prefs = getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+                    val previousStatus = timerStateStatus(prefs.getString("remote_state", null))
+                    prefs.edit().putString("remote_state", raw).apply()
+                    // The phone sends a state for every Samsung notification update;
+                    // only status changes are worth a diagnostic event.
+                    val status = timerStateStatus(raw)
+                    if (status != previousStatus) recordEvent("Handy-Timer-Daten empfangen: Status=$status")
                 }
-                "/timer/command/result" -> {
+                SyncProtocol.PATH_TIMER_COMMAND_RESULT -> {
                     val rawResult = String(message.data, Charsets.UTF_8)
                     val result = runCatching { JSONObject(rawResult) }.getOrNull()
                     val command = result?.optString("command").orEmpty()
                     val status = result?.optString("status").orEmpty()
                     val detail = result?.optString("detail").orEmpty()
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                    getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
                         .putString("last_watch_to_phone_command_result", rawResult)
                         .apply()
                     recordAction(
@@ -169,13 +176,13 @@ class TimerNotificationListener : NotificationListenerService() {
                         command, status, detail
                     )
                 }
-                "/timer/command/state" -> {
+                SyncProtocol.PATH_TIMER_COMMAND_STATE -> {
                     val rawResult = String(message.data, Charsets.UTF_8)
                     val result = runCatching { JSONObject(rawResult) }.getOrNull()
                     val command = result?.optString("command").orEmpty()
                     val status = result?.optString("status").orEmpty()
                     val detail = result?.optString("detail").orEmpty()
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+                    getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
                         .putString("last_watch_to_phone_command_state_result", rawResult)
                         .apply()
                     recordAction(
@@ -198,7 +205,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val result = JSONObject(resultObject.toString())
             .put("time", System.currentTimeMillis())
             .toString()
-        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+        getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
             .putString("last_phone_command_result", result)
             .apply()
         val parsedResult = JSONObject(result)
@@ -214,7 +221,7 @@ class TimerNotificationListener : NotificationListenerService() {
             command, status, parsedResult.optString("detail")
         )
         Wearable.getMessageClient(this)
-            .sendMessage(sourceNodeId, "/timer/command/result", result.toByteArray(Charsets.UTF_8))
+            .sendMessage(sourceNodeId, SyncProtocol.PATH_TIMER_COMMAND_RESULT, result.toByteArray(Charsets.UTF_8))
             .addOnFailureListener { error ->
                 Log.e(tag, "Could not return timer command result to phone", error)
             }
@@ -252,7 +259,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val extras = n.extras
         val customDisplay = extras.get("customDisplayBundle") as? Bundle
         val nowBarData = customDisplay?.get("nowBarData") as? Bundle
-        val accessibilitySnapshot = getSharedPreferences("sync", Context.MODE_PRIVATE)
+        val accessibilitySnapshot = getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
             .getString("accessibility_last_snapshot", null)
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
         val accessibilityTimerUi = accessibilitySnapshot?.optJSONObject("timerUi")
@@ -281,8 +288,14 @@ class TimerNotificationListener : NotificationListenerService() {
             cardChronometerRemoteViews ?: expandChronometerRemoteViews
         )
         val remoteViewActionCandidates = JSONArray()
+        remoteViewNotes.clear()
         addRemoteViewActions(cardChronometerRemoteViews, "card", newActions, actionLabels, remoteViewActionCandidates)
         addRemoteViewActions(expandChronometerRemoteViews, "expand", newActions, actionLabels, remoteViewActionCandidates)
+        val remoteViewSummary = remoteViewNotes.joinToString("; ")
+        if (remoteViewSummary.isNotBlank() && remoteViewSummary != lastRemoteViewSummary) {
+            recordEvent("Samsung-RemoteViews-Aktionen: $remoteViewSummary")
+        }
+        lastRemoteViewSummary = remoteViewSummary
         if (newActions.isNotEmpty()) {
             actions.clear()
             actions.putAll(newActions)
@@ -379,15 +392,17 @@ class TimerNotificationListener : NotificationListenerService() {
             } ?: JSONObject())
             put("postedAt", System.currentTimeMillis())
         }.toString()
-        getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
+        getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         verifyPendingCommandState(timerChronometerRunning)
-        recordEvent(
-            "Timer-Benachrichtigung erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
-                "Status=$timerStatus; Restzeitquelle=$remainingSource" +
-                (if (useFreshAccessibilityState) "; Accessibility-Status bevorzugt" else "")
-        )
-        sendToPhone("/timer/state", compactTimerStateForTransport(data))
-        Log.i(tag, "Samsung Timer notification captured: $data")
+        val captureSummary = "Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
+            "Status=$timerStatus; Restzeitquelle=$remainingSource" +
+            (if (useFreshAccessibilityState) "; Accessibility-Status bevorzugt" else "")
+        if (captureSummary != lastCaptureSummary) {
+            lastCaptureSummary = captureSummary
+            recordEvent("Timer-Benachrichtigung erfasst; $captureSummary")
+        }
+        sendToPhone(SyncProtocol.PATH_TIMER_STATE, compactTimerStateForTransport(data))
+        Log.d(tag, "Samsung Timer notification captured: $captureSummary")
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
@@ -414,9 +429,11 @@ class TimerNotificationListener : NotificationListenerService() {
             .put("key", sbn.key)
             .put("postedAt", System.currentTimeMillis())
             .toString()
-        getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
+        getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
+        lastCaptureSummary = ""
+        lastRemoteViewSummary = ""
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
-        sendToPhone("/timer/state", stopped)
+        sendToPhone(SyncProtocol.PATH_TIMER_STATE, stopped)
     }
 
     private fun armCommandVerification(command: String, baselineRunning: Boolean?, nodeId: String) {
@@ -465,7 +482,7 @@ class TimerNotificationListener : NotificationListenerService() {
             .put("detail", detail)
             .put("time", System.currentTimeMillis())
             .toString()
-        getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
+        getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
             .putString("last_phone_command_state_result", payload)
             .commit()
         recordAction(
@@ -477,13 +494,13 @@ class TimerNotificationListener : NotificationListenerService() {
         if (pendingCommandNodeId.isNotBlank()) {
             Wearable.getMessageClient(this).sendMessage(
                 pendingCommandNodeId,
-                "/timer/command/state",
+                SyncProtocol.PATH_TIMER_COMMAND_STATE,
                 payload.toByteArray(Charsets.UTF_8)
             ).addOnFailureListener { error ->
                 recordEvent("Timer-Zustandsbestätigung konnte nicht ans Handy übertragen werden: ${error.javaClass.simpleName}")
             }
         } else {
-            sendToPhone("/timer/command/state", payload)
+            sendToPhone(SyncProtocol.PATH_TIMER_COMMAND_STATE, payload)
         }
         pendingCommandNodeId = ""
         pendingCommandBaselineRunning = null
@@ -573,9 +590,10 @@ class TimerNotificationListener : NotificationListenerService() {
                 val label = "RemoteViews $containerName $operation ($resourceName)"
                 target[label] = pendingIntent!!
                 labels += label
-                recordEvent("Samsung-RemoteViews-Steueraktion erkannt: $label")
+                remoteViewNotes += "erkannt: $label"
             } else {
-                recordEvent("Samsung-RemoteViews-PendingIntent gefunden, aber nicht sicher zuordenbar: viewId=$viewId, Text=$viewText, Ressource=$resourceName")
+                // Unknown PendingIntents are reported but never invoked.
+                remoteViewNotes += "nicht zuordenbar: viewId=$viewId, Text=${viewText.take(40)}, Ressource=$resourceName"
             }
         }
     }
@@ -706,12 +724,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
 
     private fun isAccessibilityObserverEnabled(): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ).orEmpty()
-        val expected = ComponentName(this, SamsungTimerAccessibilityService::class.java).flattenToString()
-        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+        return SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java)
     }
 
     private fun compactTimerStateForTransport(raw: String): String {
@@ -725,7 +738,7 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         val allowedKeys = listOf(
             "source", "status", "package", "title", "text", "bigText", "subText", "infoText",
-            "summaryText", "secondaryInfo", "timerDisplayText", "timerChronometerRunning",
+            "summaryText", "secondaryInfo", "timerDisplayText", "timerStatus", "timerChronometerRunning",
             "timerChronometerViewAvailable", "timerExpandChronometerViewAvailable",
             "timerExpandChronometerPosition", "timerType", "timerChronometerBaseElapsedRealtime",
             "remainingAtCaptureMs", "capturedAtEpochMs", "remainingSource", "ticker", "when",
@@ -798,13 +811,13 @@ class TimerNotificationListener : NotificationListenerService() {
             }
     }
 
-    private fun isTimerPackage(name: String) =
-        name == "com.samsung.android.watch.timer" || name == "com.sec.android.app.clockpackage"
+    private fun isTimerPackage(name: String) = name in SyncProtocol.TIMER_PACKAGES
 
-    private fun matches(command: String, label: String): Boolean = when (command.lowercase()) {
-        "pause" -> label.contains("pause", true) || label.contains("paus", true)
-        "resume" -> label.contains("resume", true) || label.contains("fortsetz", true) || label.contains("weiter", true)
-        "cancel" -> label.contains("cancel", true) || label.contains("abbrech", true) || label.contains("stop", true)
-        else -> false
-    }
+    private fun timerStateStatus(raw: String?): String =
+        raw?.let { runCatching { JSONObject(it).optString("status") }.getOrNull() }
+            .orEmpty()
+            .ifBlank { "unbekannt" }
+
+    private fun matches(command: String, label: String): Boolean =
+        TimerStateLogic.matchesCommand(command, label)
 }

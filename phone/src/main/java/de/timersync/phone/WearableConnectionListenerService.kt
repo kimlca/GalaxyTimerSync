@@ -1,5 +1,7 @@
 package de.timersync.phone
 
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.SyncProtocol
 import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.wearable.CapabilityClient
@@ -46,15 +48,15 @@ class WearableConnectionListenerService : WearableListenerService() {
         super.onMessageReceived(messageEvent)
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
-            "/diagnostics/watch/final" -> receiveWatchFinalReport(messageEvent.sourceNodeId, raw)
-            "/diagnostics/watch/status" -> receiveWatchStatus(raw)
+            SyncProtocol.PATH_DIAGNOSTIC_WATCH_FINAL -> receiveWatchFinalReport(messageEvent.sourceNodeId, raw)
+            SyncProtocol.PATH_DIAGNOSTIC_WATCH_STATUS -> receiveWatchStatus(raw)
         }
     }
 
     private fun receiveWatchFinalReport(sourceNodeId: String, raw: String) {
         val report = runCatching { JSONObject(raw) }.getOrNull()
         val reportSessionId = report?.optString("sessionId").orEmpty()
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val currentSessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (report == null || reportSessionId.isBlank() || reportSessionId != currentSessionId) {
             DiagnosticLog.record(
@@ -84,7 +86,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             .put("status", "received")
             .toString()
         Wearable.getMessageClient(this)
-            .sendMessage(sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
+            .sendMessage(sourceNodeId, SyncProtocol.PATH_DIAGNOSTIC_WATCH_ACK, ack.toByteArray(Charsets.UTF_8))
             .addOnFailureListener { error ->
                 DiagnosticLog.record(
                     this, "phone", "Watch-Bericht-ACK fehlgeschlagen: " + error.javaClass.simpleName,
@@ -96,7 +98,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     private fun receiveWatchStatus(raw: String) {
         val status = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val statusSessionId = status.optString("sessionId")
         if (statusSessionId.isBlank() ||
             statusSessionId != prefs.getString("diagnostic_session_id", "").orEmpty()) return
@@ -125,7 +127,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     private fun retryPendingControls(connectedNodes: List<Node>) {
         if (connectedNodes.isEmpty()) return
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (sessionId.isBlank()) return
 
@@ -153,7 +155,7 @@ class WearableConnectionListenerService : WearableListenerService() {
                 .put("phoneElapsedRealtimeMs", sentElapsed)
                 .toString()
             Wearable.getMessageClient(this)
-                .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
+                .sendMessage(node.id, SyncProtocol.PATH_DIAGNOSTIC_CONTROL, payload.toByteArray(Charsets.UTF_8))
                 .addOnFailureListener { error ->
                     DiagnosticLog.record(
                         this, "phone", "Erneute Diagnoseübertragung fehlgeschlagen: " + error.javaClass.simpleName,

@@ -1,60 +1,119 @@
 # Galaxy Timer Sync
 
-Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-Apps** auf Smartphone und Galaxy Watch. Galaxy Timer Sync ersetzt weder Samsung Clock noch Samsung Watch Timer.
+Galaxy Timer Sync ist eine experimentelle Android-/Wear-OS-Brücke zwischen den **originalen
+Samsung-Timer-Apps** auf dem Smartphone (Samsung Clock) und der Galaxy Watch (Samsung Timer).
+Die Samsung-Apps bleiben unverändert installiert und werden nicht ersetzt: Galaxy Timer Sync
+liest ihren Zustand aus, zeigt ihn auf dem jeweils anderen Gerät an und kann den Timer dort
+pausieren, fortsetzen oder abbrechen.
 
-**Aktueller Quellstand:** Version 0.1.9 · VersionCode 10  
-**Status:** Entwicklungs-/Testversion. Die erfolgreiche CI-Kompilierung und Unit-Tests sind kein Ersatz für den Gerätetest auf einer gekoppelten Samsung-Uhr.
+| | |
+|---|---|
+| **Version** | 0.1.10 (VersionCode 11), siehe [CHANGELOG](CHANGELOG.md) |
+| **Status** | Entwicklungs-/Testversion. Grüne CI ersetzt keinen Test auf einer gekoppelten Samsung-Uhr. |
+| **Plattformen** | Smartphone ab Android 8.0 (API 26), Galaxy Watch mit Wear OS 3+ (API 30) |
 
-## Was die App derzeit macht
+## Funktionen
 
-- Liest Timer-Benachrichtigungen der Samsung-Pakete auf Phone und Watch.
-- Überträgt Timer-Zustände und Steuerbefehle über die Wear OS Data Layer.
-- Versucht Pause/Fortsetzen/Abbrechen über aktuell verfügbare Samsung-Benachrichtigungsaktionen bzw. erkannte Watch-RemoteViews-Aktionen auszulösen.
-- Beobachtet die originale Samsung-Timer-Oberfläche per Accessibility und liest den Countdown live aus; bei fehlenden Notification-Aktionen kann der Dienst die Timer-Ansicht bei Bedarf über den Benachrichtigungs-Intent öffnen und gezielt Pause/Fortsetzen/Abbrechen anklicken.
-- Erstellt eine gemeinsame Diagnoseaufzeichnung auf dem Smartphone, einschließlich Watch-Ereignissen; der Watch-Bericht kommt als eine kleine, bestätigte Nachricht an.
-- Prüft Updates auf Knopfdruck über GitHub Releases.
+| Funktion | Stand |
+|---|---|
+| Timer-Zustand des Handys auf der Watch anzeigen (Restzeit, läuft/pausiert) | umgesetzt |
+| Timer-Zustand der Watch auf dem Handy anzeigen, live über die Samsung-Timer-Oberfläche | umgesetzt |
+| Watch-Timer vom Handy pausieren / fortsetzen / abbrechen | umgesetzt, Gerätetest ausstehend |
+| Handy-Timer von der Watch pausieren / fortsetzen / abbrechen | umgesetzt, Gerätetest ausstehend |
+| Gemeinsame Diagnoseaufzeichnung beider Geräte mit kompaktem Bericht | umgesetzt |
+| Updates aus GitHub Releases auf Knopfdruck | umgesetzt |
+| Timer auf dem anderen Gerät **erstellen oder starten** | nicht umgesetzt |
 
-## Noch nicht als zuverlässig bestätigt
+Ein gesendeter Befehl ist keine bestätigte Timeränderung. Beide Apps beobachten deshalb nach
+jedem Befehl, ob sich der Samsung-Zustand tatsächlich geändert hat, und melden das Ergebnis
+getrennt zurück.
 
-- Bidirektionale Pause-/Fortsetzen-/Abbrechen-Steuerung muss auf der Zielhardware getestet werden.
-- Ein gesendeter Befehl ist nicht automatisch eine bestätigte Timeränderung.
-- Die Accessibility-Komponente klickt ausschließlich eindeutig erkannte Timer-Steuerelemente der Samsung-Timer-App und nur als Fallback für einen expliziten Steuerbefehl.
-- Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
+## So funktioniert es (Kurzfassung)
 
-## Module
+```mermaid
+flowchart LR
+    subgraph Handy
+        SC[Samsung Clock] -- Benachrichtigung --> PL[Notification Listener]
+        PL --> PA[Galaxy Timer Sync]
+    end
+    subgraph Watch
+        ST[Samsung Timer] -- Benachrichtigung --> WL[Notification Listener]
+        ST -- Oberfläche --> AS[Accessibility-Dienst]
+        WL --> WA[Galaxy Timer Sync]
+        AS --> WA
+    end
+    PA <-- "Wear OS Data Layer<br/>Zustand · Befehle · Diagnose" --> WA
+```
 
-- `phone/`: Smartphone-App, Samsung-Clock-NotificationListener, gemeinsame Diagnose, Updater.
-- `wear/`: Wear-OS-App, Samsung-Watch-Timer-NotificationListener, Accessibility-Beobachter, Watch-Diagnose, Updater.
+- **Lesen:** Beide Apps lesen die Timer-Benachrichtigungen der Samsung-Apps. Auf der Watch
+  liest zusätzlich ein Accessibility-Dienst die sichtbare Samsung-Timer-Oberfläche, weil die
+  Benachrichtigung dort keine verlässliche Restzeit enthält.
+- **Übertragen:** Zustände, Befehle und Diagnosedaten laufen als kleine Nachrichten über die
+  Wear OS Data Layer (Google Play Services) direkt zwischen den gekoppelten Geräten.
+- **Steuern:** Bevorzugt werden die Aktionen, die Samsung selbst in der Benachrichtigung
+  anbietet. Fehlen sie auf der Watch, tippt der Accessibility-Dienst gezielt auf die passende
+  Samsung-Schaltfläche (keine Koordinaten-Taps, keine anderen Apps).
+
+Details: [Architektur](docs/ARCHITEKTUR.md) · [Nachrichtenprotokoll](docs/PROTOKOLL.md)
+
+## Installation und Einrichtung
+
+1. Aus dem [neuesten Release](https://github.com/kimlca/GalaxyTimerSync/releases/latest)
+   `phone-<version>.apk` auf dem Handy und `watch-<version>.apk` auf der Watch installieren.
+   **Beide Geräte müssen immer dieselbe Version haben.**
+2. Handy: App öffnen und den Benachrichtigungszugriff erlauben.
+3. Watch: Benachrichtigungszugriff erlauben (auf Wear OS meist nur per ADB möglich) und für
+   Live-Restzeit und Steuerung den Accessibility-Dienst einschalten.
+4. Einen Timer in der Samsung-App starten und zuerst nur die Anzeige prüfen, danach die
+   Steuerung.
+
+Die vollständige Anleitung mit ADB-Befehlen und Fehlerbehebung steht in
+[docs/EINRICHTUNG.md](docs/EINRICHTUNG.md). Spätere Updates installiert jede App selbst über
+„Nach Updates suchen“.
 
 ## Dokumentation
 
-Die ausführliche technische Dokumentation, einschließlich Architektur, Datenfluss, Berechtigungen, Diagnoseprotokoll, Build-/Release-Prozess, bekannten Grenzen und Hardware-Testplan, liegt hier:
+| Dokument | Inhalt |
+|---|---|
+| [Einrichtung & Fehlerbehebung](docs/EINRICHTUNG.md) | Installation, Berechtigungen, ADB, typische Probleme |
+| [Architektur](docs/ARCHITEKTUR.md) | Module, Komponenten, Datenfluss, Designentscheidungen |
+| [Nachrichtenprotokoll](docs/PROTOKOLL.md) | Data-Layer-Pfade, Nutzdaten, Statuswerte, Kompatibilität |
+| [Diagnose](docs/DIAGNOSE.md) | Diagnoseaufzeichnung, Speichergrenzen, Bericht lesen |
+| [Entwicklung & Release](docs/ENTWICKLUNG.md) | Build, Tests, CI, Signierung, Versionierung, Release |
+| [Hardware-Testplan](docs/HARDWARETEST.md) | Prüfschritte auf echten Geräten |
+| [Changelog](CHANGELOG.md) | Änderungen je Version |
 
-- [Technische Dokumentation (Deutsch)](docs/TECHNISCHE_DOKUMENTATION.md)
-
-## Schnellstart
-
-1. Phone-APK auf dem Smartphone und Watch-APK auf der Galaxy Watch installieren.
-2. Auf beiden Geräten den Benachrichtigungszugriff für Galaxy Timer Sync aktivieren.
-3. Auf der Watch optional den Accessibility-Beobachter für die Timer-Oberfläche aktivieren.
-4. Beide Geräte gekoppelt und verbunden halten.
-5. Einen Timer in der jeweiligen originalen Samsung-App starten und zunächst nur Erkennung/Zustandsanzeige prüfen.
-6. Fernsteuerung erst danach schrittweise testen.
-
-## Tests
+## Entwicklung in Kürze
 
 ```bash
-gradle :phone:testDebugUnitTest :wear:testDebugUnitTest
+./gradlew testDebugUnitTest      # Unit-Tests aller Module
+./gradlew assembleDebug          # Debug-APKs (Standard-Debug-Schlüssel)
+./gradlew assembleRelease        # Release-APKs (signiert nur mit signing/release.jks)
 ```
 
-GitHub Actions führt dieselbe Verifikation über `.github/workflows/verify.yml` aus. Der Workflow kompiliert beide Module und führt die vorhandenen Unit-Tests aus, erstellt aber keine APKs.
+Benötigt JDK 17 und das Android SDK (Plattform 35). Mehr dazu in
+[docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
 
-## Release
+## Bekannte Grenzen
 
-Ein Release wird über eine Änderung von `.release-request.json` auf `main` ausgelöst. Der Build-Workflow prüft die Version, erstellt signierte Phone-/Watch-APKs und veröffentlicht sie als GitHub-Release. Details stehen in der technischen Dokumentation.
+- Galaxy Timer Sync wertet private, undokumentierte Strukturen der Samsung-Apps aus
+  (Benachrichtigungs-Extras, RemoteViews, Ressourcen-IDs der Oberfläche). Ein Firmware-Update
+  von Samsung kann einzelne Funktionen jederzeit brechen.
+- Die Steuerung der Watch über Accessibility kann die Samsung-Timer-App kurz in den
+  Vordergrund holen.
+- Ohne verbundenes Gerät gehen Zustände und Befehle verloren; es gibt keine Warteschlange.
 
 ## Datenschutz
 
-Die App benötigt Notification Listener-Zugriff und auf der Watch optional Accessibility-Zugriff. Erfasste Timer-/Diagnosedaten werden zwischen den gekoppelten Geräten über die Wear OS Data Layer übertragen; das Projekt lädt diese Inhalte nicht auf einen eigenen Server hoch. Diagnoseberichte können Geräte- und Timer-Metadaten enthalten und sollten vor dem Teilen geprüft werden.
+- Die Apps benötigen Benachrichtigungszugriff und auf der Watch optional Accessibility-Zugriff.
+  Ausgewertet werden ausschließlich die Samsung-Timer-Pakete.
+- Timer- und Diagnosedaten werden nur zwischen den gekoppelten Geräten übertragen; es gibt
+  keinen eigenen Server. Die Updateprüfung fragt lediglich die GitHub Releases API ab.
+- Diagnoseberichte enthalten Geräte-, Versions- und Timerangaben. Vor dem Teilen prüfen.
 
-Das Projekt ist unabhängig und nicht mit Samsung oder Google verbunden.
+## Rechtliches
+
+Galaxy Timer Sync ist ein unabhängiges Projekt und steht in keiner Verbindung zu Samsung oder
+Google. Samsung, Galaxy und Wear OS sind Marken ihrer jeweiligen Inhaber.
+
+Für das Projekt ist noch keine Lizenz festgelegt.

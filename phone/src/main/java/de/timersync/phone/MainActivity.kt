@@ -1,5 +1,10 @@
 package de.timersync.phone
 
+import de.timersync.common.SystemSettings
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.ReleaseUpdater
+import de.timersync.common.TimerStateLogic
+import de.timersync.common.SyncProtocol
 import android.app.Activity
 import android.content.Intent
 import android.content.ClipData
@@ -14,8 +19,6 @@ import android.os.Looper
 import android.os.Build
 import android.view.WindowInsets
 import android.provider.Settings
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -69,7 +72,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "phone")
 
         // Android 15+ draws app content edge-to-edge. Apply system-bar insets
@@ -119,7 +122,7 @@ class MainActivity : Activity() {
         }
 
         root.addView(TextView(this).apply {
-            text = "TIMER SYNC"
+            text = "GALAXY TIMER SYNC"
             textSize = 12f
             letterSpacing = 0.18f
             setTextColor(accent)
@@ -244,10 +247,7 @@ class MainActivity : Activity() {
     }
 
     private fun refresh() {
-        val enabled = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners"
-        )?.contains(packageName) == true
+        val enabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
 
         connection.text = if (enabled) "●  Benachrichtigungszugriff aktiv" else "○  Benachrichtigungszugriff fehlt"
         connection.setTextColor(if (enabled) green else Color.rgb(255, 183, 91))
@@ -351,7 +351,7 @@ class MainActivity : Activity() {
                         .put("phoneElapsedRealtimeMs", phoneSentElapsed)
                         .toString()
                     Wearable.getMessageClient(this)
-                        .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
+                        .sendMessage(node.id, SyncProtocol.PATH_DIAGNOSTIC_CONTROL, payload.toByteArray(Charsets.UTF_8))
                         .addOnFailureListener { error ->
                             DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' fehlgeschlagen: " + error.javaClass.simpleName + ": " + (error.message ?: "keine Details"))
                             runOnUiThread { refreshDiagnosticControls() }
@@ -389,141 +389,37 @@ class MainActivity : Activity() {
     }
 
     private fun copyDiagnosticReport() {
-        val phoneEvents = DiagnosticLog.sessionEvents(this)
-        val watchRaw = prefs.getString("watch_session_report", null)
-        val watchReport = watchRaw?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val watchEvents = watchReport?.optJSONArray("events") ?: org.json.JSONArray()
-        val timeline = mutableListOf<JSONObject>()
-        val phoneAnchorEpoch = prefs.getLong("diagnostic_clock_anchor_phone_epoch_ms", 0L)
-        val phoneAnchorElapsed = prefs.getLong("diagnostic_clock_anchor_phone_elapsed_ms", 0L)
-        val watchAnchorElapsed = prefs.getLong("diagnostic_clock_anchor_watch_elapsed_ms", 0L)
-
-        fun addEvents(events: org.json.JSONArray, isWatch: Boolean) {
-            for (index in 0 until events.length()) {
-                val event = events.optJSONObject(index) ?: continue
-                val copy = JSONObject(event.toString())
-                val elapsed = copy.optLong("elapsedRealtimeMs", 0L)
-                val anchor = if (isWatch) watchAnchorElapsed else phoneAnchorElapsed
-                val aligned = if (phoneAnchorEpoch > 0L && anchor > 0L && elapsed > 0L) {
-                    phoneAnchorEpoch + elapsed - anchor
-                } else copy.optLong("time")
-                copy.put("alignedTime", aligned)
-                timeline.add(copy)
-            }
-        }
-        addEvents(phoneEvents, false)
-        addEvents(watchEvents, true)
-        timeline.sortBy { it.optLong("alignedTime", it.optLong("time")) }
-
+        val watchReport = prefs.getString("watch_session_report", null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION")
         val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
-        val listenerEnabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-            ?.contains(packageName) == true
-        val clockUncertainty = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
-        val clockOffset = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L)
-        val watchSnapshot = watchReport?.optJSONObject("accessibilityObserverSnapshot")
-
-        fun timerSummary(raw: String?, label: String): String {
-            if (raw.isNullOrBlank()) return "$label: -"
-            val json = runCatching { JSONObject(raw) }.getOrNull() ?: return "$label: unlesbar"
-            val running = if (json.has("timerChronometerRunning")) {
-                if (json.optBoolean("timerChronometerRunning")) "läuft" else "pausiert"
-            } else json.optString("status", "unbekannt")
-            val remaining = json.optLong("remainingAtCaptureMs", -1L)
-            val captured = json.optLong("capturedAtEpochMs", 0L)
-            val seconds = if (remaining >= 0L && captured > 0L) {
-                (remaining - (System.currentTimeMillis() - captured)).coerceAtLeast(0L) / 1000L
-            } else -1L
-            val countdown = if (seconds >= 0L) " ${seconds / 60L}m ${seconds % 60L}s" else ""
-            val display = listOf(
-                json.optString("timerDisplayText"),
-                json.optString("secondaryInfo"),
-                json.optString("text"),
-                json.optString("title")
-            ).firstOrNull { it.isNotBlank() }.orEmpty().take(75)
-            return "$label: $running$countdown" + if (display.isNotBlank()) " | $display" else ""
-        }
-
-        fun isFailure(event: JSONObject): Boolean {
-            val result = event.optString("result").lowercase()
-            val message = event.optString("event").lowercase()
-            return result.contains("fail") || result in setOf(
-                "error", "no_action", "no_state_change_observed", "stale_action",
-                "timer_launch_failed", "timer_window_open_timeout",
-                "accessibility_control_not_found", "accessibility_control_not_clickable",
-                "session_mismatch", "sent_partial"
-            ) || listOf("fehlgeschlagen", "nicht gesendet", "getrennt", "fehler").any {
-                message.contains(it)
-            }
-        }
-
-        // Successful Accessibility snapshots contain verbose UI trees; keep failures only.
-        val useful = timeline.filter {
-            it.optString("type") != "accessibility_observation" || isFailure(it)
-        }
-        val compact = mutableListOf<JSONObject>()
-        var previousKey = ""
-        useful.forEach { event ->
-            val key = listOf(
-                event.optString("device"), event.optString("type"), event.optString("action"),
-                event.optString("result"), event.optString("event"), event.optString("detail")
-            ).joinToString("|")
-            if (key == previousKey && compact.isNotEmpty()) {
-                compact.last().put("repeat", compact.last().optInt("repeat", 1) + 1)
-            } else {
-                previousKey = key
-                compact.add(event)
-            }
-        }
-        val maxEvents = 40
-        val omitted = maxOf(0, compact.size - maxEvents)
-        val shown = compact.takeLast(maxEvents)
-
-        val report = buildString {
-            appendLine("GALAXY TIMER SYNC | DIAGNOSE KOMPAKT v2")
-            appendLine("Session: ${prefs.getString("diagnostic_session_id", "?")} | Events: H${phoneEvents.length()}/W${watchEvents.length()}")
-            appendLine("Phone: ${Build.MODEL} | Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT} | App ${packageInfo.versionName} ($versionCode)")
-            appendLine("Phone notification access: ${if (listenerEnabled) "OK" else "MISSING"}")
-            appendLine("Watch report: ${if (watchReport != null) "OK" else "MISSING"} | Session match: ${watchReport?.optBoolean("watchSessionMatched", false) ?: false}")
-            appendLine("Watch: ${watchReport?.optString("device", "?") ?: "?"} | Android ${watchReport?.optString("android", "?") ?: "?"} | App ${watchReport?.optString("appVersion", "?") ?: "?"} (${watchReport?.optLong("appVersionCode", -1L) ?: -1L})")
-            appendLine("Watch permissions: notification=${if (watchReport?.optBoolean("notificationListenerAccess") == true) "OK" else "MISSING"}, accessibility=${if (watchReport?.optBoolean("accessibilityObserverEnabled") == true) "OK" else "MISSING"}")
-            appendLine("Clock sync: ${if (clockUncertainty >= 0L) "${clockOffset}ms +/- ${clockUncertainty}ms" else "unavailable"}")
-            appendLine("Dropped: phone=${DiagnosticLog.sessionDroppedCount(this@MainActivity)}, watch=${(watchReport?.optInt("eventsDropped", 0) ?: 0) + (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)}")
-            appendLine()
-            appendLine("TIMERS")
-            appendLine(timerSummary(prefs.getString("local_state", null), "Phone"))
-            appendLine(timerSummary(prefs.getString("remote_state", null), "Watch"))
-            val timerUi = watchSnapshot?.optJSONObject("timerUi")
-                ?: watchSnapshot?.optJSONObject("accessibilityTimerUi")
-            if (timerUi != null) {
-                appendLine("Watch UI: ${timerUi.optString("countdownDescription", "?")} | controls=${timerUi.optJSONArray("controlCandidates")?.length() ?: 0} | nodes=${watchSnapshot?.optInt("nodeCount", 0) ?: 0}")
-            } else if (watchSnapshot != null) {
-                appendLine("Watch UI: ${watchSnapshot.optString("eventType", "?")} | nodes=${watchSnapshot.optInt("nodeCount", 0)} | root=${watchSnapshot.optBoolean("rootAvailable", false)}")
-            } else appendLine("Watch UI: no snapshot")
-            appendLine()
-            appendLine("EVENTS (max $maxEvents; successful UI snapshots omitted)")
-            if (shown.isEmpty()) appendLine("No relevant events.")
-            shown.forEach { event ->
-                val time = event.optLong("alignedTime", event.optLong("time"))
-                val clock = if (time > 0L) DateFormat.getTimeInstance().format(Date(time)) else "??:??:??"
-                val device = if (event.optString("device") == "watch") "W" else "H"
-                val type = event.optString("type").ifBlank { "event" }
-                val action = event.optString("action").ifBlank { "-" }
-                val result = event.optString("result").ifBlank { "-" }
-                val message = event.optString("event").replace(Regex("\\s+"), " ").take(75)
-                val detail = event.optString("detail").replace(Regex("\\s+"), " ").take(100)
-                val repeat = event.optInt("repeat", 1)
-                appendLine("$clock $device/$type $action $result | $message" +
-                    (if (detail.isNotBlank()) " | $detail" else "") +
-                    (if (repeat > 1) " x$repeat" else ""))
-            }
-            if (omitted > 0) appendLine("... $omitted older event groups omitted.")
-            appendLine()
-            appendLine("Compact report: duplicate raw JSON and successful Accessibility view trees are intentionally excluded.")
-        }
-
+        val timeFormat = DateFormat.getTimeInstance()
+        val report = DiagnosticReport.build(
+            DiagnosticReport.Input(
+                sessionId = prefs.getString("diagnostic_session_id", "").orEmpty(),
+                phoneEvents = DiagnosticLog.sessionEvents(this),
+                watchReport = watchReport,
+                phoneDevice = Build.MODEL,
+                phoneAndroid = "${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT}",
+                phoneAppVersion = "${packageInfo.versionName} ($versionCode)",
+                phoneNotificationAccess = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
+                phoneEventsDropped = DiagnosticLog.sessionDroppedCount(this),
+                phoneTimerState = prefs.getString("local_state", null),
+                watchTimerState = prefs.getString("remote_state", null),
+                clockSync = DiagnosticReport.ClockSync(
+                    phoneAnchorEpochMs = prefs.getLong("diagnostic_clock_anchor_phone_epoch_ms", 0L),
+                    phoneAnchorElapsedMs = prefs.getLong("diagnostic_clock_anchor_phone_elapsed_ms", 0L),
+                    watchAnchorElapsedMs = prefs.getLong("diagnostic_clock_anchor_watch_elapsed_ms", 0L),
+                    offsetPhoneMinusWatchMs = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L),
+                    uncertaintyMs = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
+                ),
+                nowEpochMs = System.currentTimeMillis(),
+                formatTime = { timeFormat.format(Date(it)) }
+            )
+        )
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Timer Sync Diagnose kompakt", report))
+        clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Diagnose", report))
         Toast.makeText(this, "Kompakte Diagnose kopiert", Toast.LENGTH_SHORT).show()
     }
 
@@ -539,7 +435,7 @@ class MainActivity : Activity() {
 
         try {
             val json = JSONObject(raw)
-            val timerStatus = json.optString("status")
+            val timerStatus = TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus"))
             val removed = timerStatus == "notification_removed"
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val hasRunningState = json.has("timerChronometerRunning") &&
@@ -617,29 +513,22 @@ class MainActivity : Activity() {
     private fun updateRemainingCountdown(view: TextView?, raw: String?) {
         if (view == null || raw.isNullOrBlank()) return
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
-        val capturedAt = json.optLong("capturedAtEpochMs", 0L)
-        if (remainingAtCapture < 0L || capturedAt <= 0L) return
         val runningKnown = json.has("timerChronometerRunning") &&
             !json.isNull("timerChronometerRunning")
-        val paused = json.optString("status") == "paused" ||
-            (runningKnown && !json.optBoolean("timerChronometerRunning"))
-        val elapsedSinceCapture = if (paused) 0L else System.currentTimeMillis() - capturedAt
-        val remainingNow = (remainingAtCapture - elapsedSinceCapture).coerceAtLeast(0L)
-        view.text = "Noch übrig: ${formatDuration(remainingNow)}" +
+        val paused = TimerStateLogic.isPaused(
+            TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus")),
+            runningKnown,
+            json.optBoolean("timerChronometerRunning")
+        )
+        val remainingNow = TimerStateLogic.remainingNowMs(
+            json.optLong("remainingAtCaptureMs", -1L),
+            json.optLong("capturedAtEpochMs", 0L),
+            paused,
+            System.currentTimeMillis()
+        )
+        if (remainingNow < 0L) return
+        view.text = "Noch übrig: ${TimerStateLogic.formatDuration(remainingNow)}" +
             if (paused) " · pausiert" else ""
-    }
-
-    private fun formatDuration(milliseconds: Long): String {
-        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-        return if (hours > 0L) {
-            String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format(java.util.Locale.GERMANY, "%02d:%02d", minutes, seconds)
-        }
     }
 
     private fun timerCard(): LinearLayout = LinearLayout(this).apply {
@@ -732,7 +621,7 @@ class MainActivity : Activity() {
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this).sendMessage(
                         node.id,
-                        "/timer/command",
+                        SyncProtocol.PATH_TIMER_COMMAND,
                         command.toByteArray()
                     ).addOnSuccessListener {
                         prefs.edit().putString(

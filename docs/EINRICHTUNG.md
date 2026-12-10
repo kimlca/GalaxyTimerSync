@@ -1,0 +1,103 @@
+# Einrichtung und Fehlerbehebung
+
+## Voraussetzungen
+
+- Samsung-Smartphone mit Samsung Clock, Android 8.0 oder neuer
+- Galaxy Watch mit Wear OS 3 oder neuer und der Samsung-Timer-App
+- Handy und Watch gekoppelt (Galaxy Wearable) und verbunden
+- Für die Erstinstallation auf der Watch: ein Rechner mit
+  [ADB](https://developer.android.com/tools/adb) (Android SDK Platform Tools)
+
+## 1. Apps installieren
+
+Beide APKs stammen aus demselben [GitHub-Release](https://github.com/kimlca/GalaxyTimerSync/releases/latest):
+
+| Gerät | Datei |
+|---|---|
+| Handy | `phone-<version>.apk` |
+| Watch | `watch-<version>.apk` |
+
+**Beide Geräte müssen dieselbe Version haben**, sonst verstehen sie sich nicht (siehe
+[PROTOKOLL.md](PROTOKOLL.md#kompatibilität)).
+
+**Handy:** APK herunterladen und öffnen; Android fragt nach der Erlaubnis, Apps aus dieser
+Quelle zu installieren.
+
+**Watch:** Auf der Watch *Einstellungen → Info zur Uhr → Software* siebenmal auf die
+Softwareversion tippen, dann unter *Entwickleroptionen* „ADB-Debugging“ und „Debuggen über
+WLAN“ einschalten. Danach vom Rechner aus:
+
+```bash
+adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
+adb connect <IP>:<Port>
+adb install watch-0.1.10.apk
+```
+
+Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android
+bestätigt jede Installation; die erste Updateprüfung fragt nach der Erlaubnis, Apps aus Galaxy
+Timer Sync zu installieren.
+
+## 2. Berechtigungen
+
+### Handy: Benachrichtigungszugriff (erforderlich)
+
+App öffnen → „Benachrichtigungszugriff verwalten“ → **Galaxy Timer Sync** einschalten.
+Die erste Karte der App zeigt danach „Benachrichtigungszugriff aktiv“.
+
+### Watch: Benachrichtigungszugriff (erforderlich)
+
+Wear OS bietet dafür oft keinen Einstellungsdialog. Per ADB:
+
+```bash
+adb shell cmd notification allow_listener de.timersync.phone/de.timersync.wear.TimerNotificationListener
+```
+
+Der Paketname ist auf beiden Geräten `de.timersync.phone`; das ist Absicht (siehe
+[ARCHITEKTUR.md](ARCHITEKTUR.md#6-designentscheidungen)). Die Watch-App zeigt danach
+„Benachrichtigungszugriff: aktiv“.
+
+### Watch: Accessibility-Dienst (empfohlen)
+
+Ohne ihn gibt es auf dem Handy keine verlässliche Watch-Restzeit, und Befehle an die Watch
+funktionieren nur, wenn Samsung passende Benachrichtigungsaktionen anbietet.
+
+In der Watch-App „Timer-Oberfläche beobachten aktivieren“ antippen und unter *Bedienungshilfen*
+**Galaxy Timer Sync – Samsung-Timer steuern** einschalten. Falls die Einstellung auf der Uhr fehlt:
+
+```bash
+# Achtung: überschreibt die Liste bereits aktiver Bedienungshilfen.
+adb shell settings get secure enabled_accessibility_services
+adb shell settings put secure enabled_accessibility_services de.timersync.phone/de.timersync.wear.SamsungTimerAccessibilityService
+adb shell settings put secure accessibility_enabled 1
+```
+
+Sind bereits andere Dienste aktiv, die Ausgabe des ersten Befehls mit `:` an den neuen Eintrag
+anhängen.
+
+Der Dienst ist auf die Samsung-Timer-App beschränkt. Er liest deren Oberfläche und tippt nur auf
+ausdrücklichen Befehl vom Handy auf Pause, Fortsetzen oder Abbrechen.
+
+## 3. Erster Funktionstest
+
+1. Auf dem Handy einen Samsung-Timer starten: Die Watch-App zeigt ihn unter „HANDY-TIMER“.
+2. Auf der Watch einen Samsung-Timer starten und die Samsung-Timer-App einmal öffnen: Die
+   Handy-App zeigt ihn unter „GALAXY WATCH“ mit laufender Restzeit.
+3. Erst danach die Steuerung ausprobieren. Ausführlicher Ablauf: [HARDWARETEST.md](HARDWARETEST.md).
+
+## Fehlerbehebung
+
+| Symptom | Mögliche Ursache und Lösung |
+|---|---|
+| Karte bleibt bei „Noch kein … erkannt“ | Benachrichtigungszugriff auf dem betreffenden Gerät fehlt. Zugriff erteilen, App neu öffnen; ggf. Timer neu starten, damit Samsung die Benachrichtigung neu postet. |
+| Keine Daten vom anderen Gerät | Geräte nicht verbunden, unterschiedliche App-Versionen oder Benachrichtigungszugriff fehlt auf dem anderen Gerät (dort läuft auch der Nachrichtenempfang). |
+| Watch-Restzeit „nicht auslesbar“ | Accessibility-Dienst aus oder Samsung-Timer-App seit dem Start nicht geöffnet. |
+| Befehl meldet `no_action` | Samsung bietet gerade keine passende Aktion an; auf der Watch zusätzlich Accessibility einschalten. |
+| Befehl meldet `timer_window_open_timeout` | Die Samsung-Timer-App wurde geöffnet, ihr Fenster aber nicht rechtzeitig erkannt. Watch entsperren und erneut versuchen. |
+| `no_state_change_observed` | Kein eindeutiger Zustandswechsel innerhalb von 4–5 s gesehen. Tatsächlichen Zustand auf dem Gerät prüfen; die Meldung beweist keinen Fehlschlag. |
+| Handy-Timer zeigt Status „unbekannt“ | Die Aktionsbeschriftungen der Samsung-Benachrichtigung wurden nicht erkannt (z. B. andere Systemsprache als Deutsch/Englisch). Diagnose aufzeichnen und Bericht prüfen (Zeile `Aktionen=`). |
+| Watch-Bericht fehlt | „Watch-Bericht erneut anfordern“ tippen, Watch entsperren und verbunden halten. |
+| Updateprüfung schlägt fehl | Internetverbindung des Geräts prüfen; GitHub begrenzt anonyme API-Anfragen auf 60 pro Stunde. |
+| Update „Installation fehlgeschlagen“ | APK mit anderer Signatur (z. B. eigener Debug-Build installiert): App deinstallieren und Release-APK neu installieren. |
+
+Lässt sich ein Problem nicht eingrenzen: Diagnose aufzeichnen und den Bericht wie in
+[DIAGNOSE.md](DIAGNOSE.md) beschrieben auswerten.

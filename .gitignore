@@ -1,8 +1,16 @@
+# Gradle / Android build output
 .gradle/
-.idea/
 **/build/
 local.properties
+.kotlin/
+captures/
+
+# IDE
+.idea/
 *.iml
+.DS_Store
 
 # Never commit the private Android signing key
 signing/
+*.jks
+*.keystore
