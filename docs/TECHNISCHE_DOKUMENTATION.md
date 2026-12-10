@@ -75,11 +75,11 @@ Unterstützte Befehlsnamen sind:
 - `resume`
 - `cancel`
 
-Die Listener verwenden nur aktuell erfasste Notification-Actions bzw. auf der Watch erkannte RemoteViews-PendingIntents. Veraltete Aktionsreferenzen werden nach einer begrenzten Zeit verworfen. Unbekannte RemoteViews-Aktionen werden protokolliert, aber nicht blind ausgeführt.
+Die Listener bevorzugen aktuell erfasste Notification-Actions und auf der Watch erkannte RemoteViews-PendingIntents. Veraltete Aktionsreferenzen werden nach einer begrenzten Zeit verworfen. Unbekannte RemoteViews-Aktionen werden protokolliert, aber nicht blind ausgeführt.
 
-Eine erfolgreiche Übergabe eines PendingIntent ist noch keine Bestätigung der Timeränderung. Soweit ein Chronometerstatus verfügbar ist, wird eine erwartete Zustandsänderung separat beobachtet und als `state_changed` oder `no_state_change_observed` gemeldet. Letzteres beweist nicht, dass Samsung den Befehl ignoriert hat; der Status kann schlicht nicht eindeutig beobachtbar gewesen sein.
+Fehlt auf der Watch eine passende Notification-Aktion, gibt es einen gezielten Accessibility-Fallback: Der Dienst sucht in der aktiven Samsung-Timer-Oberfläche nach den bekannten Steuerelementen (unter anderem `pause_btn` und `cancel_btn`) und führt ausschließlich auf dem passenden, aktivierten Element `AccessibilityNodeInfo.ACTION_CLICK` aus. Für Fortsetzen werden die entsprechenden Resume-/Start-/Play-Elemente anhand ihrer Ressourcen-ID oder Beschriftung gesucht. Es werden keine Koordinaten-Taps und keine beliebigen UI-Klicks ausgeführt.
 
-**Accessibility ist derzeit ein Beobachter, kein Bedienungsautomat.** Der Dienst liest die Timer-Oberfläche und sammelt sichtbare/fokussierbare Elemente. Er klickt keine Timer-Steuerung an.
+Eine erfolgreiche Übergabe eines PendingIntent oder ein von Android akzeptierter Accessibility-Klick ist noch keine Bestätigung der Timeränderung. Soweit ein Chronometerstatus verfügbar ist, wird eine erwartete Zustandsänderung separat beobachtet und als `state_changed` oder `no_state_change_observed` gemeldet. Letzteres beweist nicht, dass Samsung den Befehl ignoriert hat; der Status kann schlicht nicht eindeutig beobachtbar gewesen sein.
 
 ## 4. Accessibility auf der Watch
 
@@ -93,6 +93,8 @@ Die aktuelle Auswertung:
 4. protokolliert Text, Content Description, View-ID, Bounds, Fokus-/Klickstatus und Accessibility-Aktionen,
 5. extrahiert die Timer-Zeit aus einer Beschreibung wie `24 Minute 47 Sekunde` oder aus getrennten Ziffern-Views,
 6. sendet den lesbaren Snapshot an das Smartphone.
+
+Für einen ausdrücklich vom Smartphone kommenden Timer-Befehl wird der aktuelle Accessibility-Baum zusätzlich nach dem passenden Pause-, Resume- oder Abbrechen-Element durchsucht. Der Klick wird auf dem UI-Thread des Accessibility-Dienstes ausgeführt. Ist kein passendes Fenster oder Steuerelement verfügbar, liefert der Dienst einen konkreten Fehlerstatus zurück, statt einen beliebigen Knoten anzuklicken.
 
 Der Parser liefert `-1`, wenn keine verlässliche Zeit ermittelt werden kann; `0` ist dagegen ein gültiger Wert für einen abgelaufenen Countdown.
 
@@ -159,7 +161,7 @@ Diagnoseberichte können Geräte-/Versionsinformationen, Timertexte, Benachricht
 4. Für die zusätzliche UI-Beobachtung den Eintrag „Timer-Oberfläche beobachten aktivieren“ verwenden und den Accessibility Service in den Systemeinstellungen einschalten.
 5. Die originale Samsung-Timer-App installiert lassen.
 
-Die Accessibility-Berechtigung ist nur für die zusätzliche Beobachtung des Samsung-Timer-Fensters vorgesehen. Sie ist nicht gleichbedeutend mit einer Berechtigung, beliebige Oberflächen fernzusteuern.
+Die Accessibility-Berechtigung wird für die Beobachtung des Samsung-Timer-Fensters und für die gezielte Ausführung der drei Timer-Befehle Pause, Fortsetzen und Abbrechen benötigt. Der Dienst ist auf das Samsung-Timer-Paket beschränkt und klickt ausschließlich passend identifizierte Timer-Steuerelemente; er ist keine allgemeine Fernsteuerung beliebiger Oberflächen.
 
 ### Updates
 
@@ -209,7 +211,7 @@ Das Release-Request-Flag bleibt nach einem erfolgreichen Release aktiviert. Dahe
 - Reflection auf interne RemoteViews-Felder ist versionsabhängig und nicht durch eine öffentliche Samsung-API garantiert.
 - Ein gesendeter Befehl ist nicht automatisch ein bestätigter Timerzustandswechsel.
 - Accessibility liefert nur das, was die aktive Samsung-Timer-Oberfläche im Accessibility-Baum veröffentlicht.
-- Der Accessibility-Dienst klickt aktuell keine UI-Elemente an.
+- Accessibility-Steuerung setzt voraus, dass Samsung die Timer-Oberfläche und die passenden Steuerelemente im aktiven Accessibility-Fenster bereitstellt. Samsung kann Ressourcen-IDs oder Beschriftungen mit Firmware-Updates ändern.
 - Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
 - Die neue blockweise Diagnoseübertragung ist durch JVM-Tests für Zerlegung, Prüfsummen und Wiederzusammensetzung abgedeckt; der reale Datenaustausch muss auf der gekoppelten Watch/Phone-Hardware geprüft werden.
 - CI-Kompilierung und Unit-Tests ersetzen keinen Gerätetest mit den konkreten Samsung-Firmwareständen.
