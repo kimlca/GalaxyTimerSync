@@ -706,8 +706,12 @@ class TimerNotificationListener : NotificationListenerService() {
         val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
         val report = prefs.getString("diagnostic_final_report", null) ?: return
         if (!prefs.getBoolean("diagnostic_final_acknowledged", false)) {
-            recordEvent("Noch nicht bestätigter Watch-Abschlussbericht wird erneut übertragen")
-            sendToPhone("/diagnostics/watch/final", report)
+            recordEvent(
+                "Nicht bestätigter Watch-Abschlussbericht vorhanden; die Hintergrundübertragung sendet ihn " +
+                    "in einzeln bestätigten Teilen"
+            )
+            // Do not send the legacy single-message report here. The dedicated
+            // WearableConnectionListenerService owns chunk state and retries.
         }
     }
 
