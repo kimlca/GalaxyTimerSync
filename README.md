@@ -2,7 +2,7 @@
 
 Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-Apps** auf Smartphone und Galaxy Watch. Galaxy Timer Sync ersetzt weder Samsung Clock noch Samsung Watch Timer.
 
-**Aktueller Quellstand:** Version 0.1.8 · VersionCode 9  
+**Aktueller Quellstand:** Version 0.1.9 · VersionCode 10  
 **Status:** Entwicklungs-/Testversion. Die erfolgreiche CI-Kompilierung und Unit-Tests sind kein Ersatz für den Gerätetest auf einer gekoppelten Samsung-Uhr.
 
 ## Was die App derzeit macht
@@ -10,7 +10,7 @@ Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-
 - Liest Timer-Benachrichtigungen der Samsung-Pakete auf Phone und Watch.
 - Überträgt Timer-Zustände und Steuerbefehle über die Wear OS Data Layer.
 - Versucht Pause/Fortsetzen/Abbrechen über aktuell verfügbare Samsung-Benachrichtigungsaktionen bzw. erkannte Watch-RemoteViews-Aktionen auszulösen.
-- Beobachtet die originale Samsung-Timer-Oberfläche per Accessibility und liest den Countdown live aus; bei fehlenden Notification-Aktionen kann der Dienst gezielt die Pause-/Fortsetzen-/Abbrechen-Schaltfläche anklicken.
+- Beobachtet die originale Samsung-Timer-Oberfläche per Accessibility und liest den Countdown live aus; bei fehlenden Notification-Aktionen kann der Dienst die Timer-Ansicht bei Bedarf über den Benachrichtigungs-Intent öffnen und gezielt Pause/Fortsetzen/Abbrechen anklicken.
 - Erstellt eine gemeinsame Diagnoseaufzeichnung auf dem Smartphone, einschließlich Watch-Ereignissen und bestätigter blockweiser Übertragung.
 - Prüft Updates auf Knopfdruck über GitHub Releases.
 
