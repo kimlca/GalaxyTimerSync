@@ -54,6 +54,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
             "/diagnostics/control" -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
+            "/diagnostics/watch/chunk_ack" -> receiveChunkAck(raw)
             "/diagnostics/watch/ack" -> receiveReportAck(messageEvent, raw)
         }
     }
@@ -95,6 +96,19 @@ class WearableConnectionListenerService : WearableListenerService() {
                 )
             }
             "stop" -> {
+                DiagnosticLog.record(
+                    this, "watch", "Diagnose-Stopp vom Handy empfangen",
+                    type = "diagnostic_transport", action = "stop", result = "received",
+                    detail = "sessionId=$sessionId"
+                )
+                sendToNode(
+                    sourceNodeId, "/diagnostics/watch/status",
+                    JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("status", "stop_received")
+                        .put("time", System.currentTimeMillis())
+                        .toString()
+                )
                 val cached = prefs.getString("diagnostic_final_report", null)
                 if (!cached.isNullOrBlank() &&
                     runCatching { JSONObject(cached).optString("sessionId") == sessionId }.getOrDefault(false)) {
@@ -268,15 +282,111 @@ class WearableConnectionListenerService : WearableListenerService() {
             detail = "bytes=${bytes.size}; sessionId=$sessionId"
         )
         if (!stored) return
-        if (bytes.size > 70 * 1024) {
+        if (bytes.size > DiagnosticReportChunkCodec.MAX_REPORT_BYTES) {
             DiagnosticLog.record(
-                this, "watch", "Watch-Abschlussbericht trotz Komprimierung zu groß; Versand abgebrochen",
+                this, "watch", "Watch-Abschlussbericht überschreitet das sichere Übertragungslimit",
                 type = "diagnostic_transport", action = "final_report", result = "too_large",
-                detail = "bytes=${bytes.size}; limit=71680"
+                detail = "bytes=${bytes.size}; limit=${DiagnosticReportChunkCodec.MAX_REPORT_BYTES}"
+            )
+            sendToNode(
+                targetNodeId, "/diagnostics/watch/status",
+                JSONObject().put("sessionId", sessionId).put("status", "report_too_large")
+                    .put("reportBytes", bytes.size).toString()
             )
             return
         }
-        sendToNode(targetNodeId, "/diagnostics/watch/final", report)
+
+        val transfer = runCatching { DiagnosticReportChunkCodec.create(bytes) }.getOrElse { error ->
+            DiagnosticLog.record(
+                this, "watch", "Watch-Abschlussbericht konnte nicht in Übertragungsteile zerlegt werden",
+                type = "diagnostic_transport", action = "final_report", result = "chunk_encode_failed",
+                detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+            )
+            return
+        }
+        val transferId = transfer.reportSha256.take(24)
+        val ackKey = "diagnostic_final_acked_chunks_$transferId"
+        val sameTransfer = prefs.getString("diagnostic_final_transfer_id", null) == transferId
+        val acked = if (sameTransfer) {
+            prefs.getStringSet(ackKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+        } else {
+            mutableSetOf()
+        }
+        val storedTransfer = prefs.edit()
+            .putString("diagnostic_final_transfer_id", transferId)
+            .putString("diagnostic_final_transfer_sha256", transfer.reportSha256)
+            .putInt("diagnostic_final_transfer_total", transfer.chunks.size)
+            .putStringSet(ackKey, acked)
+            .commit()
+        if (!storedTransfer) {
+            DiagnosticLog.record(
+                this, "watch", "Übertragungsstatus des Watch-Berichts konnte nicht gespeichert werden",
+                type = "diagnostic_transport", action = "final_report", result = "transfer_state_persist_failed"
+            )
+            return
+        }
+
+        DiagnosticLog.record(
+            this, "watch", "Watch-Abschlussbericht wird in bestätigten Einzelteilen übertragen",
+            type = "diagnostic_transport", action = "final_report", result = "chunk_transfer_started",
+            detail = "bytes=${bytes.size}; chunks=${transfer.chunks.size}; transferId=$transferId"
+        )
+        transfer.chunks.filterNot { acked.contains(it.index.toString()) }.forEach { chunk ->
+            val packet = JSONObject()
+                .put("sessionId", sessionId)
+                .put("transferId", transferId)
+                .put("index", chunk.index)
+                .put("total", chunk.total)
+                .put("reportSha256", chunk.reportSha256)
+                .put("chunkSha256", chunk.chunkSha256)
+                .put("payloadBase64", chunk.payloadBase64)
+                .toString()
+            sendToNode(targetNodeId, "/diagnostics/watch/chunk", packet)
+        }
+    }
+
+    private fun receiveChunkAck(raw: String) {
+        val ack = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val sessionId = ack.optString("sessionId")
+        val transferId = ack.optString("transferId")
+        val index = ack.optInt("index", -1)
+        val status = ack.optString("status")
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val cached = prefs.getString("diagnostic_final_report", null)
+        val cachedSession = cached?.let {
+            runCatching { JSONObject(it).optString("sessionId") }.getOrDefault("")
+        }.orEmpty()
+        if (sessionId.isBlank() || sessionId != cachedSession ||
+            transferId.isBlank() || transferId != prefs.getString("diagnostic_final_transfer_id", null)) {
+            DiagnosticLog.record(
+                this, "watch", "Unpassende Berichtsteil-Bestätigung verworfen",
+                type = "diagnostic_transport", action = "report_chunk_ack", result = "session_or_transfer_mismatch"
+            )
+            return
+        }
+        val total = prefs.getInt("diagnostic_final_transfer_total", 0)
+        if (index !in 0 until total) return
+        val key = "diagnostic_final_acked_chunks_$transferId"
+        val acked = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (status == "received") {
+            acked.add(index.toString())
+        } else {
+            acked.remove(index.toString())
+        }
+        val saved = prefs.edit().putStringSet(key, acked).commit()
+        DiagnosticLog.record(
+            this, "watch",
+            "Berichtsteil-Bestätigung $index/$total: $status",
+            type = "diagnostic_transport", action = "report_chunk_ack", result = status,
+            detail = "transferId=$transferId; persisted=$saved; acknowledged=${acked.size}/$total"
+        )
+        if (saved && acked.size == total) {
+            DiagnosticLog.record(
+                this, "watch", "Alle Watch-Berichtsteile wurden vom Handy dauerhaft bestätigt",
+                type = "diagnostic_transport", action = "final_report", result = "all_chunks_acknowledged",
+                detail = "transferId=$transferId"
+            )
+        }
     }
 
     private fun receiveReportAck(messageEvent: MessageEvent, raw: String) {
@@ -306,6 +416,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             type = "diagnostic_transport", action = "final_report_ack", result = "acknowledged",
             detail = "sessionId=$ackSession"
         )
+        DiagnosticLog.finishTransportCapture(this)
         val confirmation = JSONObject()
             .put("sessionId", ackSession)
             .put("status", "acknowledged")
@@ -370,11 +481,11 @@ class WearableConnectionListenerService : WearableListenerService() {
 
         connectedNodes.forEach { node ->
             DiagnosticLog.record(
-                this, "watch", "Nicht bestätigter Diagnosebericht nach Wiederverbindung erneut gesendet",
+                this, "watch", "Nicht vollständig bestätigter Diagnosebericht nach Wiederverbindung erneut übertragen",
                 type = "diagnostic_transport", action = "final_report", result = "reconnect_retry",
                 detail = node.displayName
             )
-            sendToNode(node.id, "/diagnostics/watch/final", report)
+            sendFinalReport(report, node.id)
         }
     }
 }
