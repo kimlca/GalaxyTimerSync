@@ -2,7 +2,6 @@ package de.timersync.phone
 
 import android.os.SystemClock
 import android.util.Log
-import java.io.ByteArrayOutputStream
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
@@ -150,12 +149,10 @@ class WearableConnectionListenerService : WearableListenerService() {
         }
         if (encodedParts.any { it.isNullOrBlank() }) return
 
-        val decodedParts = encodedParts.mapIndexed { partIndex, encoded ->
-            val partPacket = if (partIndex == index) chunk else null
-            val bytes = runCatching {
+        val decodedParts = encodedParts.map { encoded ->
+            runCatching {
                 java.util.Base64.getDecoder().decode(encoded)
             }.getOrNull()
-            bytes
         }
         if (decodedParts.any { it == null || it.size > DiagnosticReportChunkCodec.CHUNK_BYTES }) {
             DiagnosticLog.record(
