@@ -310,7 +310,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         val ackKey = "diagnostic_final_acked_chunks_$transferId"
         val sameTransfer = prefs.getString("diagnostic_final_transfer_id", null) == transferId
         val acked = if (sameTransfer) {
-            prefs.getStringSet(ackKey, emptySet())?.toMutableSet() ?: mutableSetOf()
+            prefs.getStringSet(ackKey, mutableSetOf())?.toMutableSet() ?: mutableSetOf()
         } else {
             mutableSetOf()
         }
@@ -369,7 +369,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         val total = prefs.getInt("diagnostic_final_transfer_total", 0)
         if (index !in 0 until total) return
         val key = "diagnostic_final_acked_chunks_$transferId"
-        val acked = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val acked = prefs.getStringSet(key, mutableSetOf())?.toMutableSet() ?: mutableSetOf()
         if (status == "received") {
             acked.add(index.toString())
         } else {
