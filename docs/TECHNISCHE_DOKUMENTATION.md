@@ -1,0 +1,236 @@
+# Galaxy Timer Sync – technische Dokumentation
+
+Stand dieser Dokumentation: 10.12.2026  
+Dokumentierter Quellstand: `main`, Commit `0c86979c69484452c6fb7ebf61d1482648e0e0a4`  
+App-Version im Quellstand: `0.1.6`, VersionCode `7`
+
+## 1. Zweck und Projektstatus
+
+Galaxy Timer Sync ist eine experimentelle Android-/Wear-OS-Brücke zwischen den originalen Samsung-Timer-Benachrichtigungen auf Smartphone und Galaxy Watch. Die Samsung-Uhr-App und die Samsung-Clock-App bleiben installiert und werden nicht ersetzt.
+
+Das Projekt liest Timer-Zustände aus den Benachrichtigungen der Samsung-Pakete und überträgt kompakte Zustandsdaten zwischen den gekoppelten Geräten. Zusätzlich kann ein Gerät versuchen, eine passende, aktuell verfügbare Samsung-Benachrichtigungsaktion auf dem jeweils anderen Gerät auszulösen.
+
+**Wichtige Abgrenzung:** Das Projekt ist noch kein vollständig validierter Timer-Synchronisierer. Insbesondere das zuverlässige Pausieren/Fortsetzen/Abbrechen in beide Richtungen muss auf den konkreten Samsung-Versionen getestet werden. Das Erstellen oder Starten eines Timers auf dem jeweils anderen Gerät ist nicht implementiert. Es wird keine undokumentierte Samsung-Start-API vorausgesetzt.
+
+## 2. Module und Paketstruktur
+
+| Modul | Anwendung | Aufgabe |
+|---|---|---|
+| `phone` | Smartphone | Samsung-Clock-Benachrichtigungen lesen, Timer-Zustand anzeigen, Befehle an die Watch senden, gemeinsame Diagnose zusammenstellen, Updates prüfen |
+| `wear` | Galaxy Watch | Samsung-Watch-Timer-Benachrichtigungen lesen, Timer-Zustand anzeigen, Befehle ans Handy senden, Accessibility-Oberfläche beobachten, Watch-Diagnose liefern |
+
+Wichtige Quellcodedateien:
+
+### Smartphone
+
+- `phone/.../MainActivity.kt`: Oberfläche, Statuskarten, Timer-Steuerung, Diagnoseaufzeichnung und Kopieren des gemeinsamen Berichts.
+- `phone/.../TimerNotificationListener.kt`: Notification Listener für Samsung Clock; liest Benachrichtigungstexte, Aktionen und Chronometerdaten.
+- `phone/.../WearableConnectionListenerService.kt`: Wear-Data-Layer-Nachrichten, Watch-Berichtsteile, Status und ACKs.
+- `phone/.../DiagnosticLog.kt`: SQLite-basierter Ereignisspeicher.
+- `phone/.../DiagnosticReportChunkCodec.kt`: Base64-/SHA-256-Codec für Diagnoseblöcke.
+- `phone/.../ReleaseUpdater.kt`: manuelle Prüfung und Installation neuer GitHub-Release-APKs.
+
+### Watch
+
+- `wear/.../MainActivity.kt`: Watch-Oberfläche, Verbindung, Timer-Steuerung, Updateprüfung und Accessibility-Status.
+- `wear/.../TimerNotificationListener.kt`: Notification Listener für den Samsung-Watch-Timer; liest unter anderem Samsungs `customDisplayBundle`, Chronometer- und RemoteViews-Informationen.
+- `wear/.../SamsungTimerAccessibilityService.kt`: beobachtet den Accessibility-Baum der originalen Samsung-Timer-Oberfläche und übermittelt lesbare Zustandsdaten.
+- `wear/.../TimerAccessibilityParser.kt`: wandelt deutsche/englische Countdown-Texte und einzelne Ziffern-Views in Millisekunden um.
+- `wear/.../WearableConnectionListenerService.kt`: Diagnosebefehle, Watch-Abschlussbericht, Blockübertragung und Empfangsbestätigungen.
+- `wear/.../DiagnosticLog.kt`: SQLite-basierter Ereignisspeicher auf der Watch.
+- `wear/.../DiagnosticReportChunkCodec.kt`: Gegenstück zum Smartphone-Codec.
+- `wear/.../ReleaseUpdater.kt`: manuelle Release-Prüfung und Installation der Watch-APK.
+
+## 3. Timer-Datenfluss
+
+### 3.1 Erkennung
+
+Die Listener filtern auf die Samsung-Pakete:
+
+- Smartphone: `com.sec.android.app.clockpackage`
+- Watch: `com.samsung.android.watch.timer`
+
+Bei einer passenden Benachrichtigung werden – soweit Samsung sie bereitstellt – Titel, Text, sekundäre Informationen, Benachrichtigungs-ID/-Key, Zeitstempel, Aktionen, Chronometerstatus und weitere technische Extras erfasst.
+
+Die Watch liest zusätzlich Samsungs private `customDisplayBundle/nowBarData`-Daten, unter anderem:
+
+- `cardContents` für den angezeigten Timertext,
+- `cardChronometerIsRunning` für den Laufstatus,
+- `cardChronometerRemoteView` und `expandChronometerRemoteView`,
+- die Chronometer-Basiszeit und mögliche RemoteViews-Aktionskandidaten.
+
+Die Restzeit aus einem laufenden RemoteViews-Chronometer wird aus der Basiszeit und `SystemClock.elapsedRealtime()` berechnet. Die Accessibility-Beobachtung ist ein unabhängiger zusätzlicher Pfad, wenn die Timer-Oberfläche auf der Watch entsprechende UI-Ereignisse liefert.
+
+### 3.2 Transport
+
+Die Geräte kommunizieren über die Google Play Services Wear OS Data Layer (MessageClient/NodeClient). Timerzustände und Befehle werden als JSON-Nachrichten über Pfade wie `/timer/state` und `/timer/command` ausgetauscht.
+
+Der Transport setzt eine gekoppelte, erreichbare Watch und ein erreichbares Smartphone voraus. Das Auffinden eines verbundenen Nodes und das erfolgreiche Senden einer Nachricht bedeuten noch nicht, dass Samsung den Timerzustand tatsächlich geändert hat.
+
+### 3.3 Timer-Aktionen und Verifikation
+
+Unterstützte Befehlsnamen sind:
+
+- `pause`
+- `resume`
+- `cancel`
+
+Die Listener verwenden nur aktuell erfasste Notification-Actions bzw. auf der Watch erkannte RemoteViews-PendingIntents. Veraltete Aktionsreferenzen werden nach einer begrenzten Zeit verworfen. Unbekannte RemoteViews-Aktionen werden protokolliert, aber nicht blind ausgeführt.
+
+Eine erfolgreiche Übergabe eines PendingIntent ist noch keine Bestätigung der Timeränderung. Soweit ein Chronometerstatus verfügbar ist, wird eine erwartete Zustandsänderung separat beobachtet und als `state_changed` oder `no_state_change_observed` gemeldet. Letzteres beweist nicht, dass Samsung den Befehl ignoriert hat; der Status kann schlicht nicht eindeutig beobachtbar gewesen sein.
+
+**Accessibility ist derzeit ein Beobachter, kein Bedienungsautomat.** Der Dienst liest die Timer-Oberfläche und sammelt sichtbare/fokussierbare Elemente. Er klickt keine Timer-Steuerung an.
+
+## 4. Accessibility auf der Watch
+
+Der Accessibility Service ist auf das Paket `com.samsung.android.watch.timer` beschränkt. Er beobachtet unter anderem Fensterwechsel, Inhaltsänderungen, Scroll- und Fokusereignisse. Die Konfiguration erlaubt das Lesen des Fensterinhalts und der View-IDs.
+
+Die aktuelle Auswertung:
+
+1. holt den Accessibility-Root der aktiven Samsung-Timer-Oberfläche,
+2. durchläuft den Baum in Breitensuche,
+3. sammelt bis zu 120 Knoten und begrenzt die maximale Tiefe,
+4. protokolliert Text, Content Description, View-ID, Bounds, Fokus-/Klickstatus und Accessibility-Aktionen,
+5. extrahiert die Timer-Zeit aus einer Beschreibung wie `24 Minute 47 Sekunde` oder aus getrennten Ziffern-Views,
+6. sendet den lesbaren Snapshot an das Smartphone.
+
+Der Parser liefert `-1`, wenn keine verlässliche Zeit ermittelt werden kann; `0` ist dagegen ein gültiger Wert für einen abgelaufenen Countdown.
+
+Die Aktivierung erfolgt durch den Nutzer in den Android-/Wear-OS-Einstellungen für Bedienungshilfen. Der Dienst ersetzt weder den Samsung Timer noch dessen Bedienoberfläche.
+
+## 5. Gemeinsame Diagnose
+
+### 5.1 Aufzeichnung starten und stoppen
+
+Die Diagnose wird auf dem Smartphone gestartet. Dabei erhält die Sitzung eine eindeutige Sitzungs-ID und der Startbefehl wird an die Watch gesendet. Beide Geräte führen lokale Ereignisprotokolle. Ein kurzer Vorpuffer vor dem Start wird in die Sitzung übernommen.
+
+Beim Stoppen beendet das Smartphone seine aktive Aufzeichnung, fordert aber weiter den Watch-Abschlussbericht an. Die Watch hält den Transport-Ereignispuffer offen, bis der endgültige Empfangs-ACK angekommen ist. Dadurch können auch Stopp- und Übertragungsereignisse noch in derselben Sitzung landen.
+
+Die Diagnose wird in SQLite gespeichert. Die Implementierung begrenzt den rollierenden Ereignisbestand und die Ereignisse je Sitzung auf jeweils 300 Einträge und hält maximal fünf Sitzungen vor. Überschriebene/verworfenene Ereignisse werden gezählt.
+
+### 5.2 Watch-Berichtstransport
+
+Der Watch-Abschlussbericht wird nicht mehr als eine große einzelne Nachricht übertragen:
+
+1. Die Watch erstellt und speichert den Abschlussbericht.
+2. Der Bericht wird in Blöcke von jeweils höchstens 8 KiB zerlegt.
+3. Jeder Block enthält Index, Gesamtzahl, Sitzungs-/Transfer-ID, Block-Prüfsumme und Base64-Payload.
+4. Das Smartphone prüft die Block-Prüfsumme und speichert den Block dauerhaft.
+5. Erst danach sendet das Smartphone die Block-Bestätigung.
+6. Die Watch speichert bestätigte Blocknummern und sendet bei Wiederverbindung nur noch fehlende Blöcke.
+7. Das Smartphone setzt den Bericht in der Reihenfolge der Blocknummern zusammen und prüft die SHA-256-Prüfsumme des gesamten Berichts.
+8. Erst nach erfolgreicher Zusammensetzung und Speicherung wird der endgültige Berichts-ACK gesendet.
+9. Die Watch beendet den zusätzlichen Diagnose-Transportpuffer erst nach dem endgültigen ACK.
+
+Maximalgröße eines Berichts: 32 Blöcke × 8 KiB = 256 KiB. Ein Bericht oberhalb dieser Grenze wird nicht stillschweigend verworfen, sondern als zu groß gemeldet.
+
+### 5.3 Gemeinsamen Bericht kopieren
+
+Die Schaltfläche zum Kopieren befindet sich in der Smartphone-App. Der Bericht enthält – soweit vorhanden –:
+
+- Geräte-, Android- und App-Versionen,
+- Berechtigungsstatus,
+- letzten Handy- und Watch-Timerzustand,
+- Ereignisse beider Geräte,
+- eine zeitlich sortierte gemeinsame Zeitleiste,
+- Zeitabgleich und Unsicherheit,
+- erkannte Warn-/Fehlerereignisse,
+- Status des Watch-Berichtstransports und der ACKs.
+
+Der Bericht wird in die Zwischenablage des Smartphones kopiert. Die Watch ist nicht der Ort, an dem der gemeinsame Bericht kopiert wird.
+
+Diagnoseberichte können Geräte-/Versionsinformationen, Timertexte, Benachrichtigungsmetadaten und technische Ereignisse enthalten. Vor dem Teilen sollte der Inhalt geprüft und bei Bedarf anonymisiert werden.
+
+## 6. Berechtigungen und Einrichtung
+
+### Smartphone
+
+1. Phone-APK installieren.
+2. App einmal öffnen.
+3. Benachrichtigungszugriff für Galaxy Timer Sync in den Android-Einstellungen aktivieren.
+4. Smartphone und Watch über Wear OS/Samsung Galaxy Wearable koppeln und verbinden.
+5. Die Original-Samsung-Clock-App unverändert installiert lassen.
+
+### Galaxy Watch
+
+1. Watch-APK installieren.
+2. App öffnen.
+3. Benachrichtigungszugriff für Galaxy Timer Sync aktivieren.
+4. Für die zusätzliche UI-Beobachtung den Eintrag „Timer-Oberfläche beobachten aktivieren“ verwenden und den Accessibility Service in den Systemeinstellungen einschalten.
+5. Die originale Samsung-Timer-App installiert lassen.
+
+Die Accessibility-Berechtigung ist nur für die zusätzliche Beobachtung des Samsung-Timer-Fensters vorgesehen. Sie ist nicht gleichbedeutend mit einer Berechtigung, beliebige Oberflächen fernzusteuern.
+
+### Updates
+
+Beide Apps besitzen eine manuelle Schaltfläche „Nach Updates suchen“. Der Updater fragt die GitHub-Releases des Repositories ab und sucht nach einem passenden APK-Asset:
+
+- Phone-App: `phone-<version>.apk`
+- Watch-App: `watch-<version>.apk`
+
+Die APK wird heruntergeladen und vor der Installation auf Lesbarkeit, Paketnamen und eine höhere VersionCode geprüft. Android verlangt gegebenenfalls, dass der Nutzer Installationen aus dieser App erlaubt und die Installation bestätigt. Es gibt keinen unbeaufsichtigten stillen Installationsvorgang.
+
+## 7. Build, Tests und CI
+
+### Lokale Gradle-Aufgaben
+
+Aus dem Repository-Root:
+
+```bash
+gradle :phone:testDebugUnitTest :wear:testDebugUnitTest
+gradle :phone:assembleDebug
+gradle :wear:assembleDebug
+```
+
+Die Unit-Test-Aufgabe kompiliert beide App-Module und führt die vorhandenen JVM-Tests aus. Derzeit liegen die neu hinzugefügten Unit-Tests im Watch-Modul; das Phone-Modul hat noch keine eigenen Testklassen.
+
+Für die APK-Aufgaben ist die konfigurierte Signing-Umgebung erforderlich: Keystore unter `signing/release.jks` sowie `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` und `SIGNING_KEY_PASSWORD`.
+
+### GitHub Actions
+
+- `.github/workflows/verify.yml`: wird bei relevanten Änderungen an App-Quellen/Gradle-Dateien sowie manuell gestartet; kompiliert beide Module und führt `testDebugUnitTest` aus. Sie erstellt keine APKs und keinen Release.
+- `.github/workflows/build.yml`: wird nur durch einen Push auf `main` ausgelöst, der `.release-request.json` ändert. Das Release-Request-JSON muss aktiviert sein und zur `versionName` in der Phone-Gradle-Datei passen. Der Workflow erstellt signierte APKs und einen GitHub-Release.
+
+### Release-Prozess
+
+1. `versionCode` in beiden Gradle-Dateien erhöhen.
+2. `versionName` in beiden Gradle-Dateien identisch setzen.
+3. `.release-request.json` auf die neue Version setzen und `enabled: true` aktivieren.
+4. Vor dem Release den Verifikationsworkflow erfolgreich abschließen.
+5. Nur die Änderung von `.release-request.json` auf `main` löst den bestehenden Release-Workflow aus.
+6. Nach Abschluss prüfen, ob beide APK-Assets im Release vorhanden sind und die Signaturprüfung erfolgreich war.
+
+Das Release-Request-Flag bleibt nach einem erfolgreichen Release aktiviert. Daher darf nicht versehentlich ein weiteres Request-Update mit derselben Versionsnummer ausgelöst werden; GitHub kann keinen bestehenden Tag erneut anlegen.
+
+## 8. Bekannte Grenzen und offene Tests
+
+- Samsung kann private Notification-/RemoteViews-Strukturen zwischen One-UI-Versionen ändern.
+- Notification-Actions sind nur verfügbar, solange die zugehörige Benachrichtigung aktiv und die PendingIntent-Referenz aktuell ist.
+- Reflection auf interne RemoteViews-Felder ist versionsabhängig und nicht durch eine öffentliche Samsung-API garantiert.
+- Ein gesendeter Befehl ist nicht automatisch ein bestätigter Timerzustandswechsel.
+- Accessibility liefert nur das, was die aktive Samsung-Timer-Oberfläche im Accessibility-Baum veröffentlicht.
+- Der Accessibility-Dienst klickt aktuell keine UI-Elemente an.
+- Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
+- Die neue blockweise Diagnoseübertragung ist durch JVM-Tests für Zerlegung, Prüfsummen und Wiederzusammensetzung abgedeckt; der reale Datenaustausch muss auf der gekoppelten Watch/Phone-Hardware geprüft werden.
+- CI-Kompilierung und Unit-Tests ersetzen keinen Gerätetest mit den konkreten Samsung-Firmwareständen.
+
+## 9. Empfohlener Hardware-Test nach dem nächsten Update
+
+1. Phone und Watch auf dieselbe neue Version aktualisieren.
+2. Auf beiden Geräten Benachrichtigungszugriff prüfen; auf der Watch zusätzlich Accessibility-Beobachtung aktivieren.
+3. Diagnoseaufzeichnung am Smartphone starten und warten, bis die Watch den Start bestätigt.
+4. Auf der Watch einen Samsung-Timer starten und prüfen, ob der Countdown auf dem Handy fortlaufend aktualisiert wird.
+5. Vom Handy aus Watch-Timer pausieren, fortsetzen und abbrechen; nach jedem Befehl tatsächlichen Timerzustand kontrollieren.
+6. Umgekehrt Watch-Befehle für den Handy-Timer testen.
+7. Diagnose stoppen, warten bis der Watch-Bericht vollständig empfangen und bestätigt wurde, und den gemeinsamen Bericht am Smartphone kopieren.
+8. Im Bericht auf `stop_received`, `chunk_transfer_started`, bestätigte Blocknummern, `all_chunks_acknowledged` und den endgültigen ACK achten.
+9. Den vollständigen Bericht zur Auswertung bereitstellen.
+
+## 10. Datenschutz und Sicherheitsnotizen
+
+- Notification Listener haben weitreichenden Zugriff auf Benachrichtigungsinhalte. Galaxy Timer Sync filtert die erfassten Timer-Benachrichtigungen auf die Samsung-Timer-Pakete.
+- Timerzustände und Diagnoseereignisse werden zwischen den gekoppelten Geräten über die Wear OS Data Layer übertragen.
+- Das Projekt enthält keinen eigenen Server-Upload für Timer- oder Diagnoseinhalte.
+- Die manuelle Updateprüfung verbindet sich mit der GitHub Releases API und lädt das passende APK aus dem GitHub-Release herunter.
+- Die APK-Installation bleibt von Android-Systembestätigung und der Berechtigung für Installationen aus der App abhängig.
+- Vor dem Teilen eines Diagnoseberichts ist zu prüfen, ob Gerätekennungen, Timertexte oder andere persönliche Angaben enthalten sind.
