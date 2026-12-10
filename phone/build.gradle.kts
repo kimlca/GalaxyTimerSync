@@ -41,4 +41,5 @@ android {
 
 dependencies {
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    testImplementation("junit:junit:4.13.2")
 }
