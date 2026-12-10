@@ -287,7 +287,7 @@ class MainActivity : Activity() {
             DiagnosticLog.isRecording(this) -> stopDiagnosticRecording()
             prefs.getBoolean("diagnostic_waiting_watch", false) &&
                 prefs.getString("watch_session_report", null).isNullOrBlank() ->
-                requestWatchFinalReportAgain()
+                requestWatchFinalReport(retry = true)
             else -> startDiagnosticRecording()
         }
     }
@@ -295,7 +295,7 @@ class MainActivity : Activity() {
     private fun startDiagnosticRecording() {
         val pendingReport = prefs.getString("watch_session_report", null)
         if (prefs.getBoolean("diagnostic_waiting_watch", false) && pendingReport.isNullOrBlank()) {
-            requestWatchFinalReportAgain()
+            requestWatchFinalReport(retry = true)
             Toast.makeText(this, "Die Watch-Antwort steht noch aus. Die Anforderung wird erneut gesendet.", Toast.LENGTH_LONG).show()
             return
         }
@@ -323,25 +323,28 @@ class MainActivity : Activity() {
         )
         DiagnosticLog.stop(this)
         prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
-        requestWatchFinalReportAgain(showToast = false)
+        requestWatchFinalReport(retry = false)
         refreshDiagnosticControls()
         Toast.makeText(this, "Aufzeichnung beendet – Watch-Abschlussbericht wird angefordert", Toast.LENGTH_LONG).show()
     }
 
-    private fun requestWatchFinalReportAgain(showToast: Boolean = true) {
+    /** Sends the stop request to the watch; [retry] marks a manual repeat by the user. */
+    private fun requestWatchFinalReport(retry: Boolean) {
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (sessionId.isBlank()) {
             Toast.makeText(this, "Keine aktive Diagnose-Sitzung gefunden.", Toast.LENGTH_LONG).show()
             return
         }
         prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
-        DiagnosticLog.record(
-            this, "phone", "Watch-Abschlussbericht erneut angefordert",
-            type = "diagnostic_transport", action = "stop", result = "retry_requested"
-        )
+        if (retry) {
+            DiagnosticLog.record(
+                this, "phone", "Watch-Abschlussbericht erneut angefordert",
+                type = "diagnostic_transport", action = "stop", result = "retry_requested"
+            )
+        }
         sendDiagnosticControl("stop", sessionId)
         refreshDiagnosticControls()
-        if (showToast) {
+        if (retry) {
             Toast.makeText(this, "Stopp-Anforderung erneut an die Watch gesendet.", Toast.LENGTH_LONG).show()
         }
     }

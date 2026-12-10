@@ -159,7 +159,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        val active = activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
+        val active = activeNotifications.orEmpty().filter { isTimerNotification(it) }
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         // Re-read notifications that are already active when the listener reconnects.
         active.forEach { onNotificationPosted(it) }
@@ -177,6 +177,8 @@ class TimerNotificationListener : NotificationListenerService() {
             if (candidate) recordEvent("Uhr-/Timer-Benachrichtigung aus unbekanntem Paket: ${sbn.packageName}, ID=${sbn.id}")
             return
         }
+        // The group summary next to the timer notification carries no timer state.
+        if (!isTimerNotification(sbn)) return
         val n = sbn.notification ?: return
         val actionLabels = mutableListOf<String>()
         val newActions = mutableMapOf<String, PendingIntent>()
@@ -280,10 +282,10 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (!isTimerPackage(sbn.packageName)) return
+        if (!isTimerNotification(sbn)) return
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
         val remaining = activeNotifications.orEmpty()
-            .filter { it.key != sbn.key && isTimerPackage(it.packageName) }
+            .filter { it.key != sbn.key && isTimerNotification(it) }
         if (remaining.isNotEmpty()) {
             remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
             return
@@ -506,6 +508,15 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun isTimerPackage(name: String) = name in SyncProtocol.TIMER_PACKAGES
+
+    private fun isTimerNotification(sbn: StatusBarNotification): Boolean {
+        if (!isTimerPackage(sbn.packageName)) return false
+        val n = sbn.notification ?: return false
+        return !TimerStateLogic.isEmptyGroupSummary(
+            isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+            actionCount = n.actions?.size ?: 0
+        )
+    }
     private fun matches(command: String, label: String): Boolean =
         TimerStateLogic.matchesCommand(command, label)
 }

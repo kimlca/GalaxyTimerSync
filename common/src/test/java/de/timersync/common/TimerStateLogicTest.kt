@@ -134,4 +134,11 @@ class TimerStateLogicTest {
         assertEquals("1:02:03", TimerStateLogic.formatDuration(3_723_000L))
         assertEquals("00:00", TimerStateLogic.formatDuration(-5L))
     }
+
+    @Test
+    fun ignoresOnlyGroupSummariesWithoutActions() {
+        assertEquals(true, TimerStateLogic.isEmptyGroupSummary(isGroupSummary = true, actionCount = 0))
+        assertEquals(false, TimerStateLogic.isEmptyGroupSummary(isGroupSummary = true, actionCount = 2))
+        assertEquals(false, TimerStateLogic.isEmptyGroupSummary(isGroupSummary = false, actionCount = 0))
+    }
 }

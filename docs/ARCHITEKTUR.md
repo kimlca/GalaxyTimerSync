@@ -86,7 +86,9 @@ sequenceDiagram
 (`Notification.when` ist das Ziel als Wanduhrzeit) oder aus Samsungs Zusatztext
 `android.ongoingActivityNoti.secondaryInfo` (z. B. `24 Min. 47 Sek.`). Den Laufstatus leitet
 die App aus den angebotenen Aktionen ab: Pause vorhanden bedeutet „läuft“, Fortsetzen vorhanden
-bedeutet „pausiert“.
+bedeutet „pausiert“. Samsung Clock veröffentlicht zusätzlich eine Gruppenzusammenfassung
+(eigene ID, ohne Aktionen und ohne Restzeit). Sie wird ignoriert, damit sie den Zustand der
+eigentlichen Timer-Benachrichtigung nicht überschreibt.
 
 **Watch.** Die Benachrichtigung enthält in `customDisplayBundle/nowBarData` unter anderem
 `cardChronometerIsRunning` und einen RemoteViews-Chronometer, dessen Basis eine

@@ -17,10 +17,23 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - Watch lädt Updates über WLAN, wenn ein gespeichertes Netz verfügbar ist, statt über den
   langsamen Bluetooth-Proxy des Handys; ohne WLAN wie bisher über die Handyverbindung.
 
+- Neues App-Symbol für Handy und Watch: flache Stoppuhr in Blau mit oranger Restzeit, als
+  Adaptive Icon mit Variante für Designsymbole.
+
 ### Geändert
 
 - Ein zweiter Tipp auf „Nach Updates suchen“ startet keine parallele Prüfung mehr.
 - Ein unvollständiger Download wird erkannt und nicht installiert.
+- Kompakter Diagnosebericht kürzt Ereignistexte erst nach 110 statt 75 Zeichen, damit der
+  Status in der Zeile „Timer-Benachrichtigung erfasst“ lesbar bleibt.
+- Die erste Stopp-Anforderung an die Watch erscheint im Bericht nicht mehr als „erneut
+  angefordert“.
+
+### Behoben
+
+- Handy: Die Gruppenzusammenfassung von Samsung Clock (ohne Aktionen) wurde wie ein Timer
+  behandelt. Dadurch erhielt die Watch kurzzeitig `Status=unknown`, und je nach Reihenfolge
+  konnte die Zusammenfassung den richtigen Zustand überschreiben.
 
 ## [0.1.10] – 2026-12-10
 

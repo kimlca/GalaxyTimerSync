@@ -21,6 +21,15 @@ object TimerStateLogic {
     }
 
     /**
+     * Samsung Clock posts a group summary next to the actual timer notification.
+     * The summary carries neither actions nor a countdown, so treating it as a
+     * timer would publish a bogus "unknown" state. Summaries that do carry
+     * actions are kept, in case an app posts its only notification as a summary.
+     */
+    fun isEmptyGroupSummary(isGroupSummary: Boolean, actionCount: Int): Boolean =
+        isGroupSummary && actionCount == 0
+
+    /**
      * Infers whether the Samsung timer is running from its mutually exclusive
      * notification actions: a Pause action means running, a Resume action means
      * paused. Returns null if neither or both are present.

@@ -191,7 +191,8 @@ object DiagnosticReport {
         val type = event.optString("type").ifBlank { "event" }
         val action = event.optString("action").ifBlank { "-" }
         val result = event.optString("result").ifBlank { "-" }
-        val message = event.optString("event").replace(Regex("\\s+"), " ").take(75)
+        // Long enough for the capture line incl. "Status=…"; the compact report stays readable.
+        val message = event.optString("event").replace(Regex("\\s+"), " ").take(110)
         val detail = event.optString("detail").replace(Regex("\\s+"), " ").take(100)
         val repeat = event.optInt("repeat", 1)
         return "$clock $device/$type $action $result | $message" +

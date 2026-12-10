@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher icon palette: flat blue body with an orange time segment. -->
+    <color name="ic_launcher_background">#1A56DB</color>
+    <color name="ic_launcher_bezel">#3D74EE</color>
+    <color name="ic_launcher_face">#FFFFFF</color>
+    <color name="ic_launcher_accent">#FF6A13</color>
+    <color name="ic_launcher_hand">#0F2A6B</color>
+</resources>
