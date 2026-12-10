@@ -74,9 +74,14 @@ object DiagnosticReport {
                     "accessibility=${okOrMissing(watchReport?.optBoolean("accessibilityObserverEnabled") == true)}"
             )
             appendLine("Clock sync: ${if (clock.uncertaintyMs >= 0L) "${clock.offsetPhoneMinusWatchMs}ms +/- ${clock.uncertaintyMs}ms" else "unavailable"}")
-            val watchDropped = (watchReport?.optInt("eventsDropped", 0) ?: 0) +
-                (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)
-            appendLine("Dropped: phone=${input.phoneEventsDropped}, watch=$watchDropped")
+            // Dropped = lost because the session buffer overflowed. Events the watch left
+            // out of the size-limited report are not lost and are listed separately.
+            val watchDropped = watchReport?.optInt("eventsDropped", 0) ?: 0
+            val watchNotSent = watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0
+            appendLine(
+                "Dropped: phone=${input.phoneEventsDropped}, watch=$watchDropped" +
+                    if (watchNotSent > 0) " | Watch: $watchNotSent older events not sent" else ""
+            )
             appendLine()
             appendLine("TIMERS")
             appendLine(timerSummary(input.phoneTimerState, "Phone", input.nowEpochMs))

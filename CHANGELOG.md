@@ -26,11 +26,18 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - Ein unvollständiger Download wird erkannt und nicht installiert.
 - Kompakter Diagnosebericht kürzt Ereignistexte erst nach 110 statt 75 Zeichen, damit der
   Status in der Zeile „Timer-Benachrichtigung erfasst“ lesbar bleibt.
+- `Dropped` im Bericht zählt nur noch tatsächlich verlorene Ereignisse. Dass die Watch nur
+  ihre neuesten 40 Ereignisse überträgt, steht getrennt dahinter („older events not sent“).
 - Die erste Stopp-Anforderung an die Watch erscheint im Bericht nicht mehr als „erneut
   angefordert“.
 
 ### Behoben
 
+- Watch: Befehle vom Handy wurden oft als `no_state_change_observed` gemeldet, obwohl der
+  Timer reagiert hatte. Die Prüfung wertete nur die Samsung-Benachrichtigung aus, die nach
+  „Fortsetzen“ häufig nicht aktualisiert wird; jetzt zählt auch die vom Accessibility-Dienst
+  beobachtete Timer-Oberfläche. Ein schnell folgender Befehl beendet die laufende Prüfung
+  sichtbar als `superseded`.
 - Handy: Die Gruppenzusammenfassung von Samsung Clock (ohne Aktionen) wurde wie ein Timer
   behandelt. Dadurch erhielt die Watch kurzzeitig `Status=unknown`, und je nach Reihenfolge
   konnte die Zusammenfassung den richtigen Zustand überschreiben.

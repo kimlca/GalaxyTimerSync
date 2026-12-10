@@ -120,6 +120,34 @@ class DiagnosticReportTest {
     }
 
     @Test
+    fun droppedCountsOnlyLostEventsAndNamesUnsentOnesSeparately() {
+        val watchReport = JSONObject()
+            .put("sessionId", "phone-1")
+            .put("eventsDropped", 0)
+            .put("eventsTruncatedForTransfer", 7)
+            .put("events", JSONArray())
+        val report = DiagnosticReport.build(
+            DiagnosticReport.Input(
+                sessionId = "phone-1",
+                phoneEvents = JSONArray(),
+                watchReport = watchReport,
+                phoneDevice = "SM-S000",
+                phoneAndroid = "15/35",
+                phoneAppVersion = "0.1.10 (11)",
+                phoneNotificationAccess = true,
+                phoneEventsDropped = 0,
+                phoneTimerState = null,
+                watchTimerState = null,
+                clockSync = DiagnosticReport.ClockSync(),
+                nowEpochMs = 0L,
+                formatTime = { "12:00:00" }
+            )
+        )
+
+        assertTrue(report.contains("Dropped: phone=0, watch=0 | Watch: 7 older events not sent"))
+    }
+
+    @Test
     fun reportKeepsOnlyTheNewestEvents() {
         val events = JSONArray()
         repeat(DiagnosticReport.MAX_EVENTS + 5) { events.put(event("phone", it + 1L, "event $it", time = it + 1L)) }

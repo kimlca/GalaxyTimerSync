@@ -124,7 +124,7 @@ EVENTS (max 40; UI countdown ticks omitted)
 | `Watch report` / `Session match` | `MISSING` oder `false`: Bericht fehlt bzw. Watch kannte die Sitzung nicht |
 | `… permissions` / `notification access` | `MISSING` erklärt fast immer fehlende Zustände |
 | `Clock sync` | `unavailable`: Start nicht bestätigt, Reihenfolge zwischen Geräten unsicher |
-| `Dropped` | > 0: Puffer übergelaufen, ältere Ereignisse fehlen |
+| `Dropped` | > 0: Sitzungspuffer übergelaufen, ältere Ereignisse fehlen. Der Zusatz „older events not sent“ ist kein Verlust: Die Watch sendet nur ihre neuesten 40 Ereignisse. |
 | `TIMERS` | Letzter bekannter Zustand beider Timer mit aktueller Restzeit |
 | Ereigniszeilen | `Zeit Gerät/Typ Aktion Ergebnis \| Text \| Detail [xN]`; `H` = Handy, `W` = Watch, `xN` = N gleiche Ereignisse hintereinander |
 
