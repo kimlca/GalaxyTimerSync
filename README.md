@@ -2,12 +2,12 @@
 
 Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-Apps** auf Smartphone und Galaxy Watch. Galaxy Timer Sync ersetzt weder Samsung Clock noch Samsung Watch Timer.
 
-**Aktueller Quellstand:** Version 0.1.9 · VersionCode 10  
+**Aktueller Quellstand:** Version 0.1.10 · VersionCode 11  
 **Status:** Entwicklungs-/Testversion. Die erfolgreiche CI-Kompilierung und Unit-Tests sind kein Ersatz für den Gerätetest auf einer gekoppelten Samsung-Uhr.
 
 ## Was die App derzeit macht
 
-- Liest Timer-Benachrichtigungen der Samsung-Pakete auf Phone und Watch.
+- Liest Timer-Benachrichtigungen der Samsung-Pakete auf Phone und Watch und erkennt laufende/pausierte Timer; ein pausierter Countdown bleibt in beiden Apps stehen.
 - Überträgt Timer-Zustände und Steuerbefehle über die Wear OS Data Layer.
 - Versucht Pause/Fortsetzen/Abbrechen über aktuell verfügbare Samsung-Benachrichtigungsaktionen bzw. erkannte Watch-RemoteViews-Aktionen auszulösen.
 - Beobachtet die originale Samsung-Timer-Oberfläche per Accessibility und liest den Countdown live aus; bei fehlenden Notification-Aktionen kann der Dienst die Timer-Ansicht bei Bedarf über den Benachrichtigungs-Intent öffnen und gezielt Pause/Fortsetzen/Abbrechen anklicken.
@@ -47,7 +47,7 @@ Die ausführliche technische Dokumentation, einschließlich Architektur, Datenfl
 gradle :phone:testDebugUnitTest :wear:testDebugUnitTest
 ```
 
-GitHub Actions führt dieselbe Verifikation über `.github/workflows/verify.yml` aus. Der Workflow kompiliert beide Module und führt die vorhandenen Unit-Tests aus, erstellt aber keine APKs.
+Beide Module haben JVM-Unit-Tests für die Android-unabhängige Timerlogik (`TimerStateLogic`, `TimerAccessibilityParser`). GitHub Actions führt dieselbe Verifikation über `.github/workflows/verify.yml` aus. Der Workflow kompiliert beide Module und führt die Unit-Tests aus, erstellt aber keine APKs.
 
 ## Release
 

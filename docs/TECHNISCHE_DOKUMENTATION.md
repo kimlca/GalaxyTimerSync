@@ -1,8 +1,8 @@
 # Galaxy Timer Sync – technische Dokumentation
 
 Stand dieser Dokumentation: 10.12.2026  
-Dokumentierter Quellstand: Branch `claude/diagnose-verschlanken` (vereinfachte Diagnoseübertragung, noch nicht auf Gerätehardware getestet)  
-App-Version im Quellstand: `0.1.9`, VersionCode `10`
+Dokumentierter Quellstand: Branch `claude/practical-bell-vqvpjd` (Pausenstatus/Restzeit auf dem Handy, ruhigere Diagnose; noch nicht auf Gerätehardware getestet)  
+App-Version im Quellstand: `0.1.10`, VersionCode `11`
 
 ## 1. Zweck und Projektstatus
 
@@ -28,13 +28,15 @@ Wichtige Quellcodedateien:
 - `phone/.../WearableConnectionListenerService.kt`: Empfang des Watch-Berichts und des Startstatus (Zeitabgleich), Wiederholung offener Steuerbefehle.
 - `phone/.../DiagnosticLog.kt`: SQLite-basierter Ereignisspeicher.
 - `phone/.../ReleaseUpdater.kt`: manuelle Prüfung und Installation neuer GitHub-Release-APKs.
+- `phone/.../TimerStateLogic.kt`: Android-unabhängige Timerlogik (Laufstatus aus Aktionen, Restzeit aus Chronometer bzw. Samsung-Text, eingefrorener Countdown bei Pause, Befehlszuordnung); per JVM-Unit-Tests abgedeckt.
 
 ### Watch
 
 - `wear/.../MainActivity.kt`: Watch-Oberfläche, Verbindung, Timer-Steuerung, Updateprüfung und Accessibility-Status.
 - `wear/.../TimerNotificationListener.kt`: Notification Listener für den Samsung-Watch-Timer; liest unter anderem Samsungs `customDisplayBundle`, Chronometer- und RemoteViews-Informationen.
 - `wear/.../SamsungTimerAccessibilityService.kt`: beobachtet den Accessibility-Baum der originalen Samsung-Timer-Oberfläche und übermittelt lesbare Zustandsdaten.
-- `wear/.../TimerAccessibilityParser.kt`: wandelt deutsche/englische Countdown-Texte und einzelne Ziffern-Views in Millisekunden um.
+- `wear/.../TimerAccessibilityParser.kt`: wandelt deutsche/englische Countdown-Texte und einzelne Ziffern-Views in Millisekunden um, leitet den Laufstatus aus Pause-/Resume-Steuerelementen ab und bildet den Zustandsschlüssel für die gedrosselte Diagnose.
+- `wear/.../TimerStateLogic.kt`: Android-unabhängige Anzeige-/Befehlslogik der Watch (eingefrorener Countdown bei Pause, Befehlszuordnung).
 - `wear/.../WearableConnectionListenerService.kt`: Diagnosebefehle, kompakter Watch-Abschlussbericht, Einzelübertragung und Empfangsbestätigung.
 - `wear/.../DiagnosticLog.kt`: SQLite-basierter Ereignisspeicher auf der Watch.
 - `wear/.../ReleaseUpdater.kt`: manuelle Release-Prüfung und Installation der Watch-APK.
@@ -57,7 +59,13 @@ Die Watch liest zusätzlich Samsungs private `customDisplayBundle/nowBarData`-Da
 - `cardChronometerRemoteView` und `expandChronometerRemoteView`,
 - die Chronometer-Basiszeit und mögliche RemoteViews-Aktionskandidaten.
 
-Die Restzeit aus einem laufenden RemoteViews-Chronometer wird aus der Basiszeit und `SystemClock.elapsedRealtime()` berechnet. Die Accessibility-Beobachtung ist ein unabhängiger zusätzlicher Pfad, wenn die Timer-Oberfläche auf der Watch entsprechende UI-Ereignisse liefert.
+Die Restzeit aus einem laufenden RemoteViews-Chronometer wird aus der Basiszeit und `SystemClock.elapsedRealtime()` berechnet (die Basis eines `Chronometer`-Views ist eine elapsedRealtime-Zeit). Die Accessibility-Beobachtung ist ein unabhängiger zusätzlicher Pfad, wenn die Timer-Oberfläche auf der Watch entsprechende UI-Ereignisse liefert.
+
+Auf dem Smartphone gilt:
+
+- Restzeit: Bei einem Countdown-Chronometer der Benachrichtigung ist `Notification.when` das Ziel als Wanduhrzeit; die Restzeit ist daher `when − System.currentTimeMillis()`. (Bis 0.1.9 wurde fälschlich mit `elapsedRealtime()` gerechnet.) Ohne Chronometer wird Samsungs `secondaryInfo` gelesen, z. B. `24 Min. 47 Sek.` oder `1 Std. 5 Min.`.
+- Laufstatus: Samsung bietet entweder eine Pause-Aktion (Timer läuft) oder eine Fortsetzen-Aktion (Timer pausiert) an. Daraus setzt der Listener `status` (`running`/`paused`/`unknown`) und `timerChronometerRunning`. Sind keine oder beide Aktionen vorhanden, bleibt der Status `unknown`.
+- Anzeige: Ein pausierter Timer wird in Handy- und Watch-App mit eingefrorener Restzeit angezeigt, statt weiter herunterzuzählen.
 
 ### 3.2 Transport
 
@@ -91,6 +99,7 @@ Die aktuelle Auswertung:
 4. protokolliert Text, Content Description, View-ID, Bounds, Fokus-/Klickstatus und Accessibility-Aktionen,
 5. extrahiert die Timer-Zeit aus einer Beschreibung wie `24 Minute 47 Sekunde` oder aus getrennten Ziffern-Views,
 6. speichert den letzten Snapshot lokal; er geht gekürzt in den Watch-Abschlussbericht ein. Der Timerzustand selbst wird separat laufend ans Smartphone gesendet.
+7. schreibt nur dann ein Diagnoseereignis (`ui_state_changed`), wenn sich der sichtbare Zustand ändert: Fenster verfügbar, Timerstatus, Laufstatus, Timername oder die Menge der Steuerelemente. Reine Countdown-Ticks erzeugen keine Ereignisse mehr; bis 0.1.9 entstand bei geöffneter Timer-Oberfläche etwa ein Ereignis pro Sekunde, das die begrenzten Diagnosepuffer füllte.
 
 Für einen ausdrücklich vom Smartphone kommenden Timer-Befehl wird der aktuelle Accessibility-Baum zusätzlich nach dem passenden Pause-, Resume- oder Abbrechen-Element durchsucht. Der Klick wird auf dem UI-Thread des Accessibility-Dienstes ausgeführt. Ist kein passendes Fenster oder Steuerelement verfügbar, liefert der Dienst einen konkreten Fehlerstatus zurück, statt einen beliebigen Knoten anzuklicken.
 
@@ -106,7 +115,7 @@ Die Diagnose wird auf dem Smartphone gestartet. Dabei erhält die Sitzung eine e
 
 Beim Stoppen beendet das Smartphone seine Aufzeichnung und fordert den Watch-Abschlussbericht an. Die Watch hält den Transport-Ereignispuffer offen, bis die Empfangsbestätigung angekommen ist.
 
-Die Diagnose wird in SQLite gespeichert. Die Implementierung begrenzt den rollierenden Ereignisbestand auf 100, die Ereignisse je Sitzung auf 150 und hält maximal zwei Sitzungen vor. Überschriebene/verworfene Ereignisse werden gezählt. Erfolgreiche Übertragungen werden nicht protokolliert, nur Fehler; das Protokoll füllt sich dadurch nicht mit eigenem Transportrauschen.
+Die Diagnose wird in SQLite gespeichert. Die Implementierung begrenzt den rollierenden Ereignisbestand auf 100, die Ereignisse je Sitzung auf 150 und hält maximal zwei Sitzungen vor. Überschriebene/verworfene Ereignisse werden gezählt. Erfolgreiche Übertragungen werden nicht protokolliert, nur Fehler; das Protokoll füllt sich dadurch nicht mit eigenem Transportrauschen. Das gilt auch für die Timer-Zustandsübertragung: Das Handy protokolliert je Samsung-Benachrichtigung ein einziges Ereignis und die verbundene Watch nur bei einer Änderung. Die Watch protokolliert empfangene Handy-Zustände nur bei einem Statuswechsel.
 
 ### 5.2 Watch-Berichtstransport
 
@@ -129,7 +138,7 @@ Die Schaltfläche zum Kopieren befindet sich in der Smartphone-App. Der Bericht 
 - Geräte-, Android- und App-Versionen beider Geräte,
 - Berechtigungsstatus,
 - letzten Handy- und Watch-Timerzustand,
-- die letzten 40 relevanten Ereignisse beider Geräte in einer zeitlich sortierten Zeitleiste (aufeinanderfolgende gleiche Ereignisse zusammengefasst; erfolgreiche Accessibility-Snapshots ausgelassen),
+- die letzten 40 relevanten Ereignisse beider Geräte in einer zeitlich sortierten Zeitleiste (aufeinanderfolgende gleiche Ereignisse zusammengefasst; Accessibility-Zustandswechsel und -Fehler enthalten, reine Snapshots älterer Watch-Versionen ausgelassen),
 - Zeitabgleich und Unsicherheit,
 - Zahl verworfener Ereignisse.
 
@@ -178,7 +187,12 @@ gradle :phone:assembleDebug
 gradle :wear:assembleDebug
 ```
 
-Die Unit-Test-Aufgabe kompiliert beide App-Module und führt die vorhandenen JVM-Tests aus. Derzeit liegen die neu hinzugefügten Unit-Tests im Watch-Modul; das Phone-Modul hat noch keine eigenen Testklassen.
+Die Unit-Test-Aufgabe kompiliert beide App-Module und führt die vorhandenen JVM-Tests aus:
+
+- Phone: `TimerStateLogicTest` (Restzeit aus Chronometer und Samsung-Text, Laufstatus aus Aktionen, eingefrorener Countdown, Befehlszuordnung, Formatierung).
+- Watch: `TimerAccessibilityParserTest` (Countdown-Texte, Ziffern-Views, Laufstatus, Zustandsschlüssel der Diagnose) und `TimerStateLogicTest` (eingefrorener Countdown, Statusauswahl, Befehlszuordnung).
+
+Die Tests decken nur die Android-unabhängige Logik ab; Notification-Listener, Accessibility-Klicks und Data-Layer-Transport sind nicht automatisch getestet.
 
 Für die APK-Aufgaben ist die konfigurierte Signing-Umgebung erforderlich: Keystore unter `signing/release.jks` sowie `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` und `SIGNING_KEY_PASSWORD`.
 
@@ -208,6 +222,7 @@ Das Release-Request-Flag bleibt nach einem erfolgreichen Release aktiviert. Dahe
 - Accessibility-Steuerung setzt voraus, dass Samsung die Timer-Oberfläche und die passenden Steuerelemente im aktiven Accessibility-Fenster bereitstellt. Samsung kann Ressourcen-IDs oder Beschriftungen mit Firmware-Updates ändern.
 - Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
 - Die vereinfachte Diagnoseübertragung (Einzelnachricht mit Bestätigung) ist nicht durch automatische Tests abgedeckt; der reale Datenaustausch muss auf der gekoppelten Watch/Phone-Hardware geprüft werden.
+- Der Handy-Laufstatus wird aus den Beschriftungen der Samsung-Benachrichtigungsaktionen abgeleitet (Pause bzw. Fortsetzen/Weiter/Resume). Andere Beschriftungen ergeben den Status `unknown`.
 - CI-Kompilierung und Unit-Tests ersetzen keinen Gerätetest mit den konkreten Samsung-Firmwareständen.
 
 ## 9. Empfohlener Hardware-Test nach dem nächsten Update
@@ -216,11 +231,12 @@ Das Release-Request-Flag bleibt nach einem erfolgreichen Release aktiviert. Dahe
 2. Auf beiden Geräten Benachrichtigungszugriff prüfen; auf der Watch zusätzlich Accessibility-Beobachtung aktivieren.
 3. Diagnoseaufzeichnung am Smartphone starten und warten, bis die Watch den Start bestätigt.
 4. Auf der Watch einen Samsung-Timer starten und prüfen, ob der Countdown auf dem Handy fortlaufend aktualisiert wird.
-5. Vom Handy aus Watch-Timer pausieren, fortsetzen und abbrechen; nach jedem Befehl tatsächlichen Timerzustand kontrollieren.
-6. Umgekehrt Watch-Befehle für den Handy-Timer testen.
-7. Diagnose stoppen, warten bis der Watch-Bericht angekommen ist (Statustext in der Smartphone-App), und den gemeinsamen Bericht am Smartphone kopieren.
-8. Im Bericht auf `Watch report: OK`, `Session match: true` und die Zeile `Clock sync` achten; fehlt der Watch-Bericht, hilft „Watch-Bericht erneut anfordern“.
-9. Den vollständigen Bericht zur Auswertung bereitstellen.
+5. Auf dem Handy einen Samsung-Timer starten, in der Samsung-App pausieren und prüfen, ob Handy- und Watch-App „pausiert“ mit stehender Restzeit anzeigen; danach fortsetzen.
+6. Vom Handy aus Watch-Timer pausieren, fortsetzen und abbrechen; nach jedem Befehl tatsächlichen Timerzustand kontrollieren.
+7. Umgekehrt Watch-Befehle für den Handy-Timer testen.
+8. Diagnose stoppen, warten bis der Watch-Bericht angekommen ist (Statustext in der Smartphone-App), und den gemeinsamen Bericht am Smartphone kopieren.
+9. Im Bericht auf `Watch report: OK`, `Session match: true` und die Zeile `Clock sync` achten; fehlt der Watch-Bericht, hilft „Watch-Bericht erneut anfordern“. Die Zeitleiste sollte jetzt Steuerereignisse statt sekündlicher Accessibility-Snapshots zeigen.
+10. Den vollständigen Bericht zur Auswertung bereitstellen.
 
 ## 10. Datenschutz und Sicherheitsnotizen
 
