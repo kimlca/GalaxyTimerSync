@@ -714,7 +714,6 @@ class MainActivity : Activity() {
             }
             if (json.optBoolean("timerChronometerViewAvailable")) addCardLine(card, "Chronometer-Ansicht erkannt", 11f, muted)
             if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
-            val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val capturedAt = json.optLong("capturedAtEpochMs", 0L)
             if (remainingAtCapture >= 0L && capturedAt > 0L) {
                 val remainingView = TextView(this).apply {
