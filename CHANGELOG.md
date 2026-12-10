@@ -10,6 +10,18 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Fortschrittsanzeige beim Update-Download auf Handy und Watch (Balken, Prozent und MB).
+  Der Bildschirm bleibt währenddessen an.
+- Watch lädt Updates über WLAN, wenn ein gespeichertes Netz verfügbar ist, statt über den
+  langsamen Bluetooth-Proxy des Handys; ohne WLAN wie bisher über die Handyverbindung.
+
+### Geändert
+
+- Ein zweiter Tipp auf „Nach Updates suchen“ startet keine parallele Prüfung mehr.
+- Ein unvollständiger Download wird erkannt und nicht installiert.
+
 ## [0.1.10] – 2026-12-10
 
 > Phone und Watch müssen beide auf 0.1.10 aktualisiert werden: Die Diagnoseübertragung

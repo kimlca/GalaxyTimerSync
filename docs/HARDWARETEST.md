@@ -62,6 +62,9 @@ Handy-Timer läuft.
 | # | Schritt | Erwartung |
 |---|---|---|
 | E1 | „Nach Updates suchen“ bei aktueller Version | „Du hast bereits die aktuelle Version“ ohne Download |
+| E2 | Watch mit WLAN in Reichweite: Update auf eine neuere Version | Status nennt „über WLAN“; Fortschrittsbalken und Prozent laufen bis 100 %; Bildschirm bleibt an; danach Installationsdialog |
+| E3 | Watch-WLAN aus: Update | Nach höchstens 10 s „über die Handyverbindung (kein WLAN verfügbar)“; Download läuft trotzdem mit Fortschritt |
+| E4 | Handy: Update auf eine neuere Version | Fortschrittsbalken und Prozent, danach Installationsdialog |
 
 ## Ergebnis festhalten
 

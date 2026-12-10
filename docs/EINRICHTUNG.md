@@ -35,7 +35,9 @@ adb install watch-0.1.10.apk
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android
 bestätigt jede Installation; die erste Updateprüfung fragt nach der Erlaubnis, Apps aus Galaxy
-Timer Sync zu installieren.
+Timer Sync zu installieren. Während des Downloads zeigen beide Apps einen Fortschrittsbalken.
+Die Watch lädt über WLAN, wenn ein gespeichertes Netz in Reichweite ist, sonst über die
+Handyverbindung; das dauert spürbar länger.
 
 ## 2. Berechtigungen
 
@@ -97,6 +99,7 @@ ausdrücklichen Befehl vom Handy auf Pause, Fortsetzen oder Abbrechen.
 | Handy-Timer zeigt Status „unbekannt“ | Die Aktionsbeschriftungen der Samsung-Benachrichtigung wurden nicht erkannt (z. B. andere Systemsprache als Deutsch/Englisch). Diagnose aufzeichnen und Bericht prüfen (Zeile `Aktionen=`). |
 | Watch-Bericht fehlt | „Watch-Bericht erneut anfordern“ tippen, Watch entsperren und verbunden halten. |
 | Updateprüfung schlägt fehl | Internetverbindung des Geräts prüfen; GitHub begrenzt anonyme API-Anfragen auf 60 pro Stunde. |
+| Watch lädt nicht über WLAN | Die Statuszeile nennt den Weg („über WLAN“ bzw. „über die Handyverbindung“). WLAN auf der Watch einschalten und das Netz dort einmal speichern. |
 | Update „Installation fehlgeschlagen“ | APK mit anderer Signatur (z. B. eigener Debug-Build installiert): App deinstallieren und Release-APK neu installieren. |
 
 Lässt sich ein Problem nicht eingrenzen: Diagnose aufzeichnen und den Bericht wie in

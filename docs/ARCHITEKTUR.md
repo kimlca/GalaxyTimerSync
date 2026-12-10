@@ -41,7 +41,8 @@ GalaxyTimerSync/
 | `SyncProtocol` | Alle Namen, die beide Apps teilen: Data-Layer-Pfade, Samsung-Pakete, Preferences-Datei, Capability, Releases-URL |
 | `TimerStateLogic` | Android-unabhängige Timerlogik: Laufstatus aus Aktionsbeschriftungen, Restzeit aus Chronometer bzw. Samsung-Text, eingefrorener Countdown bei Pause, Befehlszuordnung, Formatierung |
 | `DiagnosticLog` | SQLite-Ereignisspeicher mit Rollpuffer und Diagnosesitzungen |
-| `ReleaseUpdater`, `UpdateInstallReceiver` | Manuelle Updateprüfung über GitHub Releases und Installation über `PackageInstaller` |
+| `ReleaseUpdater`, `UpdateInstallReceiver` | Manuelle Updateprüfung über GitHub Releases, Download mit Fortschritt (`DownloadProgress`, `showUpdateProgress`) und Installation über `PackageInstaller` |
+| `WifiNetwork` | Fordert für den Update-Download auf der Watch WLAN an, statt über den Bluetooth-Proxy des Handys zu laden |
 | `AppVersion` | Numerischer Versionsvergleich (`0.1.10` > `0.1.9`) |
 | `SystemSettings` | Prüft, ob Benachrichtigungszugriff bzw. Accessibility-Dienst aktiv sind |
 
@@ -138,7 +139,13 @@ Beschrieben in [DIAGNOSE.md](DIAGNOSE.md).
 - `MessageClient`-Callbacks laufen auf dem Main-Thread. Der Accessibility-Klick wird auf dem
   Main-Thread des Dienstes ausgeführt; aus anderen Threads wird er dorthin übergeben.
 - `DiagnosticLog` ist synchronisiert und schreibt in eine SQLite-Datenbank pro App.
-- `ReleaseUpdater` arbeitet auf einem eigenen Thread und meldet Ergebnisse auf dem UI-Thread.
+- `ReleaseUpdater` arbeitet auf einem eigenen Thread und meldet Status und Download-Fortschritt
+  auf dem UI-Thread. Es läuft immer nur eine Prüfung gleichzeitig. Während des Downloads bleibt
+  der Bildschirm an.
+- Auf der Watch fordert der Updater vor dem Download per `ConnectivityManager.requestNetwork` ein
+  WLAN-Netz an und wartet bis zu 10 s. Nur die Verbindungen des Updaters laufen darüber
+  (`Network.openConnection`); der Rest der App bleibt beim Standardnetz. Ist kein WLAN
+  verfügbar, lädt der Updater wie bisher über die Handyverbindung.
 
 ## 5. Gespeicherte Daten
 

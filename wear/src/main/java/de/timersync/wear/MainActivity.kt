@@ -2,7 +2,9 @@ package de.timersync.wear
 
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
+import de.timersync.common.DownloadProgress
 import de.timersync.common.ReleaseUpdater
+import de.timersync.common.showUpdateProgress
 import de.timersync.common.TimerStateLogic
 import de.timersync.common.SyncProtocol
 import android.app.Activity
@@ -14,7 +16,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
+import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.google.android.gms.wearable.Wearable
@@ -26,6 +30,16 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var state: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var updateProgress: ProgressBar
+    private val updateListener = object : ReleaseUpdater.Listener {
+        override fun onStatus(message: String) {
+            updateStatus.text = message
+        }
+
+        override fun onProgress(progress: DownloadProgress?) {
+            showUpdateProgress(updateProgress, progress)
+        }
+    }
     private lateinit var accessibilityStatus: TextView
     private lateinit var commandStatus: TextView
     private lateinit var prefs: SharedPreferences
@@ -71,10 +85,19 @@ class MainActivity : Activity() {
             setPadding(0, 10, 0, 6)
         }
         content.addView(updateStatus)
+        updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        content.addView(updateProgress, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         content.addView(Button(this).apply {
             text = "Nach Updates suchen"
             setOnClickListener {
-                ReleaseUpdater.check(this@MainActivity, "watch") { message -> updateStatus.text = message }
+                // Prefer Wi-Fi: the default route on the watch is usually the slow Bluetooth proxy.
+                ReleaseUpdater.check(this@MainActivity, "watch", preferWifi = true, listener = updateListener)
             }
         })
         content.addView(Button(this).apply {

@@ -60,6 +60,7 @@ Getestet wird die Android-unabhängige Logik mit JUnit 4 auf der JVM:
 |---|---|---|
 | `TimerStateLogicTest` | common | Restzeit aus Chronometer und Samsung-Text, Laufstatus aus Aktionen, eingefrorener Countdown, Befehlszuordnung, Formatierung |
 | `AppVersionTest` | common | Versionsvergleich für den Updater |
+| `DownloadProgressTest` | common | Prozentwert und Text der Download-Anzeige |
 | `DiagnosticReportTest` | phone | Zeitabgleich, Verdichtung und Format des kompakten Berichts |
 | `TimerAccessibilityParserTest` | wear | Countdown-Texte, Ziffern-Views, Laufstatus, Zustandsschlüssel der Diagnose |
 

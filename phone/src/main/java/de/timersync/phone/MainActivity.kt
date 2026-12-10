@@ -2,7 +2,9 @@ package de.timersync.phone
 
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
+import de.timersync.common.DownloadProgress
 import de.timersync.common.ReleaseUpdater
+import de.timersync.common.showUpdateProgress
 import de.timersync.common.TimerStateLogic
 import de.timersync.common.SyncProtocol
 import android.app.Activity
@@ -19,9 +21,11 @@ import android.os.Looper
 import android.os.Build
 import android.view.WindowInsets
 import android.provider.Settings
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -36,6 +40,16 @@ class MainActivity : Activity() {
     private lateinit var watchCard: LinearLayout
     private lateinit var debugView: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var updateProgress: ProgressBar
+    private val updateListener = object : ReleaseUpdater.Listener {
+        override fun onStatus(message: String) {
+            updateStatus.text = message
+        }
+
+        override fun onProgress(progress: DownloadProgress?) {
+            showUpdateProgress(updateProgress, progress)
+        }
+    }
     private lateinit var diagnosticStatus: TextView
     private lateinit var diagnosticButton: Button
     private lateinit var commandStatus: TextView
@@ -203,8 +217,13 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(4))
         }
         root.addView(updateStatus, matchWrap())
+        updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        root.addView(updateProgress, matchWrap())
         root.addView(actionButton("Nach Updates suchen") {
-            ReleaseUpdater.check(this, "phone") { message -> updateStatus.text = message }
+            ReleaseUpdater.check(this, "phone", preferWifi = false, listener = updateListener)
         })
 
         root.addView(Button(this).apply {
