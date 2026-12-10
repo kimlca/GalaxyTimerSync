@@ -216,8 +216,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         DiagnosticLog.record(
             this, "watch", "Samsung-Timer für Fernsteuerung geöffnet",
             type = "timer_control", action = normalized, result = "timer_launch_requested",
-            detail = "Startweg=$launchMethod; contentIntentFlags=" +
-                (contentIntent?.flags ?: -1) + "; warte auf das Accessibility-Fenster."
+            detail = "Startweg=$launchMethod; contentIntentVorhanden=" +
+                (contentIntent != null) + "; warte auf das Accessibility-Fenster."
         )
 
         var attempts = 0
