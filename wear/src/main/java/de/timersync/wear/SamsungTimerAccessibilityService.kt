@@ -2,6 +2,7 @@ package de.timersync.wear
 
 import android.accessibilityservice.AccessibilityService
 import android.app.PendingIntent
+import android.content.Intent
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -74,7 +75,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
          */
         fun performTimerControlAfterOpening(
             command: String,
-            contentIntent: PendingIntent,
+            contentIntent: PendingIntent?,
             callback: (JSONObject) -> Unit
         ): Boolean {
             val service = activeService ?: return false
@@ -183,24 +184,43 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
         pendingControlRunnable?.let { controlHandler.removeCallbacks(it) }
         val normalized = command.trim().lowercase()
-        runCatching { contentIntent.send() }.onFailure { error ->
-            callback(
-                JSONObject()
-                    .put("command", normalized)
-                    .put("status", "timer_content_intent_failed")
-                    .put("detail", "Samsung-Timer konnte über die Benachrichtigung nicht geöffnet werden: " +
-                        error.javaClass.simpleName + ": " + (error.message ?: ""))
-            )
-            return
+        var launchMethod = "notification_content_intent"
+        var fallbackLaunchError = ""
+        val contentIntentSent = contentIntent?.let { pendingIntent ->
+            runCatching { pendingIntent.send(); true }.getOrElse { error ->
+                fallbackLaunchError = error.javaClass.simpleName + ": " + (error.message ?: "")
+                false
+            }
+        } ?: false
+
+        var fallbackLaunchAttempted = !contentIntentSent
+        if (!contentIntentSent) {
+            val launch = launchSamsungTimerActivity()
+            if (!launch.first) {
+                val detail = "Notification contentIntent nicht verfügbar oder nicht sendbar. " +
+                    "Direkter App-Start fehlgeschlagen: " + launch.second +
+                    (if (fallbackLaunchError.isNotBlank()) "; contentIntent=" + fallbackLaunchError else "")
+                callback(
+                    JSONObject()
+                        .put("command", normalized)
+                        .put("status", "timer_launch_failed")
+                        .put("detail", detail)
+                )
+                return
+            }
+            launchMethod = "package_launch_intent"
+            fallbackLaunchError = ""
         }
 
         DiagnosticLog.record(
             this, "watch", "Samsung-Timer für Fernsteuerung geöffnet",
             type = "timer_control", action = normalized, result = "timer_launch_requested",
-            detail = "Notification contentIntent wurde gesendet; warte auf das Accessibility-Fenster."
+            detail = "Startweg=$launchMethod; contentIntentFlags=" +
+                (contentIntent?.flags ?: -1) + "; warte auf das Accessibility-Fenster."
         )
 
         var attempts = 0
+        val startedAt = SystemClock.elapsedRealtime()
         val task = object : Runnable {
             override fun run() {
                 val result = performTimerControlInternal(normalized)
@@ -210,7 +230,35 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                     "accessibility_control_not_found",
                     "accessibility_control_not_clickable"
                 )
-                if (retryable && attempts < 20) {
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+
+                // Some Samsung notification content PendingIntents are one-shot or
+                // only bring the app forward once. Retry via the package launcher
+                // when the timer window has not appeared after the first short wait.
+                if (retryable && !fallbackLaunchAttempted && elapsed >= 900L) {
+                    fallbackLaunchAttempted = true
+                    val launch = launchSamsungTimerActivity()
+                    if (launch.first) {
+                        launchMethod = "package_launch_intent_fallback"
+                        fallbackLaunchError = ""
+                        DiagnosticLog.record(
+                            this@SamsungTimerAccessibilityService, "watch",
+                            "Samsung-Timer erneut über die App-Startaktivität geöffnet",
+                            type = "timer_control", action = normalized, result = "package_launch_fallback",
+                            detail = "Notification contentIntent hat nach 900 ms kein Timer-Fenster bereitgestellt."
+                        )
+                    } else {
+                        fallbackLaunchError = launch.second
+                        DiagnosticLog.record(
+                            this@SamsungTimerAccessibilityService, "watch",
+                            "Direkter Samsung-Timer-App-Start fehlgeschlagen",
+                            type = "timer_control", action = normalized, result = "package_launch_failed",
+                            detail = launch.second
+                        )
+                    }
+                }
+
+                if (retryable && attempts < 24) {
                     attempts += 1
                     controlHandler.postDelayed(this, 250L)
                     return
@@ -222,17 +270,36 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                         JSONObject()
                             .put("command", normalized)
                             .put("status", "timer_window_open_timeout")
-                            .put("detail", "Samsung-Timer wurde geöffnet, aber das passende Steuerelement " +
-                                "war nach 5 Sekunden nicht verfügbar. Letzter Status=$status; " +
-                                result.optString("detail"))
+                            .put("launchMethod", launchMethod)
+                            .put("detail", "Samsung-Timer-Fenster wurde nicht rechtzeitig verfügbar. " +
+                                "Startweg=$launchMethod; letzter Status=$status; " +
+                                result.optString("detail") +
+                                (if (fallbackLaunchError.isNotBlank()) "; Startfehler=$fallbackLaunchError" else ""))
                     )
                 } else {
-                    callback(result)
+                    callback(result.put("launchMethod", launchMethod))
                 }
             }
         }
         pendingControlRunnable = task
         controlHandler.postDelayed(task, 350L)
+    }
+
+    private fun launchSamsungTimerActivity(): Pair<Boolean, String> {
+        val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
+            ?: return false to "Für $targetPackage wurde keine Launcher-Aktivität gefunden."
+
+        launchIntent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        )
+        return runCatching {
+            startActivity(launchIntent)
+            true to "Samsung-Timer-Launcher gestartet."
+        }.getOrElse { error ->
+            false to (error.javaClass.simpleName + ": " + (error.message ?: ""))
+        }
     }
 
     private fun performTimerControlInternal(command: String): JSONObject {
@@ -446,6 +513,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         var timerName = ""
         val timeParts = JSONObject()
         val numericTimeParts = mutableMapOf<String, String>()
+        val controlResourceNames = mutableListOf<String>()
         val controls = JSONArray()
         val focusableCandidates = JSONArray()
         val candidatePattern = Regex("pause|resume|stop|cancel|abbrechen|fortsetzen|start|reset|button|control", RegexOption.IGNORE_CASE)
@@ -464,6 +532,9 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                 timerName = text
             }
             val key = viewId.substringAfterLast('/').takeIf { it.isNotBlank() }
+            if (key != null && key in setOf("pause_btn", "resume_btn")) {
+                controlResourceNames += key
+            }
             if (key != null && (key.startsWith("timer_hour") ||
                     key.startsWith("timer_minute") || key.startsWith("timer_second"))) {
                 timeParts.put(key, text)
@@ -511,8 +582,17 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val remainingMs = TimerAccessibilityParser.parseRemainingDurationMs(
             runningDescription, numericTimeParts
         )
+        val runningState = TimerAccessibilityParser.parseRunningState(controlResourceNames)
+        val timerStatus = when {
+            remainingMs == 0L -> "finished"
+            runningState == true -> "running"
+            runningState == false -> "paused"
+            else -> "unknown"
+        }
         return JSONObject()
             .put("screen", "running_timer")
+            .put("timerStatus", timerStatus)
+            .put("timerChronometerRunning", runningState ?: JSONObject.NULL)
             .put("timerName", timerName)
             .put("countdownDescription", runningDescription)
             .put("remainingAtCaptureMs", remainingMs)
@@ -529,13 +609,34 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
     private fun sendTimerStateToPhone(timerUi: JSONObject, capturedAt: Long) {
         val remaining = timerUi.optLong("remainingAtCaptureMs", -1L)
-        if (remaining < 0L) return
+        val runningKnown = timerUi.has("timerChronometerRunning") &&
+            !timerUi.isNull("timerChronometerRunning")
+        if (!runningKnown) {
+            DiagnosticLog.record(
+                this, "watch", "Timer-Zustand nicht übertragen: Pause-/Fortsetzen-Schaltfläche nicht eindeutig erkannt",
+                type = "timer_sync", action = "accessibility_state", result = "running_state_unknown"
+            )
+            return
+        }
+        if (remaining < 0L) {
+            DiagnosticLog.record(
+                this, "watch", "Timer-Restzeit nicht übertragen: Countdown konnte nicht gelesen werden",
+                type = "timer_sync", action = "accessibility_state", result = "remaining_time_unavailable"
+            )
+            return
+        }
+        val running = timerUi.optBoolean("timerChronometerRunning")
+        val status = when {
+            remaining == 0L -> "finished"
+            running -> "running"
+            else -> "paused"
+        }
         val state = JSONObject()
             .put("source", "watch")
             .put("package", targetPackage)
-            .put("status", if (remaining > 0L) "running" else "finished")
+            .put("status", status)
             .put("timerDisplayText", timerUi.optString("timerName"))
-            .put("timerChronometerRunning", remaining > 0L)
+            .put("timerChronometerRunning", running)
             .put("remainingAtCaptureMs", remaining)
             .put("capturedAtEpochMs", capturedAt)
             .put("remainingSource", "accessibility_running_timer_layout")
