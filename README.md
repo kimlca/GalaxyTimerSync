@@ -2,7 +2,7 @@
 
 Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-Apps** auf Smartphone und Galaxy Watch. Galaxy Timer Sync ersetzt weder Samsung Clock noch Samsung Watch Timer.
 
-**Aktueller Quellstand:** Version 0.1.6 · VersionCode 7  
+**Aktueller Quellstand:** Version 0.1.8 · VersionCode 9  
 **Status:** Entwicklungs-/Testversion. Die erfolgreiche CI-Kompilierung und Unit-Tests sind kein Ersatz für den Gerätetest auf einer gekoppelten Samsung-Uhr.
 
 ## Was die App derzeit macht
@@ -10,7 +10,7 @@ Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-
 - Liest Timer-Benachrichtigungen der Samsung-Pakete auf Phone und Watch.
 - Überträgt Timer-Zustände und Steuerbefehle über die Wear OS Data Layer.
 - Versucht Pause/Fortsetzen/Abbrechen über aktuell verfügbare Samsung-Benachrichtigungsaktionen bzw. erkannte Watch-RemoteViews-Aktionen auszulösen.
-- Beobachtet auf der Watch optional die originale Samsung-Timer-Oberfläche per Accessibility, um Countdown-Informationen zusätzlich auszulesen.
+- Beobachtet die originale Samsung-Timer-Oberfläche per Accessibility und liest den Countdown live aus; bei fehlenden Notification-Aktionen kann der Dienst gezielt die Pause-/Fortsetzen-/Abbrechen-Schaltfläche anklicken.
 - Erstellt eine gemeinsame Diagnoseaufzeichnung auf dem Smartphone, einschließlich Watch-Ereignissen und bestätigter blockweiser Übertragung.
 - Prüft Updates auf Knopfdruck über GitHub Releases.
 
@@ -18,7 +18,7 @@ Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-
 
 - Bidirektionale Pause-/Fortsetzen-/Abbrechen-Steuerung muss auf der Zielhardware getestet werden.
 - Ein gesendeter Befehl ist nicht automatisch eine bestätigte Timeränderung.
-- Die Accessibility-Komponente beobachtet die Watch-Oberfläche nur; sie klickt keine Timer-Steuerungen an.
+- Die Accessibility-Komponente klickt ausschließlich eindeutig erkannte Timer-Steuerelemente der Samsung-Timer-App und nur als Fallback für einen expliziten Steuerbefehl.
 - Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
 
 ## Module
