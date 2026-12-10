@@ -1,38 +1,60 @@
-# Samsung Timer Sync — Prototype 0.1.0
+# Galaxy Timer Sync
 
-An experimental two-device bridge for the stock Samsung Clock/Timer notifications. It does not replace Samsung Timer.
+Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-Apps** auf Smartphone und Galaxy Watch. Galaxy Timer Sync ersetzt weder Samsung Clock noch Samsung Watch Timer.
 
-## Modules
-- `phone`: Android app + notification listener for the Samsung Clock package (`com.sec.android.app.clockpackage`).
-- `wear`: Wear OS app + notification listener for Samsung Watch Timer (`com.samsung.android.watch.timer`).
-- Both modules exchange timer notification snapshots and remote action commands over the Wear OS Data Layer.
+**Aktueller Quellstand:** Version 0.1.6 · VersionCode 7  
+**Status:** Entwicklungs-/Testversion. Die erfolgreiche CI-Kompilierung und Unit-Tests sind kein Ersatz für den Gerätetest auf einer gekoppelten Samsung-Uhr.
 
-## Important prototype limits
-This is an early diagnostic prototype, not a finished synchronizer.
+## Was die App derzeit macht
 
-1. It captures notification title/text/action labels and sends a snapshot to the paired device.
-2. It attempts to invoke the local Samsung notification action (`Pause`, `Fortsetzen`, `Abbrechen`) when a remote command arrives.
-3. It does not yet reliably parse Samsung's private chronometer RemoteViews payload. The referenced Watch Timer Bridge project documents a watch-specific path through `customDisplayBundle/cardChronometerRemoteView`; that implementation needs to be integrated and tested against the phone notification separately.
-4. It does not create/start a timer on the other device. Timer creation is not exposed by a documented public Samsung API.
-5. Notification action PendingIntents are only available while the corresponding notification is active and the listener process retains them. Android/Samsung may restrict or change these actions.
-6. The current command routing is a first test implementation and needs device-side validation, conflict handling, stale-state handling, and reliable peer selection before daily use.
+- Liest Timer-Benachrichtigungen der Samsung-Pakete auf Phone und Watch.
+- Überträgt Timer-Zustände und Steuerbefehle über die Wear OS Data Layer.
+- Versucht Pause/Fortsetzen/Abbrechen über aktuell verfügbare Samsung-Benachrichtigungsaktionen bzw. erkannte Watch-RemoteViews-Aktionen auszulösen.
+- Beobachtet auf der Watch optional die originale Samsung-Timer-Oberfläche per Accessibility, um Countdown-Informationen zusätzlich auszulesen.
+- Erstellt eine gemeinsame Diagnoseaufzeichnung auf dem Smartphone, einschließlich Watch-Ereignissen und bestätigter blockweiser Übertragung.
+- Prüft Updates auf Knopfdruck über GitHub Releases.
 
-## Build
-Open this directory in Android Studio (recent stable version) and allow Gradle sync. Build variants:
-- `:phone:assembleDebug`
-- `:wear:assembleDebug`
+## Noch nicht als zuverlässig bestätigt
 
-Or push to a GitHub repository and run the included Actions workflow. It uploads both debug APKs as a workflow artifact.
+- Bidirektionale Pause-/Fortsetzen-/Abbrechen-Steuerung muss auf der Zielhardware getestet werden.
+- Ein gesendeter Befehl ist nicht automatisch eine bestätigte Timeränderung.
+- Die Accessibility-Komponente beobachtet die Watch-Oberfläche nur; sie klickt keine Timer-Steuerungen an.
+- Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
 
-## Install/test order
-1. Install `phone-debug.apk` on the Android phone.
-2. Install `wear-debug.apk` on the Galaxy Watch using a Wear OS APK installer or ADB.
-3. Open each app and grant **Notification access** in system settings.
-4. Start a timer on one device and inspect the captured local/remote state in the app.
-5. Only after both listeners see the correct Samsung timer actions, test remote pause/resume/cancel.
+## Module
 
-## Privacy
-Notification access is powerful. This prototype filters immediately to the Samsung Clock and Samsung Watch Timer package names and does not upload data to a server. Wear Data Layer messages are exchanged with connected Wear OS devices. Review the code before granting access.
+- `phone/`: Smartphone-App, Samsung-Clock-NotificationListener, gemeinsame Diagnose, Updater.
+- `wear/`: Wear-OS-App, Samsung-Watch-Timer-NotificationListener, Accessibility-Beobachter, Watch-Diagnose, Updater.
 
-## License note
-The project is an independent prototype. It is not affiliated with Samsung or Google. The previously discussed Watch Timer Bridge repository is a separate MIT-licensed project and is not copied into this initial skeleton.
+## Dokumentation
+
+Die ausführliche technische Dokumentation, einschließlich Architektur, Datenfluss, Berechtigungen, Diagnoseprotokoll, Build-/Release-Prozess, bekannten Grenzen und Hardware-Testplan, liegt hier:
+
+- [Technische Dokumentation (Deutsch)](docs/TECHNISCHE_DOKUMENTATION.md)
+
+## Schnellstart
+
+1. Phone-APK auf dem Smartphone und Watch-APK auf der Galaxy Watch installieren.
+2. Auf beiden Geräten den Benachrichtigungszugriff für Galaxy Timer Sync aktivieren.
+3. Auf der Watch optional den Accessibility-Beobachter für die Timer-Oberfläche aktivieren.
+4. Beide Geräte gekoppelt und verbunden halten.
+5. Einen Timer in der jeweiligen originalen Samsung-App starten und zunächst nur Erkennung/Zustandsanzeige prüfen.
+6. Fernsteuerung erst danach schrittweise testen.
+
+## Tests
+
+```bash
+gradle :phone:testDebugUnitTest :wear:testDebugUnitTest
+```
+
+GitHub Actions führt dieselbe Verifikation über `.github/workflows/verify.yml` aus. Der Workflow kompiliert beide Module und führt die vorhandenen Unit-Tests aus, erstellt aber keine APKs.
+
+## Release
+
+Ein Release wird über eine Änderung von `.release-request.json` auf `main` ausgelöst. Der Build-Workflow prüft die Version, erstellt signierte Phone-/Watch-APKs und veröffentlicht sie als GitHub-Release. Details stehen in der technischen Dokumentation.
+
+## Datenschutz
+
+Die App benötigt Notification Listener-Zugriff und auf der Watch optional Accessibility-Zugriff. Erfasste Timer-/Diagnosedaten werden zwischen den gekoppelten Geräten über die Wear OS Data Layer übertragen; das Projekt lädt diese Inhalte nicht auf einen eigenen Server hoch. Diagnoseberichte können Geräte- und Timer-Metadaten enthalten und sollten vor dem Teilen geprüft werden.
+
+Das Projekt ist unabhängig und nicht mit Samsung oder Google verbunden.
