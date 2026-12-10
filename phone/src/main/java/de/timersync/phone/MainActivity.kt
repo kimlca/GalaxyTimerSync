@@ -449,6 +449,10 @@ class MainActivity : Activity() {
         val waiting = prefs.getBoolean("diagnostic_waiting_watch", false)
         val watchReport = prefs.getString("watch_session_report", null)
         val waitingForReport = waiting && watchReport.isNullOrBlank()
+        val watchTransport = runCatching {
+            prefs.getString("watch_diagnostic_status", null)?.let { JSONObject(it) }
+        }.getOrNull()
+        val watchTransportStage = watchTransport?.optString("status").orEmpty()
         diagnosticButton.text = when {
             recording -> "Aufzeichnung beenden"
             waitingForReport -> "Watch-Bericht erneut anfordern"
@@ -459,7 +463,13 @@ class MainActivity : Activity() {
         diagnosticStatus.text = when {
             recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
             recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
-            waitingForReport -> "Handy-Aufzeichnung beendet. Der Watch-Abschlussbericht fehlt noch. Tippe auf „Watch-Bericht erneut anfordern“, um den Stopp erneut zu übertragen."
+            waitingForReport && watchTransportStage == "stop_received" ->
+                "Die Watch hat den Stopp empfangen und erstellt den Abschlussbericht. Die Übertragung in bestätigten Teilen läuft."
+            waitingForReport && watchTransportStage == "report_created" ->
+                "Der Watch-Bericht wurde erstellt. Das Handy wartet auf die bestätigten Übertragungsteile."
+            waitingForReport && watchTransportStage == "report_too_large" ->
+                "Die Watch hat den Bericht erstellt, aber als zu groß gemeldet. Die Übertragung muss geprüft werden."
+            waitingForReport -> "Handy-Aufzeichnung beendet. Die Watch hat den Stopp noch nicht bestätigt. Tippe auf „Watch-Bericht erneut anfordern“, um ihn erneut zu senden."
             !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") != "confirmed" ->
                 "Watch-Bericht ist gespeichert; die endgültige Empfangsbestätigung steht noch aus."
             waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
@@ -519,6 +529,11 @@ class MainActivity : Activity() {
             (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)
         val clockUncertainty = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
         val clockOffset = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L)
+        val watchTransport = prefs.getString("watch_diagnostic_status", null)?.let {
+            runCatching { JSONObject(it) }.getOrNull()
+        }
+        val receivedChunks = prefs.getInt("watch_report_received_chunk_count", 0)
+        val receivedBytes = prefs.getInt("watch_report_received_bytes", 0)
         val warningEvents = timeline.filter { event ->
             val message = event.optString("event")
             val result = event.optString("result")
@@ -570,6 +585,12 @@ class MainActivity : Activity() {
             })
             appendLine("Watch-Ereignisquelle: " + watchReport?.optString("eventsSource", "unbekannt"))
             val ackStatus = prefs.getString("diagnostic_watch_ack_status", "not_sent")
+            appendLine("Watch-Transportstatus: " + (watchTransport?.optString("status") ?: "nicht empfangen"))
+            if (watchTransport != null) {
+                appendLine("Watch-Berichtsteile empfangen: " + watchTransport.optInt("eventCount", receivedChunks))
+                appendLine("Watch-Berichtgröße: " + watchTransport.optLong("reportBytes", receivedBytes.toLong()) + " Bytes")
+            }
+            if (receivedChunks > 0) appendLine("Dauerhaft gespeicherte Berichtsteile: $receivedChunks; Gesamtgröße: $receivedBytes Bytes")
             appendLine("Watch-Diagnose-ACK: " + when (ackStatus) {
                 "confirmed" -> "Watch hat den Empfangs-ACK gespeichert und dem Handy bestätigt"
                 "sent" -> "ACK gesendet; Bestätigung der Watch steht noch aus"
@@ -612,6 +633,9 @@ class MainActivity : Activity() {
             appendLine()
             appendLine("=== WATCH-TIMER (letzter Stand vom Handy) ===")
             appendLine(remote?.let { runCatching { JSONObject(it).toString(2) }.getOrDefault(it) } ?: "Keine Daten")
+            appendLine()
+            appendLine("=== WATCH-TRANSPORTSTATUS (TECHNISCHE DATEN) ===")
+            appendLine(watchTransport?.toString(2) ?: "Kein Watch-Transportstatus empfangen.")
             appendLine()
             appendLine("=== WATCH-ABSCHLUSSBERICHT (TECHNISCHE DATEN) ===")
             appendLine(watchReport?.toString(2) ?: "Nicht verfügbar – Verbindung oder Watch-App hat keinen Bericht geliefert.")
