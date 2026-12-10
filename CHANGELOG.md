@@ -38,6 +38,7 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - Einheitlicher App-Name „Galaxy Timer Sync“.
 - Release-APKs sind jetzt echte Release-Builds (bisher signierte Debug-Builds).
 - Gemeinsames Modul `:common` statt doppelter Klassen in Phone und Watch.
+- Build-Tools fest auf 35.0.0 (wie in CI installiert).
 
 ### Behoben
 

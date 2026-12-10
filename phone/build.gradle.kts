@@ -13,6 +13,7 @@ val releaseKeystore = rootProject.file("signing/release.jks")
 android {
     namespace = "de.timersync.phone"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     defaultConfig {
         // Phone and Watch app share one applicationId on purpose: the Wear OS

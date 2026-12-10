@@ -12,6 +12,10 @@
 Android Studio (Ladybug oder neuer) kann das Projekt direkt öffnen. Ohne Android Studio den
 SDK-Pfad in `local.properties` setzen (`sdk.dir=/pfad/zum/sdk`); die Datei wird nicht eingecheckt.
 
+Die Build-Tools-Version ist in allen Modulen auf `35.0.0` festgelegt (`buildToolsVersion`),
+damit lokale Umgebung, CI und Release dieselben Werkzeuge verwenden und das Android Gradle
+Plugin keine zusätzliche Version nachlädt.
+
 ## Projektstruktur
 
 ```
