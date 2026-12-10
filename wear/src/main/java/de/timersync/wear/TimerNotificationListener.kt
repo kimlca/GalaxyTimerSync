@@ -172,9 +172,6 @@ class TimerNotificationListener : NotificationListenerService() {
                     )
                     sendWatchDiagnostic()
                 }
-                "/diagnostics/control" -> {
-                    handleDiagnosticControl(message.sourceNodeId, String(message.data, Charsets.UTF_8))
-                }
             }
         }
         messageListener = listener
@@ -635,78 +632,6 @@ class TimerNotificationListener : NotificationListenerService() {
         )
     }
 
-    private fun handleDiagnosticControl(sourceNodeId: String, raw: String) {
-        val command = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        val operation = command.optString("operation")
-        val sessionId = command.optString("sessionId")
-        when (operation) {
-            "start" -> {
-                val alreadyRecording = DiagnosticLog.isRecording(this) && DiagnosticLog.sessionId(this) == sessionId
-                val buffered = if (alreadyRecording) {
-                    DiagnosticLog.sessionEvents(this).length()
-                } else {
-                    DiagnosticLog.start(this, sessionId)
-                }
-                if (!alreadyRecording) {
-                    recordEvent("Diagnoseaufzeichnung vom Handy gestartet; Vorpuffer=$buffered Ereignisse")
-                }
-                val watchEpochMs = System.currentTimeMillis()
-                val watchElapsedMs = SystemClock.elapsedRealtime()
-                sendToNode(
-                    sourceNodeId,
-                    "/diagnostics/watch/status",
-                    JSONObject()
-                        .put("sessionId", sessionId)
-                        .put("status", "recording")
-                        .put("bufferedEvents", buffered)
-                        .put("watchEpochMs", watchEpochMs)
-                        .put("watchElapsedRealtimeMs", watchElapsedMs)
-                        .put("time", watchEpochMs)
-                        .toString()
-                )
-            }
-            "stop" -> {
-                if (sessionId.isBlank()) return
-                val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
-                val cachedReport = prefs.getString("diagnostic_final_report", null)
-                if (cachedReport != null &&
-                    runCatching { JSONObject(cachedReport).optString("sessionId") == sessionId }.getOrDefault(false)) {
-                    recordEvent("Diagnose-Abschlussbericht erneut angefordert; gespeicherten Bericht sende ich erneut")
-                    sendFinalReport(cachedReport, sourceNodeId)
-                    return
-                }
-                val sessionMatched = DiagnosticLog.isRecording(this) &&
-                    sessionId == DiagnosticLog.sessionId(this)
-                val events = if (sessionMatched) {
-                    recordEvent("Diagnoseaufzeichnung vom Handy beendet")
-                    DiagnosticLog.stop(this)
-                } else {
-                    recordEvent("Stop-Befehl ohne passende Start-Sitzung; Watch-Puffer wird als Notfallbericht verwendet")
-                    val bufferedEvents = DiagnosticLog.recentEvents(this)
-                    bufferedEvents
-                }
-                val report = buildSessionReport(sessionId, events)
-                    .put("watchSessionMatched", sessionMatched)
-                    .put(
-                        "diagnosticNote",
-                        if (sessionMatched) "Watch hat die Sitzung regulär aufgezeichnet."
-                        else "Startbefehl kam nicht an oder Sitzungskennung passte nicht. Enthalten ist der begrenzte Watch-Ereignispuffer."
-                    )
-                    .put("eventsSource", if (sessionMatched) "diagnostic_session" else "rolling_buffer")
-                sendFinalReport(report.toString(), sourceNodeId)
-                sendToNode(
-                    sourceNodeId,
-                    "/diagnostics/watch/status",
-                    JSONObject()
-                        .put("sessionId", sessionId)
-                        .put("status", if (sessionMatched) "sent" else "sent_partial")
-                        .put("eventCount", events.length())
-                        .put("time", System.currentTimeMillis())
-                        .toString()
-                )
-            }
-        }
-    }
 
     private fun sendFinalReport(rawReport: String, targetNodeId: String? = null) {
         val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
