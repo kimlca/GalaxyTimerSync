@@ -17,11 +17,11 @@ android {
         create("persistent") {
             storeFile = rootProject.file("signing/release.jks")
             storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-                ?: throw GradleException("Missing SIGNING_STORE_PASSWORD")
+                ?: ""
             keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-                ?: throw GradleException("Missing SIGNING_KEY_ALIAS")
+                ?: ""
             keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-                ?: throw GradleException("Missing SIGNING_KEY_PASSWORD")
+                ?: ""
         }
     }
 
