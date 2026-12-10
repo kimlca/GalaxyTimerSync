@@ -261,8 +261,25 @@ class TimerNotificationListener : NotificationListenerService() {
         val extras = n.extras
         val customDisplay = extras.get("customDisplayBundle") as? Bundle
         val nowBarData = customDisplay?.get("nowBarData") as? Bundle
+        val accessibilitySnapshot = getSharedPreferences("sync", Context.MODE_PRIVATE)
+            .getString("accessibility_last_snapshot", null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val accessibilityTimerUi = accessibilitySnapshot?.optJSONObject("timerUi")
+        val accessibilityCapturedAt = accessibilityTimerUi?.optLong("capturedAtEpochMs", 0L) ?: 0L
+        val accessibilityAgeMs = System.currentTimeMillis() - accessibilityCapturedAt
+        val accessibilityStateKnown = accessibilityTimerUi != null &&
+            accessibilityTimerUi.has("timerChronometerRunning") &&
+            !accessibilityTimerUi.isNull("timerChronometerRunning")
+        val useFreshAccessibilityState = accessibilityStateKnown &&
+            accessibilityTimerUi!!.optLong("remainingAtCaptureMs", -1L) >= 0L &&
+            accessibilityAgeMs in 0L..5_000L
         val timerDisplayText = nowBarData?.get("cardContents")?.toString()?.trim().orEmpty()
-        val timerChronometerRunning = nowBarData?.getBoolean("cardChronometerIsRunning", false) ?: false
+            .ifBlank { if (useFreshAccessibilityState) accessibilityTimerUi?.optString("timerName").orEmpty() else "" }
+        val timerChronometerRunning = if (useFreshAccessibilityState) {
+            accessibilityTimerUi!!.optBoolean("timerChronometerRunning")
+        } else {
+            nowBarData?.getBoolean("cardChronometerIsRunning", false) ?: false
+        }
         val cardChronometerRemoteViews = nowBarData?.get("cardChronometerRemoteView") as? RemoteViews
         val expandChronometerRemoteViews = nowBarData?.get("expandChronometerRemoteView") as? RemoteViews
         val timerChronometerViewAvailable = cardChronometerRemoteViews != null
@@ -282,8 +299,14 @@ class TimerNotificationListener : NotificationListenerService() {
         } else if (System.currentTimeMillis() - actionsUpdatedAtEpochMs > 10 * 60 * 1000L) {
             actions.clear()
         }
-        val capturedAtEpochMs = System.currentTimeMillis()
-        val remainingAtCaptureMs = if (
+        val capturedAtEpochMs = if (useFreshAccessibilityState) {
+            accessibilityCapturedAt
+        } else {
+            System.currentTimeMillis()
+        }
+        val remainingAtCaptureMs = if (useFreshAccessibilityState) {
+            accessibilityTimerUi!!.optLong("remainingAtCaptureMs", -1L)
+        } else if (
             timerChronometerRunning &&
             timerChronometerBaseElapsedRealtime > SystemClock.elapsedRealtime()
         ) {
@@ -291,10 +314,16 @@ class TimerNotificationListener : NotificationListenerService() {
         } else {
             -1L
         }
-        val remainingSource = if (remainingAtCaptureMs >= 0L) {
-            "samsung_remoteviews_chronometer"
-        } else {
-            "unavailable"
+        val remainingSource = when {
+            useFreshAccessibilityState -> "accessibility_running_timer_layout"
+            remainingAtCaptureMs >= 0L -> "samsung_remoteviews_chronometer"
+            else -> "unavailable"
+        }
+        val timerStatus = when {
+            useFreshAccessibilityState && accessibilityTimerUi?.optString("timerStatus") == "finished" -> "finished"
+            useFreshAccessibilityState && !timerChronometerRunning -> "paused"
+            timerChronometerRunning -> "running"
+            else -> "unknown"
         }
         val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
         val extraValues = JSONObject()
@@ -318,6 +347,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("summaryText", extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT)?.toString().orEmpty())
             put("secondaryInfo", extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty())
             put("timerDisplayText", timerDisplayText)
+            put("timerStatus", timerStatus)
             put("timerChronometerRunning", timerChronometerRunning)
             put("timerChronometerViewAvailable", timerChronometerViewAvailable)
             put("timerExpandChronometerViewAvailable", timerExpandChronometerViewAvailable)
@@ -360,7 +390,11 @@ class TimerNotificationListener : NotificationListenerService() {
         }.toString()
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         verifyPendingCommandState(timerChronometerRunning)
-        recordEvent("Timer-Benachrichtigung erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; Restzeitquelle=$remainingSource")
+        recordEvent(
+            "Timer-Benachrichtigung erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
+                "Status=$timerStatus; Restzeitquelle=$remainingSource" +
+                (if (useFreshAccessibilityState) "; Accessibility-Status bevorzugt" else "")
+        )
         sendToPhone("/timer/state", compactTimerStateForTransport(data))
         sendWatchDiagnostic()
         Log.i(tag, "Samsung Timer notification captured: $data")
