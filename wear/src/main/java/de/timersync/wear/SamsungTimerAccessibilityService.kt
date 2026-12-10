@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -174,7 +175,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
     private fun openTimerThenControl(
         command: String,
-        contentIntent: PendingIntent,
+        contentIntent: PendingIntent?,
         callback: (JSONObject) -> Unit
     ) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
