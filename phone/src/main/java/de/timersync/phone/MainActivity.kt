@@ -587,7 +587,8 @@ class MainActivity : Activity() {
             val ackStatus = prefs.getString("diagnostic_watch_ack_status", "not_sent")
             appendLine("Watch-Transportstatus: " + (watchTransport?.optString("status") ?: "nicht empfangen"))
             if (watchTransport != null) {
-                appendLine("Watch-Berichtsteile empfangen: " + watchTransport.optInt("eventCount", receivedChunks))
+                appendLine("Ereignisse im Watch-Bericht: " + watchTransport.optInt("eventCount", -1))
+                appendLine("Angekündigte Übertragungsteile: " + watchTransport.optInt("chunkCount", -1))
                 appendLine("Watch-Berichtgröße: " + watchTransport.optLong("reportBytes", receivedBytes.toLong()) + " Bytes")
             }
             if (receivedChunks > 0) appendLine("Dauerhaft gespeicherte Berichtsteile: $receivedChunks; Gesamtgröße: $receivedBytes Bytes")
