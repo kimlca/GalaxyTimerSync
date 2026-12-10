@@ -2,6 +2,7 @@ package de.timersync.phone
 
 import android.os.SystemClock
 import android.util.Log
+import java.io.ByteArrayOutputStream
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
@@ -51,10 +52,226 @@ class WearableConnectionListenerService : WearableListenerService() {
         super.onMessageReceived(messageEvent)
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
+            "/diagnostics/watch/chunk" -> receiveWatchReportChunk(messageEvent.sourceNodeId, raw)
             "/diagnostics/watch/final" -> receiveWatchFinalReport(messageEvent.sourceNodeId, raw)
             "/diagnostics/watch/ack_confirmed" -> receiveWatchAckConfirmation(raw)
             "/diagnostics/watch/status" -> receiveWatchStatus(raw)
         }
+    }
+
+    private fun receiveWatchReportChunk(sourceNodeId: String, raw: String) {
+        val chunk = runCatching { JSONObject(raw) }.getOrNull()
+        if (chunk == null) {
+            DiagnosticLog.record(
+                this, "phone", "Ungültiger Watch-Berichtsteil empfangen",
+                type = "diagnostic_transport", action = "report_chunk", result = "invalid_json"
+            )
+            return
+        }
+
+        val sessionId = chunk.optString("sessionId")
+        val transferId = chunk.optString("transferId")
+        val index = chunk.optInt("index", -1)
+        val total = chunk.optInt("total", 0)
+        val reportSha = chunk.optString("reportSha256")
+        val chunkSha = chunk.optString("chunkSha256")
+        val payload = chunk.optString("payloadBase64")
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val currentSession = prefs.getString("diagnostic_session_id", "").orEmpty()
+
+        if (sessionId.isBlank() || sessionId != currentSession ||
+            transferId.isBlank() || reportSha.isBlank() ||
+            total !in 1..DiagnosticReportChunkCodec.MAX_CHUNKS ||
+            index !in 0 until total || payload.isBlank() ||
+            payload.length > 16 * 1024) {
+            DiagnosticLog.record(
+                this, "phone", "Watch-Berichtsteil wegen ungültiger Sitzung oder Metadaten verworfen",
+                type = "diagnostic_transport", action = "report_chunk", result = "invalid_metadata",
+                detail = "session=$sessionId; index=$index; total=$total"
+            )
+            return
+        }
+
+        val decoded = DiagnosticReportChunkCodec.decodeAndVerifyChunk(payload, chunkSha)
+        if (decoded == null || decoded.size > DiagnosticReportChunkCodec.CHUNK_BYTES) {
+            DiagnosticLog.record(
+                this, "phone", "Prüfsumme eines Watch-Berichtsteils stimmt nicht",
+                type = "diagnostic_transport", action = "report_chunk", result = "chunk_checksum_failed",
+                detail = "transferId=$transferId; index=$index"
+            )
+            sendChunkAcknowledgement(
+                sourceNodeId, sessionId, transferId, index, "checksum_failed"
+            )
+            return
+        }
+
+        val metaKey = "watch_report_transfer_meta_${sessionId}_${transferId}"
+        val chunkPrefix = "watch_report_chunk_${sessionId}_${transferId}_"
+        val oldMeta = prefs.getString(metaKey, null)?.let {
+            runCatching { JSONObject(it) }.getOrNull()
+        }
+        if (oldMeta != null &&
+            (oldMeta.optInt("total") != total || oldMeta.optString("reportSha256") != reportSha)) {
+            DiagnosticLog.record(
+                this, "phone", "Widersprüchliche Metadaten für Watch-Berichtstransfer erkannt",
+                type = "diagnostic_transport", action = "report_chunk", result = "metadata_mismatch"
+            )
+            return
+        }
+
+        val chunkKey = chunkPrefix + index
+        val stored = prefs.edit()
+            .putString(metaKey, JSONObject()
+                .put("sessionId", sessionId)
+                .put("transferId", transferId)
+                .put("total", total)
+                .put("reportSha256", reportSha)
+                .toString())
+            .putString(chunkKey, payload)
+            .commit()
+        if (!stored) {
+            DiagnosticLog.record(
+                this, "phone", "Watch-Berichtsteil konnte nicht dauerhaft gespeichert werden",
+                type = "diagnostic_transport", action = "report_chunk", result = "persist_failed",
+                detail = "transferId=$transferId; index=$index"
+            )
+            return
+        }
+
+        sendChunkAcknowledgement(sourceNodeId, sessionId, transferId, index, "received")
+        DiagnosticLog.record(
+            this, "phone", "Watch-Berichtsteil gespeichert",
+            type = "diagnostic_transport", action = "report_chunk", result = "persisted",
+            detail = "transferId=$transferId; index=$index; total=$total; bytes=${decoded.size}"
+        )
+
+        val encodedParts = (0 until total).map { partIndex ->
+            prefs.getString(chunkPrefix + partIndex, null)
+        }
+        if (encodedParts.any { it.isNullOrBlank() }) return
+
+        val decodedParts = encodedParts.mapIndexed { partIndex, encoded ->
+            val partPacket = if (partIndex == index) chunk else null
+            val bytes = runCatching {
+                java.util.Base64.getDecoder().decode(encoded)
+            }.getOrNull()
+            bytes
+        }
+        if (decodedParts.any { it == null || it.size > DiagnosticReportChunkCodec.CHUNK_BYTES }) {
+            DiagnosticLog.record(
+                this, "phone", "Gespeicherte Watch-Berichtsteile konnten nicht vollständig gelesen werden",
+                type = "diagnostic_transport", action = "report_chunk", result = "stored_chunk_invalid"
+            )
+            return
+        }
+
+        val reportBytes = DiagnosticReportChunkCodec.assembleAndVerify(
+            decodedParts.filterNotNull(), reportSha
+        )
+        if (reportBytes == null) {
+            DiagnosticLog.record(
+                this, "phone", "Gesamtprüfsumme des Watch-Berichts stimmt nicht",
+                type = "diagnostic_transport", action = "final_report", result = "report_checksum_failed",
+                detail = "transferId=$transferId; chunks=$total"
+            )
+            for (partIndex in 0 until total) {
+                sendChunkAcknowledgement(
+                    sourceNodeId, sessionId, transferId, partIndex, "checksum_failed"
+                )
+            }
+            return
+        }
+
+        val reportRaw = String(reportBytes, Charsets.UTF_8)
+        val report = runCatching { JSONObject(reportRaw) }.getOrNull()
+        if (report == null || report.optString("sessionId") != sessionId) {
+            DiagnosticLog.record(
+                this, "phone", "Zusammengesetzter Watch-Bericht hat ungültige Sitzung oder JSON",
+                type = "diagnostic_transport", action = "final_report", result = "invalid_report"
+            )
+            return
+        }
+
+        val alreadyConfirmed = prefs.getString("diagnostic_watch_ack_status", "") == "confirmed"
+        val finalStored = prefs.edit()
+            .putString("watch_session_report", reportRaw)
+            .putBoolean("diagnostic_waiting_watch", false)
+            .putBoolean("diagnostic_watch_start_pending", false)
+            .putString("diagnostic_watch_ack_status", if (alreadyConfirmed) "confirmed" else "pending")
+            .putInt("watch_report_received_chunk_count", total)
+            .putInt("watch_report_received_bytes", reportBytes.size)
+            .commit()
+        if (!finalStored) {
+            DiagnosticLog.record(
+                this, "phone", "Zusammengesetzter Watch-Abschlussbericht konnte nicht gespeichert werden",
+                type = "diagnostic_transport", action = "final_report", result = "persist_failed"
+            )
+            return
+        }
+
+        // All chunks and the complete report are now on disk. Only now send the final report ACK.
+        val ack = JSONObject()
+            .put("sessionId", sessionId)
+            .put("status", "received")
+            .put("phoneReceivedAtEpochMs", System.currentTimeMillis())
+            .put("reportBytes", reportBytes.size)
+            .put("transferId", transferId)
+            .put("chunkCount", total)
+            .toString()
+        Wearable.getMessageClient(this)
+            .sendMessage(sourceNodeId, "/diagnostics/watch/ack", ack.toByteArray(Charsets.UTF_8))
+            .addOnSuccessListener {
+                if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
+                    prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
+                }
+                DiagnosticLog.record(
+                    this, "phone", "Vollständiger Watch-Bericht gespeichert; finaler ACK gesendet",
+                    type = "diagnostic_transport", action = "final_report_ack", result = "sent",
+                    detail = "transferId=$transferId; chunks=$total; bytes=${reportBytes.size}"
+                )
+            }
+            .addOnFailureListener { error ->
+                if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
+                    prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
+                }
+                DiagnosticLog.record(
+                    this, "phone", "Finaler Watch-Bericht-ACK fehlgeschlagen: " + error.javaClass.simpleName,
+                    type = "diagnostic_transport", action = "final_report_ack", result = "failed",
+                    detail = error.message ?: ""
+                )
+                Log.e(tag, "Could not acknowledge chunked Watch diagnostic report", error)
+            }
+
+        // Remove temporary chunk storage only after the complete report has been persisted.
+        val cleanup = prefs.edit().remove(metaKey)
+        for (partIndex in 0 until total) cleanup.remove(chunkPrefix + partIndex)
+        cleanup.commit()
+        Log.i(tag, "Received Watch report $transferId in $total verified chunks")
+    }
+
+    private fun sendChunkAcknowledgement(
+        nodeId: String,
+        sessionId: String,
+        transferId: String,
+        index: Int,
+        status: String
+    ) {
+        val payload = JSONObject()
+            .put("sessionId", sessionId)
+            .put("transferId", transferId)
+            .put("index", index)
+            .put("status", status)
+            .put("time", System.currentTimeMillis())
+            .toString()
+        Wearable.getMessageClient(this)
+            .sendMessage(nodeId, "/diagnostics/watch/chunk_ack", payload.toByteArray(Charsets.UTF_8))
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "phone", "Berichtsteil-ACK konnte nicht an Watch gesendet werden",
+                    type = "diagnostic_transport", action = "report_chunk_ack", result = "send_failed",
+                    detail = "index=$index; " + (error.message ?: error.javaClass.simpleName)
+                )
+            }
     }
 
     private fun receiveWatchFinalReport(sourceNodeId: String, raw: String) {
