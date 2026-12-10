@@ -1,8 +1,8 @@
 # Galaxy Timer Sync – technische Dokumentation
 
 Stand dieser Dokumentation: 10.12.2026  
-Dokumentierter Quellstand: `main`, Commit `c62ee6951475fc790ef73b9af7771eb9a0fe3b74`  
-App-Version im Quellstand: `0.1.8`, VersionCode `9`
+Dokumentierter Quellstand: Branch `claude/diagnose-verschlanken` (vereinfachte Diagnoseübertragung, noch nicht auf Gerätehardware getestet)  
+App-Version im Quellstand: `0.1.9`, VersionCode `10`
 
 ## 1. Zweck und Projektstatus
 
@@ -25,9 +25,8 @@ Wichtige Quellcodedateien:
 
 - `phone/.../MainActivity.kt`: Oberfläche, Statuskarten, Timer-Steuerung, Diagnoseaufzeichnung und Kopieren des gemeinsamen Berichts.
 - `phone/.../TimerNotificationListener.kt`: Notification Listener für Samsung Clock; liest Benachrichtigungstexte, Aktionen und Chronometerdaten.
-- `phone/.../WearableConnectionListenerService.kt`: Wear-Data-Layer-Nachrichten, Watch-Berichtsteile, Status und ACKs.
+- `phone/.../WearableConnectionListenerService.kt`: Empfang des Watch-Berichts und des Startstatus (Zeitabgleich), Wiederholung offener Steuerbefehle.
 - `phone/.../DiagnosticLog.kt`: SQLite-basierter Ereignisspeicher.
-- `phone/.../DiagnosticReportChunkCodec.kt`: Base64-/SHA-256-Codec für Diagnoseblöcke.
 - `phone/.../ReleaseUpdater.kt`: manuelle Prüfung und Installation neuer GitHub-Release-APKs.
 
 ### Watch
@@ -36,9 +35,8 @@ Wichtige Quellcodedateien:
 - `wear/.../TimerNotificationListener.kt`: Notification Listener für den Samsung-Watch-Timer; liest unter anderem Samsungs `customDisplayBundle`, Chronometer- und RemoteViews-Informationen.
 - `wear/.../SamsungTimerAccessibilityService.kt`: beobachtet den Accessibility-Baum der originalen Samsung-Timer-Oberfläche und übermittelt lesbare Zustandsdaten.
 - `wear/.../TimerAccessibilityParser.kt`: wandelt deutsche/englische Countdown-Texte und einzelne Ziffern-Views in Millisekunden um.
-- `wear/.../WearableConnectionListenerService.kt`: Diagnosebefehle, Watch-Abschlussbericht, Blockübertragung und Empfangsbestätigungen.
+- `wear/.../WearableConnectionListenerService.kt`: Diagnosebefehle, kompakter Watch-Abschlussbericht, Einzelübertragung und Empfangsbestätigung.
 - `wear/.../DiagnosticLog.kt`: SQLite-basierter Ereignisspeicher auf der Watch.
-- `wear/.../DiagnosticReportChunkCodec.kt`: Gegenstück zum Smartphone-Codec.
 - `wear/.../ReleaseUpdater.kt`: manuelle Release-Prüfung und Installation der Watch-APK.
 
 ## 3. Timer-Datenfluss
@@ -92,7 +90,7 @@ Die aktuelle Auswertung:
 3. sammelt bis zu 120 Knoten und begrenzt die maximale Tiefe,
 4. protokolliert Text, Content Description, View-ID, Bounds, Fokus-/Klickstatus und Accessibility-Aktionen,
 5. extrahiert die Timer-Zeit aus einer Beschreibung wie `24 Minute 47 Sekunde` oder aus getrennten Ziffern-Views,
-6. sendet den lesbaren Snapshot an das Smartphone.
+6. speichert den letzten Snapshot lokal; er geht gekürzt in den Watch-Abschlussbericht ein. Der Timerzustand selbst wird separat laufend ans Smartphone gesendet.
 
 Für einen ausdrücklich vom Smartphone kommenden Timer-Befehl wird der aktuelle Accessibility-Baum zusätzlich nach dem passenden Pause-, Resume- oder Abbrechen-Element durchsucht. Der Klick wird auf dem UI-Thread des Accessibility-Dienstes ausgeführt. Ist kein passendes Fenster oder Steuerelement verfügbar, liefert der Dienst einen konkreten Fehlerstatus zurück, statt einen beliebigen Knoten anzuklicken.
 
@@ -104,40 +102,36 @@ Die Aktivierung erfolgt durch den Nutzer in den Android-/Wear-OS-Einstellungen f
 
 ### 5.1 Aufzeichnung starten und stoppen
 
-Die Diagnose wird auf dem Smartphone gestartet. Dabei erhält die Sitzung eine eindeutige Sitzungs-ID und der Startbefehl wird an die Watch gesendet. Beide Geräte führen lokale Ereignisprotokolle. Ein kurzer Vorpuffer vor dem Start wird in die Sitzung übernommen.
+Die Diagnose wird auf dem Smartphone gestartet. Dabei erhält die Sitzung eine eindeutige Sitzungs-ID und der Startbefehl wird an die Watch gesendet. Beide Geräte führen lokale Ereignisprotokolle. Ein kurzer Vorpuffer (30 Sekunden) vor dem Start wird in die Sitzung übernommen. Die Watch bestätigt den Start mit einer Statusnachricht; das Smartphone gleicht daraus beide Uhren ab.
 
-Beim Stoppen beendet das Smartphone seine aktive Aufzeichnung, fordert aber weiter den Watch-Abschlussbericht an. Die Watch hält den Transport-Ereignispuffer offen, bis der endgültige Empfangs-ACK angekommen ist. Dadurch können auch Stopp- und Übertragungsereignisse noch in derselben Sitzung landen.
+Beim Stoppen beendet das Smartphone seine Aufzeichnung und fordert den Watch-Abschlussbericht an. Die Watch hält den Transport-Ereignispuffer offen, bis die Empfangsbestätigung angekommen ist.
 
-Die Diagnose wird in SQLite gespeichert. Die Implementierung begrenzt den rollierenden Ereignisbestand und die Ereignisse je Sitzung auf jeweils 300 Einträge und hält maximal fünf Sitzungen vor. Überschriebene/verworfenene Ereignisse werden gezählt.
+Die Diagnose wird in SQLite gespeichert. Die Implementierung begrenzt den rollierenden Ereignisbestand auf 100, die Ereignisse je Sitzung auf 150 und hält maximal zwei Sitzungen vor. Überschriebene/verworfene Ereignisse werden gezählt. Erfolgreiche Übertragungen werden nicht protokolliert, nur Fehler; das Protokoll füllt sich dadurch nicht mit eigenem Transportrauschen.
 
 ### 5.2 Watch-Berichtstransport
 
-Der Watch-Abschlussbericht wird nicht mehr als eine große einzelne Nachricht übertragen:
+Der Watch-Abschlussbericht ist eine einzelne, kleine Nachricht:
 
-1. Die Watch erstellt und speichert den Abschlussbericht.
-2. Der Bericht wird in Blöcke von jeweils höchstens 8 KiB zerlegt.
-3. Jeder Block enthält Index, Gesamtzahl, Sitzungs-/Transfer-ID, Block-Prüfsumme und Base64-Payload.
-4. Das Smartphone prüft die Block-Prüfsumme und speichert den Block dauerhaft.
-5. Erst danach sendet das Smartphone die Block-Bestätigung.
-6. Die Watch speichert bestätigte Blocknummern und sendet bei Wiederverbindung nur noch fehlende Blöcke.
-7. Das Smartphone setzt den Bericht in der Reihenfolge der Blocknummern zusammen und prüft die SHA-256-Prüfsumme des gesamten Berichts.
-8. Erst nach erfolgreicher Zusammensetzung und Speicherung wird der endgültige Berichts-ACK gesendet.
-9. Die Watch beendet den zusätzlichen Diagnose-Transportpuffer erst nach dem endgültigen ACK.
+1. Die Watch erstellt den Bericht: Geräte-/Versionsangaben, Berechtigungsstatus, gekürzter letzter Accessibility-Snapshot und die letzten 40 Ereignisse (Texte gekürzt).
+2. Der Bericht wird bei Bedarf gekürzt, bis er höchstens 40 KiB groß ist; die Zahl der weggelassenen Ereignisse steht im Bericht (`eventsTruncatedForTransfer`).
+3. Die Watch speichert den Bericht lokal und sendet ihn an das Smartphone (`/diagnostics/watch/final`).
+4. Das Smartphone prüft die Sitzungs-ID, speichert den Bericht dauerhaft und sendet erst danach die Empfangsbestätigung (`/diagnostics/watch/ack`).
+5. Die Watch markiert den Bericht als bestätigt und beendet den zusätzlichen Diagnose-Transportpuffer.
 
-Maximalgröße eines Berichts: 32 Blöcke × 8 KiB = 256 KiB. Ein Bericht oberhalb dieser Grenze wird nicht stillschweigend verworfen, sondern als zu groß gemeldet.
+Geht der Bericht oder die Bestätigung verloren, sendet die Watch den gespeicherten Bericht nach der nächsten Wiederverbindung erneut; mehrfaches Speichern auf dem Smartphone ist unschädlich. Über „Watch-Bericht erneut anfordern“ in der Smartphone-App kann das manuell ausgelöst werden.
+
+Es gibt keine Blockübertragung, keine Block-Prüfsummen und keine zweistufige Bestätigung mehr. Smartphone und Watch müssen auf derselben Version sein: ältere Watch-Versionen mit Blockübertragung werden vom Smartphone nicht mehr verstanden.
 
 ### 5.3 Gemeinsamen Bericht kopieren
 
-Die Schaltfläche zum Kopieren befindet sich in der Smartphone-App. Der Bericht enthält – soweit vorhanden –:
+Die Schaltfläche zum Kopieren befindet sich in der Smartphone-App. Der Bericht ist kompakt („DIAGNOSE KOMPAKT v2“) und enthält – soweit vorhanden –:
 
-- Geräte-, Android- und App-Versionen,
+- Geräte-, Android- und App-Versionen beider Geräte,
 - Berechtigungsstatus,
 - letzten Handy- und Watch-Timerzustand,
-- Ereignisse beider Geräte,
-- eine zeitlich sortierte gemeinsame Zeitleiste,
+- die letzten 40 relevanten Ereignisse beider Geräte in einer zeitlich sortierten Zeitleiste (aufeinanderfolgende gleiche Ereignisse zusammengefasst; erfolgreiche Accessibility-Snapshots ausgelassen),
 - Zeitabgleich und Unsicherheit,
-- erkannte Warn-/Fehlerereignisse,
-- Status des Watch-Berichtstransports und der ACKs.
+- Zahl verworfener Ereignisse.
 
 Der Bericht wird in die Zwischenablage des Smartphones kopiert. Die Watch ist nicht der Ort, an dem der gemeinsame Bericht kopiert wird.
 
@@ -213,7 +207,7 @@ Das Release-Request-Flag bleibt nach einem erfolgreichen Release aktiviert. Dahe
 - Accessibility liefert nur das, was die aktive Samsung-Timer-Oberfläche im Accessibility-Baum veröffentlicht.
 - Accessibility-Steuerung setzt voraus, dass Samsung die Timer-Oberfläche und die passenden Steuerelemente im aktiven Accessibility-Fenster bereitstellt. Samsung kann Ressourcen-IDs oder Beschriftungen mit Firmware-Updates ändern.
 - Timer-Erstellung und Timer-Start auf dem jeweils anderen Gerät sind nicht implementiert.
-- Die neue blockweise Diagnoseübertragung ist durch JVM-Tests für Zerlegung, Prüfsummen und Wiederzusammensetzung abgedeckt; der reale Datenaustausch muss auf der gekoppelten Watch/Phone-Hardware geprüft werden.
+- Die vereinfachte Diagnoseübertragung (Einzelnachricht mit Bestätigung) ist nicht durch automatische Tests abgedeckt; der reale Datenaustausch muss auf der gekoppelten Watch/Phone-Hardware geprüft werden.
 - CI-Kompilierung und Unit-Tests ersetzen keinen Gerätetest mit den konkreten Samsung-Firmwareständen.
 
 ## 9. Empfohlener Hardware-Test nach dem nächsten Update
@@ -224,8 +218,8 @@ Das Release-Request-Flag bleibt nach einem erfolgreichen Release aktiviert. Dahe
 4. Auf der Watch einen Samsung-Timer starten und prüfen, ob der Countdown auf dem Handy fortlaufend aktualisiert wird.
 5. Vom Handy aus Watch-Timer pausieren, fortsetzen und abbrechen; nach jedem Befehl tatsächlichen Timerzustand kontrollieren.
 6. Umgekehrt Watch-Befehle für den Handy-Timer testen.
-7. Diagnose stoppen, warten bis der Watch-Bericht vollständig empfangen und bestätigt wurde, und den gemeinsamen Bericht am Smartphone kopieren.
-8. Im Bericht auf `stop_received`, `chunk_transfer_started`, bestätigte Blocknummern, `all_chunks_acknowledged` und den endgültigen ACK achten.
+7. Diagnose stoppen, warten bis der Watch-Bericht angekommen ist (Statustext in der Smartphone-App), und den gemeinsamen Bericht am Smartphone kopieren.
+8. Im Bericht auf `Watch report: OK`, `Session match: true` und die Zeile `Clock sync` achten; fehlt der Watch-Bericht, hilft „Watch-Bericht erneut anfordern“.
 9. Den vollständigen Bericht zur Auswertung bereitstellen.
 
 ## 10. Datenschutz und Sicherheitsnotizen

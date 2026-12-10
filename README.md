@@ -11,7 +11,7 @@ Experimentelle Android-/Wear-OS-Brücke zwischen den **originalen Samsung-Timer-
 - Überträgt Timer-Zustände und Steuerbefehle über die Wear OS Data Layer.
 - Versucht Pause/Fortsetzen/Abbrechen über aktuell verfügbare Samsung-Benachrichtigungsaktionen bzw. erkannte Watch-RemoteViews-Aktionen auszulösen.
 - Beobachtet die originale Samsung-Timer-Oberfläche per Accessibility und liest den Countdown live aus; bei fehlenden Notification-Aktionen kann der Dienst die Timer-Ansicht bei Bedarf über den Benachrichtigungs-Intent öffnen und gezielt Pause/Fortsetzen/Abbrechen anklicken.
-- Erstellt eine gemeinsame Diagnoseaufzeichnung auf dem Smartphone, einschließlich Watch-Ereignissen und bestätigter blockweiser Übertragung.
+- Erstellt eine gemeinsame Diagnoseaufzeichnung auf dem Smartphone, einschließlich Watch-Ereignissen; der Watch-Bericht kommt als eine kleine, bestätigte Nachricht an.
 - Prüft Updates auf Knopfdruck über GitHub Releases.
 
 ## Noch nicht als zuverlässig bestätigt

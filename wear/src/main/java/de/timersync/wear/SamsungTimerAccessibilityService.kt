@@ -103,7 +103,6 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         getSharedPreferences("sync", MODE_PRIVATE).edit()
             .putBoolean("accessibility_observer_connected", true)
             .commit()
-        sendStatusSnapshot("service_connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -170,7 +169,6 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
         // This is the live timer-state path. It is independent of notification delivery.
         sendTimerStateToPhone(timerUi, now)
-        sendSnapshotToPhone(snapshot)
     }
 
     private fun openTimerThenControl(
@@ -669,79 +667,6 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             }
     }
 
-    private fun sendStatusSnapshot(status: String) {
-        val snapshot = JSONObject()
-            .put("accessibilityObserver", JSONObject()
-                .put("status", status)
-                .put("package", targetPackage)
-                .put("capturedAtEpochMs", System.currentTimeMillis()))
-        sendSnapshotToPhone(snapshot)
-    }
-
-    private fun sendSnapshotToPhone(snapshot: JSONObject) {
-        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
-        val enabledListeners = Settings.Secure.getString(
-            contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
-        val fullSnapshot = JSONObject()
-            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
-            .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            .put("appVersion", packageInfo.versionName ?: "unbekannt")
-            .put("notificationListenerAccess", enabledListeners.contains(packageName))
-            .put("accessibilityObserverEnabled", true)
-            .put("accessibilityObserverSnapshot", snapshot.optJSONObject("accessibilityObserver") ?: snapshot)
-            .put("localTimer", prefs.getString("local_state", null)?.let { raw ->
-                runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("raw", raw.take(3000)) }
-            } ?: JSONObject.NULL)
-            .put("phoneTimer", prefs.getString("remote_state", null)?.let { raw ->
-                runCatching { JSONObject(raw) }.getOrElse { JSONObject().put("raw", raw.take(3000)) }
-            } ?: JSONObject.NULL)
-            .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
-            .put("lastPhoneCommandStateResult", prefs.getString("last_phone_command_state_result", null) ?: JSONObject.NULL)
-            .put("lastWatchToPhoneCommandResult", prefs.getString("last_watch_to_phone_command_result", null) ?: JSONObject.NULL)
-            .put("lastWatchToPhoneCommandStateResult", prefs.getString("last_watch_to_phone_command_state_result", null) ?: JSONObject.NULL)
-            .put("events", JSONArray().apply {
-                val recent = DiagnosticLog.recentEvents(this@SamsungTimerAccessibilityService)
-                for (index in maxOf(0, recent.length() - 25) until recent.length()) {
-                    recent.optJSONObject(index)?.let { event ->
-                        put(JSONObject()
-                            .put("time", event.optLong("time"))
-                            .put("elapsedRealtimeMs", event.optLong("elapsedRealtimeMs"))
-                            .put("device", event.optString("device"))
-                            .put("event", event.optString("event"))
-                            .put("type", event.optString("type"))
-                            .put("action", event.optString("action"))
-                            .put("result", event.optString("result"))
-                            .put("detail", event.optString("detail").take(300)))
-                    }
-                }
-            })
-            .put("createdAtEpochMs", System.currentTimeMillis())
-        val serialized = fullSnapshot.toString()
-        prefs.edit().putString("accessibility_last_phone_snapshot", serialized).apply()
-
-        Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes ->
-                nodes.forEach { node ->
-                    Wearable.getMessageClient(this)
-                        .sendMessage(node.id, "/diagnostics/watch", serialized.toByteArray(Charsets.UTF_8))
-                        .addOnFailureListener { error ->
-                            DiagnosticLog.record(
-                                this, "watch", "Accessibility-Diagnose konnte nicht ans Handy gesendet werden",
-                                type = "diagnostic_transport", action = "accessibility_snapshot", result = "failed",
-                                detail = error.javaClass.simpleName + ": " + (error.message ?: "")
-                            )
-                            Log.w(tag, "Could not send accessibility snapshot to phone", error)
-                        }
-                }
-            }
-            .addOnFailureListener { error ->
-                Log.w(tag, "Could not find connected phone for accessibility snapshot", error)
-            }
-    }
-    
     override fun onDestroy() {
         pendingControlRunnable?.let { controlHandler.removeCallbacks(it) }
         pendingControlRunnable = null

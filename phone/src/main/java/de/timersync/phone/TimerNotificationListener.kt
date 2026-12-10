@@ -106,13 +106,6 @@ class TimerNotificationListener : NotificationListenerService() {
                 }
                 "/timer/state" -> getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
                     .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
-                "/diagnostics/watch" -> {
-                    val diagnostic = String(message.data, Charsets.UTF_8)
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                        .putString("watch_diagnostic", diagnostic)
-                        .apply()
-                    recordEvent("Watch-Diagnose empfangen")
-                }
                 "/timer/command/state" -> {
                     val result = String(message.data, Charsets.UTF_8)
                     val parsed = runCatching { JSONObject(result) }.getOrNull()

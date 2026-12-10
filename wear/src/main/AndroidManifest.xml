@@ -32,13 +32,6 @@
                     android:host="*"
                     android:path="/diagnostics/control"/>
             </intent-filter>
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED"/>
-                <data
-                    android:scheme="wear"
-                    android:host="*"
-                    android:path="/diagnostics/watch/chunk_ack"/>
-            </intent-filter>
         </service>
         <service
             android:name=".SamsungTimerAccessibilityService"

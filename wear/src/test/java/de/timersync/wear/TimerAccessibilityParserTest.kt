@@ -1,10 +1,8 @@
 package de.timersync.wear
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.nio.charset.StandardCharsets
 
 class TimerAccessibilityParserTest {
     @Test
@@ -71,50 +69,5 @@ class TimerAccessibilityParserTest {
     fun returnsUnknownWhenRunningControlsAreAmbiguousOrMissing() {
         assertNull(TimerAccessibilityParser.parseRunningState(emptyList()))
         assertNull(TimerAccessibilityParser.parseRunningState(listOf("pause_btn", "resume_btn")))
-    }
-}
-
-class DiagnosticReportChunkCodecTest {
-    @Test
-    fun splitsAndReassemblesUtf8WithoutLoss() {
-        val source = ("Timer-Diagnose 🕒 äöü / ").repeat(3_000)
-            .toByteArray(StandardCharsets.UTF_8)
-        val transfer = DiagnosticReportChunkCodec.create(source)
-        assertNotNull(transfer.chunks)
-        val decoded = transfer.chunks.map { chunk ->
-            DiagnosticReportChunkCodec.decodeAndVerifyChunk(
-                chunk.payloadBase64, chunk.chunkSha256
-            )!!
-        }
-        val rebuilt = DiagnosticReportChunkCodec.assembleAndVerify(decoded, transfer.reportSha256)
-        assertNotNull(rebuilt)
-        assertEquals(source.toList(), rebuilt!!.toList())
-    }
-
-    @Test
-    fun rejectsCorruptedChunk() {
-        val transfer = DiagnosticReportChunkCodec.create("small report".toByteArray())
-        val chunk = transfer.chunks.single()
-        assertNull(
-            DiagnosticReportChunkCodec.decodeAndVerifyChunk(
-                chunk.payloadBase64, "00".repeat(32)
-            )
-        )
-    }
-
-    @Test
-    fun rejectsReportWithWrongFinalChecksum() {
-        val transfer = DiagnosticReportChunkCodec.create("small report".toByteArray())
-        val decoded = transfer.chunks.map {
-            DiagnosticReportChunkCodec.decodeAndVerifyChunk(it.payloadBase64, it.chunkSha256)!!
-        }
-        assertNull(DiagnosticReportChunkCodec.assembleAndVerify(decoded, "ff".repeat(32)))
-    }
-
-    @Test
-    fun enforcesMaximumReportSize() {
-        val tooLarge = ByteArray(DiagnosticReportChunkCodec.MAX_REPORT_BYTES + 1)
-        val error = runCatching { DiagnosticReportChunkCodec.create(tooLarge) }.exceptionOrNull()
-        assertNotNull(error)
     }
 }

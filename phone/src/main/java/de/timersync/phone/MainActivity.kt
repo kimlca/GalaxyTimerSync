@@ -61,8 +61,7 @@ class MainActivity : Activity() {
         if (key == "last_watch_command_result" || key == "last_watch_command_state_result" ||
             key == "last_phone_to_watch_command_send_status") refreshControlStatus()
         if (key == "diagnostic_recording" || key == "diagnostic_waiting_watch" ||
-            key == "watch_session_report" || key == "watch_diagnostic_status" ||
-            key == "diagnostic_watch_ack_status" || key == "last_watch_command_result" ||
+            key == "watch_session_report" || key == "last_watch_command_result" ||
             key == "last_watch_command_state_result" || key == "last_phone_to_watch_command_send_status") {
             refreshDiagnosticControls()
         }
@@ -233,10 +232,6 @@ class MainActivity : Activity() {
             sendDiagnosticControl("start", sessionId)
         } else if (sessionId.isNotBlank() && prefs.getBoolean("diagnostic_waiting_watch", false)) {
             sendDiagnosticControl("stop", sessionId)
-        } else if (sessionId.isNotBlank() &&
-            !prefs.getString("watch_session_report", null).isNullOrBlank() &&
-            prefs.getString("diagnostic_watch_ack_status", "not_sent") != "confirmed") {
-            sendDiagnosticAck(sessionId)
         }
         uiHandler.removeCallbacks(countdownTicker)
         uiHandler.post(countdownTicker)
@@ -285,29 +280,9 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Die Watch-Antwort steht noch aus. Die Anforderung wird erneut gesendet.", Toast.LENGTH_LONG).show()
             return
         }
-        val previousReport = prefs.getString("watch_session_report", null)
-        val previousAck = prefs.getString("diagnostic_watch_ack_status", "not_sent")
-        if (!previousReport.isNullOrBlank() && previousAck != "confirmed") {
-            val previousSessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
-            if (previousSessionId.isNotBlank()) sendDiagnosticAck(previousSessionId)
-            Toast.makeText(
-                this,
-                "Der vorherige Watch-Bericht ist noch nicht endgültig quittiert. Ich sichere ihn zuerst.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
         val sessionId = "phone-" + System.currentTimeMillis()
         prefs.edit()
             .remove("watch_session_report")
-            .remove("watch_diagnostic")
-            .remove("watch_diagnostic_status")
-            .remove("diagnostic_watch_status")
-            .remove("diagnostic_watch_ack_status")
-            .remove("watch_report_received_chunk_count")
-            .remove("watch_report_received_bytes")
-            .remove("diagnostic_watch_ack_confirmed")
-            .remove("diagnostic_watch_ack_confirmed_at")
             .putBoolean("diagnostic_waiting_watch", false)
             .putBoolean("diagnostic_watch_start_pending", true)
             .putString("diagnostic_session_id", sessionId)
@@ -375,15 +350,8 @@ class MainActivity : Activity() {
                         .put("phoneSentEpochMs", phoneSentAt)
                         .put("phoneElapsedRealtimeMs", phoneSentElapsed)
                         .toString()
-                    DiagnosticLog.record(
-                        this, "phone", "Diagnosebefehl '" + operation + "' an Watch " + node.displayName + " gesendet",
-                        type = "diagnostic_transport", action = operation, result = "sent"
-                    )
                     Wearable.getMessageClient(this)
                         .sendMessage(node.id, "/diagnostics/control", payload.toByteArray(Charsets.UTF_8))
-                        .addOnSuccessListener {
-                            DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' an Watch übertragen")
-                        }
                         .addOnFailureListener { error ->
                             DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' fehlgeschlagen: " + error.javaClass.simpleName + ": " + (error.message ?: "keine Details"))
                             runOnUiThread { refreshDiagnosticControls() }
@@ -396,90 +364,26 @@ class MainActivity : Activity() {
             }
     }
 
-    private fun sendDiagnosticAck(sessionId: String) {
-        Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) {
-                    DiagnosticLog.record(
-                        this, "phone", "Watch-Empfangsbestätigung wartet auf Verbindung",
-                        type = "diagnostic_transport", action = "final_report_ack", result = "waiting_connection"
-                    )
-                    return@addOnSuccessListener
-                }
-                nodes.forEach { node ->
-                    val payload = JSONObject()
-                        .put("sessionId", sessionId)
-                        .put("status", "received")
-                        .put("phoneReceivedAtEpochMs", System.currentTimeMillis())
-                        .put("retryReason", "phone_activity_resumed")
-                        .toString()
-                    Wearable.getMessageClient(this)
-                        .sendMessage(node.id, "/diagnostics/watch/ack", payload.toByteArray(Charsets.UTF_8))
-                        .addOnSuccessListener {
-                            if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
-                                prefs.edit().putString("diagnostic_watch_ack_status", "sent").commit()
-                            }
-                            DiagnosticLog.record(
-                                this, "phone", "Watch-Empfangsbestätigung erneut übertragen",
-                                type = "diagnostic_transport", action = "final_report_ack", result = "sent"
-                            )
-                            runOnUiThread { refreshDiagnosticControls() }
-                        }
-                        .addOnFailureListener { error ->
-                            if (prefs.getString("diagnostic_watch_ack_status", "") != "confirmed") {
-                                prefs.edit().putString("diagnostic_watch_ack_status", "failed").commit()
-                            }
-                            DiagnosticLog.record(
-                                this, "phone", "Erneute Watch-Empfangsbestätigung fehlgeschlagen: " + error.javaClass.simpleName,
-                                type = "diagnostic_transport", action = "final_report_ack", result = "failed",
-                                detail = error.message ?: ""
-                            )
-                            runOnUiThread { refreshDiagnosticControls() }
-                        }
-                }
-            }
-            .addOnFailureListener { error ->
-                DiagnosticLog.record(
-                    this, "phone", "Watch-Verbindung für erneute Empfangsbestätigung fehlgeschlagen: " + error.javaClass.simpleName,
-                    type = "diagnostic_transport", action = "final_report_ack", result = "failed"
-                )
-            }
-    }
-
     private fun refreshDiagnosticControls() {
         if (!::diagnosticStatus.isInitialized || !::diagnosticButton.isInitialized) return
         val recording = DiagnosticLog.isRecording(this)
         val waiting = prefs.getBoolean("diagnostic_waiting_watch", false)
         val watchReport = prefs.getString("watch_session_report", null)
-        val waitingForReport = waiting && watchReport.isNullOrBlank()
-        val watchTransport = runCatching {
-            prefs.getString("watch_diagnostic_status", null)?.let { JSONObject(it) }
-        }.getOrNull()
-        val watchTransportStage = watchTransport?.optString("status").orEmpty()
+        val hasReport = !watchReport.isNullOrBlank()
+        val waitingForReport = waiting && !hasReport
         diagnosticButton.text = when {
             recording -> "Aufzeichnung beenden"
             waitingForReport -> "Watch-Bericht erneut anfordern"
-            !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") != "confirmed" -> "Watch-Bericht bestätigen"
             else -> "Diagnose starten"
         }
         val watchStartPending = prefs.getBoolean("diagnostic_watch_start_pending", false)
         diagnosticStatus.text = when {
             recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
             recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
-            waitingForReport && watchTransportStage == "stop_received" ->
-                "Die Watch hat den Stopp empfangen und erstellt den Abschlussbericht. Die Übertragung in bestätigten Teilen läuft."
-            waitingForReport && watchTransportStage == "report_created" ->
-                "Der Watch-Bericht wurde erstellt. Das Handy wartet auf die bestätigten Übertragungsteile."
-            waitingForReport && watchTransportStage == "report_too_large" ->
-                "Die Watch hat den Bericht erstellt, aber als zu groß gemeldet. Die Übertragung muss geprüft werden."
-            waitingForReport -> "Handy-Aufzeichnung beendet. Die Watch hat den Stopp noch nicht bestätigt. Tippe auf „Watch-Bericht erneut anfordern“, um ihn erneut zu senden."
-            !watchReport.isNullOrBlank() && prefs.getString("diagnostic_watch_ack_status", "") != "confirmed" ->
-                "Watch-Bericht ist gespeichert; die endgültige Empfangsbestätigung steht noch aus."
-            waiting && !watchReport.isNullOrBlank() -> "Aufzeichnung beendet. Der Abschlussbericht der Watch ist auf dem Handy angekommen."
-            !watchReport.isNullOrBlank() && runCatching { JSONObject(watchReport).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
+            waitingForReport -> "Handy-Aufzeichnung beendet. Warte auf den Bericht der Watch. Bei Verbindungsproblemen tippe auf „Watch-Bericht erneut anfordern“."
+            hasReport && runCatching { JSONObject(watchReport!!).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
                 "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen."
-            waiting -> "Handy-Aufzeichnung beendet. Warte auf den Abschlussbericht der Watch. Bei Verbindungsproblemen die App erneut öffnen."
-            !watchReport.isNullOrBlank() -> "Letzter Watch-Abschlussbericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden."
+            hasReport -> "Watch-Bericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden."
             else -> "Noch keine Aufzeichnung. Beim Start werden zusätzlich die letzten 30 Sekunden vor dem Start übernommen."
         }
     }
@@ -517,13 +421,7 @@ class MainActivity : Activity() {
             ?.contains(packageName) == true
         val clockUncertainty = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
         val clockOffset = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L)
-        val watchTransport = prefs.getString("watch_diagnostic_status", null)?.let {
-            runCatching { JSONObject(it) }.getOrNull()
-        }
         val watchSnapshot = watchReport?.optJSONObject("accessibilityObserverSnapshot")
-            ?: prefs.getString("watch_diagnostic", null)?.let {
-                runCatching { JSONObject(it) }.getOrNull()
-            }
 
         fun timerSummary(raw: String?, label: String): String {
             if (raw.isNullOrBlank()) return "$label: -"
@@ -590,7 +488,6 @@ class MainActivity : Activity() {
             appendLine("Watch: ${watchReport?.optString("device", "?") ?: "?"} | Android ${watchReport?.optString("android", "?") ?: "?"} | App ${watchReport?.optString("appVersion", "?") ?: "?"} (${watchReport?.optLong("appVersionCode", -1L) ?: -1L})")
             appendLine("Watch permissions: notification=${if (watchReport?.optBoolean("notificationListenerAccess") == true) "OK" else "MISSING"}, accessibility=${if (watchReport?.optBoolean("accessibilityObserverEnabled") == true) "OK" else "MISSING"}")
             appendLine("Clock sync: ${if (clockUncertainty >= 0L) "${clockOffset}ms +/- ${clockUncertainty}ms" else "unavailable"}")
-            appendLine("Transport: ${watchTransport?.optString("status") ?: "unknown"} | ACK: ${prefs.getString("diagnostic_watch_ack_status", "unknown")}")
             appendLine("Dropped: phone=${DiagnosticLog.sessionDroppedCount(this@MainActivity)}, watch=${(watchReport?.optInt("eventsDropped", 0) ?: 0) + (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)}")
             appendLine()
             appendLine("TIMERS")

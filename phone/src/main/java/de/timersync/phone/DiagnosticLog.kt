@@ -15,7 +15,7 @@ import org.json.JSONObject
 /**
  * SQLite-backed diagnostic event store.
  * A short rolling buffer is kept on each device; an explicit session copies
- * the previous 30 seconds and stores up to 300 further events.
+ * the previous 30 seconds and stores up to 150 events; two sessions are kept.
  */
 object DiagnosticLog {
     const val CAPABILITY_NAME = "galaxy_timer_sync_diagnostics"
@@ -23,9 +23,9 @@ object DiagnosticLog {
     private const val DB_NAME = "timer_diagnostics.db"
     private const val DB_VERSION = 1
     private const val TABLE = "events"
-    private const val MAX_ROLLING_EVENTS = 300
-    private const val MAX_SESSION_EVENTS = 300
-    private const val MAX_STORED_SESSIONS = 5
+    private const val MAX_ROLLING_EVENTS = 100
+    private const val MAX_SESSION_EVENTS = 150
+    private const val MAX_STORED_SESSIONS = 2
     private const val PRE_ROLL_MS = 30_000L
 
     private class Store(context: Context) : SQLiteOpenHelper(
@@ -69,12 +69,6 @@ object DiagnosticLog {
 
     fun advertiseCapability(context: Context, device: String) {
         Wearable.getCapabilityClient(context).addLocalCapability(CAPABILITY_NAME)
-            .addOnSuccessListener {
-                record(
-                    context, device, "Diagnoseschnittstelle im Wearable-Netz bekannt gemacht",
-                    type = "diagnostic_transport", action = "capability", result = "advertised"
-                )
-            }
             .addOnFailureListener { error ->
                 val duplicate = error is ApiException &&
                     error.statusCode == WearableStatusCodes.DUPLICATE_CAPABILITY
