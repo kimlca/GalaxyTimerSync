@@ -9,7 +9,6 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityNodeInfo
 import com.google.android.gms.wearable.Wearable
 import java.util.ArrayDeque
 import java.util.concurrent.CountDownLatch
