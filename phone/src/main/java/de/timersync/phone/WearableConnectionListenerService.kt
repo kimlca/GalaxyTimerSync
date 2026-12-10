@@ -151,7 +151,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
         val decodedParts = encodedParts.map { encoded ->
             runCatching {
-                java.util.Base64.getDecoder().decode(encoded)
+                java.util.Base64.getDecoder().decode(encoded ?: "")
             }.getOrNull()
         }
         if (decodedParts.any { it == null || it.size > DiagnosticReportChunkCodec.CHUNK_BYTES }) {
