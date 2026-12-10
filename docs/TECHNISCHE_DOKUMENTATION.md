@@ -2,7 +2,7 @@
 
 Stand dieser Dokumentation: 10.12.2026  
 Dokumentierter Quellstand: `main`, Commit `0c86979c69484452c6fb7ebf61d1482648e0e0a4`  
-App-Version im Quellstand: `0.1.6`, VersionCode `7`
+App-Version im Quellstand: `0.1.7`, VersionCode `8`
 
 ## 1. Zweck und Projektstatus
 
