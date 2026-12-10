@@ -78,14 +78,12 @@ class TimerNotificationListener : NotificationListenerService() {
                                     ?.notification
                                     ?.contentIntent
                             }.getOrNull()
-                            if (timerContentIntent != null) {
-                                deferredControl = SamsungTimerAccessibilityService.performTimerControlAfterOpening(
-                                    command, timerContentIntent
-                                ) { openedResult ->
-                                    finishPhoneTimerCommand(
-                                        command, openedResult, baselineRunning, message.sourceNodeId
-                                    )
-                                }
+                            deferredControl = SamsungTimerAccessibilityService.performTimerControlAfterOpening(
+                                command, timerContentIntent
+                            ) { openedResult ->
+                                finishPhoneTimerCommand(
+                                    command, openedResult, baselineRunning, message.sourceNodeId
+                                )
                             }
                         }
                         if (deferredControl) null else immediate
@@ -96,7 +94,7 @@ class TimerNotificationListener : NotificationListenerService() {
                         recordAction(
                             "Samsung-Timer wird für Fernsteuerung geöffnet",
                             command, "timer_launch_requested",
-                            "Kein aktives Timer-Fenster; verwende notification contentIntent."
+                            "Kein aktives Timer-Fenster; verwende notification contentIntent oder direkten Paket-Launcher."
                         )
                         sendWatchDiagnostic()
                     } else {
