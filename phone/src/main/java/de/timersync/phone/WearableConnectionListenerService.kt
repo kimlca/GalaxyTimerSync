@@ -289,6 +289,8 @@ class WearableConnectionListenerService : WearableListenerService() {
             .putString("watch_session_report", raw)
             .putBoolean("diagnostic_waiting_watch", false)
             .putBoolean("diagnostic_watch_start_pending", false)
+            .putInt("watch_report_received_chunk_count", 0)
+            .putInt("watch_report_received_bytes", raw.toByteArray(Charsets.UTF_8).size)
         if (!alreadyConfirmed) editor.putString("diagnostic_watch_ack_status", "pending")
         val stored = editor.commit()
         DiagnosticLog.record(
