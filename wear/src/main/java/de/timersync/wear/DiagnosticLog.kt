@@ -103,7 +103,10 @@ object DiagnosticLog {
             val now = System.currentTimeMillis()
             val elapsed = SystemClock.elapsedRealtime()
             val p = prefs(context)
-            val sessionId = if (p.getBoolean("diagnostic_recording", false)) {
+            val sessionId = if (
+                p.getBoolean("diagnostic_recording", false) ||
+                p.getBoolean("diagnostic_session_collect_transport", false)
+            ) {
                 p.getString("diagnostic_session_id", "").orEmpty()
             } else ""
 
@@ -179,6 +182,7 @@ object DiagnosticLog {
         }
         val saved = p.edit()
             .putBoolean("diagnostic_recording", true)
+            .putBoolean("diagnostic_session_collect_transport", true)
             .putString("diagnostic_session_id", sessionId)
             .putLong("diagnostic_session_started_at", now)
             .putLong("diagnostic_session_stopped_at", 0L)
@@ -195,6 +199,13 @@ object DiagnosticLog {
             .putLong("diagnostic_session_stopped_at", System.currentTimeMillis())
             .commit()
         return sessionEvents(context)
+    }
+
+    @Synchronized
+    fun finishTransportCapture(context: Context) {
+        prefs(context).edit()
+            .putBoolean("diagnostic_session_collect_transport", false)
+            .commit()
     }
 
     fun isRecording(context: Context): Boolean =
