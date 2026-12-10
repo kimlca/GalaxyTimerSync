@@ -671,20 +671,47 @@ class MainActivity : Activity() {
 
         try {
             val json = JSONObject(raw)
-            val removed = json.optString("status") == "notification_removed"
+            val timerStatus = json.optString("status")
+            val removed = timerStatus == "notification_removed"
+            val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
+            val hasRunningState = json.has("timerChronometerRunning") &&
+                !json.isNull("timerChronometerRunning")
+            val timerRunning = hasRunningState && json.optBoolean("timerChronometerRunning")
+            val paused = timerStatus == "paused" ||
+                (!timerRunning && hasRunningState && remainingAtCapture >= 0L)
+            val finished = removed || timerStatus == "finished" || timerStatus == "notification_removed"
+            val statusLabel = when {
+                finished -> "BEENDET"
+                paused -> "PAUSIERT"
+                timerRunning -> "LÄUFT"
+                else -> "ERKANNT"
+            }
+            val statusColor = when {
+                finished -> muted
+                paused -> accent
+                timerRunning -> green
+                else -> muted
+            }
             val title = listOf("title", "text", "bigText", "infoText", "summaryText")
                 .map { json.optString(it) }
                 .firstOrNull { it.isNotBlank() }
-                ?: if (removed) "Timer beendet oder entfernt" else "Timer erkannt"
+                ?: if (finished) "Timer beendet oder entfernt" else "Timer erkannt"
 
-            addCardLine(card, if (removed) "BEENDET" else "ERKANNT", 11f, if (removed) muted else green, true)
+            addCardLine(card, statusLabel, 11f, statusColor, true)
             addCardLine(card, title, 19f, bright, true)
             val actions = json.optString("actions")
             val secondaryInfo = json.optString("secondaryInfo")
             val timerDisplayText = json.optString("timerDisplayText")
             if (secondaryInfo.isNotBlank()) addCardLine(card, "Samsung-Anzeige: $secondaryInfo", 15f, accent, true)
             if (timerDisplayText.isNotBlank()) addCardLine(card, "Timer-Anzeige der Watch: $timerDisplayText", 17f, accent, true)
-            if (json.optBoolean("timerChronometerRunning")) addCardLine(card, "Samsung-Chronometer: läuft", 12f, green)
+            if (hasRunningState) {
+                addCardLine(
+                    card,
+                    "Samsung-Timer: " + if (timerRunning) "läuft" else "pausiert",
+                    12f,
+                    if (timerRunning) green else accent
+                )
+            }
             if (json.optBoolean("timerChronometerViewAvailable")) addCardLine(card, "Chronometer-Ansicht erkannt", 11f, muted)
             if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
@@ -705,7 +732,7 @@ class MainActivity : Activity() {
             val timerMeta = buildList {
                 if (json.optBoolean("usesChronometer")) add("Chronometer")
                 if (json.optBoolean("chronometerCountDown")) add("Countdown")
-                if (json.optBoolean("ongoing")) add("Läuft")
+                if (json.optBoolean("ongoing")) add("Benachrichtigung aktiv")
                 if (json.optInt("progress", -1) >= 0) add("Fortschritt ${json.optInt("progress")}/${json.optInt("progressMax")}")
             }
             if (timerMeta.isNotEmpty()) addCardLine(card, timerMeta.joinToString(" · "), 12f, accent)
@@ -726,8 +753,14 @@ class MainActivity : Activity() {
         val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
         val capturedAt = json.optLong("capturedAtEpochMs", 0L)
         if (remainingAtCapture < 0L || capturedAt <= 0L) return
-        val remainingNow = (remainingAtCapture - (System.currentTimeMillis() - capturedAt)).coerceAtLeast(0L)
-        view.text = "Noch übrig: ${formatDuration(remainingNow)}"
+        val runningKnown = json.has("timerChronometerRunning") &&
+            !json.isNull("timerChronometerRunning")
+        val paused = json.optString("status") == "paused" ||
+            (runningKnown && !json.optBoolean("timerChronometerRunning"))
+        val elapsedSinceCapture = if (paused) 0L else System.currentTimeMillis() - capturedAt
+        val remainingNow = (remainingAtCapture - elapsedSinceCapture).coerceAtLeast(0L)
+        view.text = "Noch übrig: ${formatDuration(remainingNow)}" +
+            if (paused) " · pausiert" else ""
     }
 
     private fun formatDuration(milliseconds: Long): String {
