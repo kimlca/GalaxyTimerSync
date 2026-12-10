@@ -1,12 +1,12 @@
 package de.timersync.wear
 
 import android.accessibilityservice.AccessibilityService
+import android.graphics.Rect
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import android.graphics.Rect
-import android.util.Log
 import com.google.android.gms.wearable.Wearable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,9 +35,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        val eventPackage = event.packageName?.toString().orEmpty()
-        if (eventPackage != targetPackage) return
+        if (event == null || event.packageName?.toString() != targetPackage) return
 
         val now = System.currentTimeMillis()
         val activeRoot = runCatching { rootInActiveWindow }.getOrNull()
@@ -47,21 +45,22 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                     window.root?.takeIf { it.packageName?.toString() == targetPackage }
                 }
             }.getOrNull()
+
         val nodes = JSONArray()
         var visited = 0
-        if (root != null) {
-            collectNodes(root, nodes, 0) { count -> visited = count }
-        }
+        if (root != null) collectNodes(root, nodes, 0) { visited = it }
 
+        val timerUi = extractTimerUi(nodes, now)
         val eventText = event.text.orEmpty().joinToString(" ").take(300)
         val snapshot = JSONObject()
-            .put("package", eventPackage)
+            .put("package", targetPackage)
             .put("eventType", AccessibilityEvent.eventTypeToString(event.eventType))
             .put("eventClass", event.className?.toString().orEmpty())
             .put("eventText", eventText)
             .put("windowId", event.windowId)
             .put("rootAvailable", root != null)
             .put("nodeCount", visited)
+            .put("timerUi", timerUi)
             .put("nodes", nodes)
             .put("capturedAtEpochMs", now)
 
@@ -72,7 +71,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val changed = fingerprint != lastFingerprint
         val isClickEvent = event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         if (!changed && !isClickEvent) return
-        if (!isClickEvent && now - lastRecordedAt < 1_000L) return
+        if (!isClickEvent && now - lastRecordedAt < 900L) return
 
         val serialized = snapshot.toString()
         lastFingerprint = fingerprint
@@ -85,6 +84,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val summary = buildString {
             append(snapshot.optString("eventType"))
             append("; nodes=").append(visited)
+            append("; countdown=").append(timerUi.optString("countdownDescription", "n/a"))
+            append("; controlCandidates=").append(timerUi.optJSONArray("controlCandidates")?.length() ?: 0)
             if (eventText.isNotBlank()) append("; eventText=").append(eventText)
         }
         DiagnosticLog.record(
@@ -92,8 +93,11 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             type = "accessibility_observation",
             action = snapshot.optString("eventType"),
             result = if (root != null) "snapshot_captured" else "window_unavailable",
-            detail = (summary + "\n" + serialized).take(900)
+            detail = (summary + "\n" + serialized).take(1_800)
         )
+
+        // This is the live timer-state path. It is independent of notification delivery.
+        sendTimerStateToPhone(timerUi, now)
         sendSnapshotToPhone(snapshot)
     }
 
@@ -121,37 +125,158 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         depth: Int,
         onCount: (Int) -> Unit
     ) {
-        if (output.length() >= 40 || depth > 12) return
+        if (output.length() >= 80 || depth > 16) return
         val bounds = Rect()
         runCatching { node.getBoundsInScreen(bounds) }
+        val actions = JSONArray().apply {
+            runCatching {
+                node.actionList.take(8).forEach { action ->
+                    put(JSONObject()
+                        .put("id", action.id)
+                        .put("label", action.label?.toString()?.take(80).orEmpty()))
+                }
+            }
+        }
         val nodeJson = JSONObject()
             .put("depth", depth)
             .put("class", node.className?.toString().orEmpty())
-            .put("text", node.text?.toString()?.take(100).orEmpty())
-            .put("description", node.contentDescription?.toString()?.take(100).orEmpty())
+            .put("text", node.text?.toString()?.take(120).orEmpty())
+            .put("description", node.contentDescription?.toString()?.take(160).orEmpty())
             .put("viewId", node.viewIdResourceName ?: "")
             .put("clickable", node.isClickable)
             .put("longClickable", node.isLongClickable)
             .put("enabled", node.isEnabled)
+            .put("visible", node.isVisibleToUser)
             .put("focusable", node.isFocusable)
             .put("bounds", "${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}")
-            .put("actions", JSONArray().apply {
-                runCatching {
-                    node.actionList.take(4).forEach { action ->
-                        put(JSONObject()
-                            .put("id", action.id)
-                            .put("label", action.label?.toString()?.take(80).orEmpty()))
-                    }
-                }
-            })
+            .put("actions", actions)
         output.put(nodeJson)
         onCount(output.length())
 
         for (index in 0 until node.childCount) {
-            if (output.length() >= 40) break
+            if (output.length() >= 80) break
             val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
             collectNodes(child, output, depth + 1, onCount)
         }
+    }
+
+    private fun extractTimerUi(nodes: JSONArray, capturedAt: Long): JSONObject {
+        var runningDescription = ""
+        var timerName = ""
+        val timeParts = JSONObject()
+        val controls = JSONArray()
+        val candidatePattern = Regex("pause|resume|stop|cancel|abbrechen|fortsetzen|start|reset|button|control", RegexOption.IGNORE_CASE)
+
+        for (index in 0 until nodes.length()) {
+            val item = nodes.optJSONObject(index) ?: continue
+            val viewId = item.optString("viewId")
+            val text = item.optString("text").trim()
+            val description = item.optString("description").trim()
+            val label = listOf(text, description).filter { it.isNotBlank() }.joinToString(" · ")
+
+            if (viewId.endsWith("/running_timer_layout") && description.isNotBlank()) {
+                runningDescription = description
+            }
+            if (viewId.endsWith("/timer_name") && text.isNotBlank()) {
+                timerName = text
+            }
+            val key = viewId.substringAfterLast('/').takeIf { it.isNotBlank() }
+            if (key != null && (key.startsWith("timer_hour") ||
+                    key.startsWith("timer_minute") || key.startsWith("timer_second"))) {
+                timeParts.put(key, text)
+            }
+
+            val actionArray = item.optJSONArray("actions") ?: JSONArray()
+            var hasClickAction = false
+            val actionIds = JSONArray()
+            for (actionIndex in 0 until actionArray.length()) {
+                val actionId = actionArray.optJSONObject(actionIndex)?.optInt("id", -1) ?: -1
+                actionIds.put(actionId)
+                if (actionId == 16) hasClickAction = true // AccessibilityNodeInfo.ACTION_CLICK
+            }
+            val looksLikeControl = item.optBoolean("clickable") ||
+                item.optBoolean("longClickable") || hasClickAction ||
+                candidatePattern.containsMatchIn(viewId) ||
+                candidatePattern.containsMatchIn(label)
+            if (looksLikeControl && item.optBoolean("enabled")) {
+                controls.put(JSONObject()
+                    .put("viewId", viewId)
+                    .put("class", item.optString("class"))
+                    .put("text", text)
+                    .put("description", description)
+                    .put("clickable", item.optBoolean("clickable"))
+                    .put("longClickable", item.optBoolean("longClickable"))
+                    .put("hasAccessibilityClickAction", hasClickAction)
+                    .put("actionIds", actionIds)
+                    .put("bounds", item.optString("bounds")))
+            }
+        }
+
+        val remainingMs = parseRemainingDurationMs(runningDescription)
+        return JSONObject()
+            .put("screen", "running_timer")
+            .put("timerName", timerName)
+            .put("countdownDescription", runningDescription)
+            .put("remainingAtCaptureMs", remainingMs)
+            .put("capturedAtEpochMs", capturedAt)
+            .put("remainingSource", if (remainingMs >= 0L) "accessibility_running_timer_layout" else "unavailable")
+            .put("timeTextParts", timeParts)
+            .put("controlCandidates", controls)
+            .put("controlCandidateCount", controls.length())
+            .put("readOnly", true)
+    }
+
+    private fun parseRemainingDurationMs(value: String): Long {
+        if (value.isBlank()) return -1L
+        fun amount(pattern: String): Long {
+            val match = Regex(pattern, RegexOption.IGNORE_CASE).find(value) ?: return 0L
+            return match.groupValues.getOrNull(1)?.toLongOrNull() ?: 0L
+        }
+        val hours = amount("(\\d+)\\s*(?:h|hr|hrs|hour|hours|std|stunde|stunden)\\b")
+        val minutes = amount("(\\d+)\\s*(?:m|min|mins|minute|minutes|minuten?)\\b")
+        val seconds = amount("(\\d+)\\s*(?:s|sec|secs|second|seconds|sek|sekunde|sekunden)\\b")
+        if (hours == 0L && minutes == 0L && seconds == 0L) return -1L
+        return hours * 3_600_000L + minutes * 60_000L + seconds * 1_000L
+    }
+
+    private fun sendTimerStateToPhone(timerUi: JSONObject, capturedAt: Long) {
+        val remaining = timerUi.optLong("remainingAtCaptureMs", -1L)
+        if (remaining < 0L) return
+        val state = JSONObject()
+            .put("source", "watch")
+            .put("package", targetPackage)
+            .put("status", if (remaining > 0L) "running" else "finished")
+            .put("timerDisplayText", timerUi.optString("timerName"))
+            .put("timerChronometerRunning", remaining > 0L)
+            .put("remainingAtCaptureMs", remaining)
+            .put("capturedAtEpochMs", capturedAt)
+            .put("remainingSource", "accessibility_running_timer_layout")
+            .put("accessibilityTimerUi", timerUi)
+        val serialized = state.toString()
+        getSharedPreferences("sync", MODE_PRIVATE).edit()
+            .putString("local_state", serialized)
+            .commit()
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                nodes.forEach { node ->
+                    Wearable.getMessageClient(this)
+                        .sendMessage(node.id, "/timer/state", serialized.toByteArray(Charsets.UTF_8))
+                        .addOnFailureListener { error ->
+                            DiagnosticLog.record(
+                                this, "watch", "Live-Restzeit konnte nicht ans Handy übertragen werden",
+                                type = "timer_sync", action = "accessibility_state", result = "send_failed",
+                                detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+                            )
+                        }
+                }
+            }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "watch", "Handy für Live-Restzeit nicht erreichbar",
+                    type = "timer_sync", action = "accessibility_state", result = "node_lookup_failed",
+                    detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+                )
+            }
     }
 
     private fun sendStatusSnapshot(status: String) {
@@ -211,12 +336,13 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .addOnSuccessListener { nodes ->
                 nodes.forEach { node ->
                     Wearable.getMessageClient(this)
-                        .sendMessage(
-                            node.id,
-                            "/diagnostics/watch",
-                            serialized.toByteArray(Charsets.UTF_8)
-                        )
+                        .sendMessage(node.id, "/diagnostics/watch", serialized.toByteArray(Charsets.UTF_8))
                         .addOnFailureListener { error ->
+                            DiagnosticLog.record(
+                                this, "watch", "Accessibility-Diagnose konnte nicht ans Handy gesendet werden",
+                                type = "diagnostic_transport", action = "accessibility_snapshot", result = "failed",
+                                detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+                            )
                             Log.w(tag, "Could not send accessibility snapshot to phone", error)
                         }
                 }
