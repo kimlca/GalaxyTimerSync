@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -27,6 +26,7 @@ class TimerNotificationListener : NotificationListenerService() {
     private var pendingCommandNodeId = ""
     private var pendingCommandTimeout: Runnable? = null
     private var messageListener: MessageClient.OnMessageReceivedListener? = null
+    private var lastReportedWatchNodeIds: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -52,7 +52,7 @@ class TimerNotificationListener : NotificationListenerService() {
                     }
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     val result = when {
-                        command !in setOf("pause", "resume", "cancel") ->
+                        command !in TimerStateLogic.SUPPORTED_COMMANDS ->
                             commandResult(command, "invalid_command", detail = "Unbekannter Steuerbefehl")
                         match == null -> {
                             recordAction("Kein passender aktueller Samsung-Timer-Button für Befehl: $command", command, "no_action")
@@ -173,7 +173,6 @@ class TimerNotificationListener : NotificationListenerService() {
             return
         }
         val n = sbn.notification ?: return
-        recordEvent("Timer-Benachrichtigung empfangen: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
         val actionLabels = mutableListOf<String>()
         val newActions = mutableMapOf<String, PendingIntent>()
         n.actions?.forEach { action ->
@@ -194,17 +193,27 @@ class TimerNotificationListener : NotificationListenerService() {
         val extras = n.extras
         val showChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         val countDown = extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false)
+        // Notification.when holds the count-down target as wall-clock epoch time.
         val chronometerBase = n.`when`
+        val capturedAt = System.currentTimeMillis()
         val secondaryInfo = extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty()
-        val remainingAtCapture = if (showChronometer && countDown && chronometerBase > 0L) {
-            (chronometerBase - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val chronometerCountdownAvailable = showChronometer && countDown && chronometerBase > 0L
+        val remainingAtCapture = if (chronometerCountdownAvailable) {
+            TimerStateLogic.chronometerRemainingMs(chronometerBase, capturedAt)
         } else {
-            parseRemainingDurationMs(secondaryInfo)
+            TimerStateLogic.parseRemainingDurationMs(secondaryInfo)
         }
         val remainingSource = when {
-            showChronometer && countDown && chronometerBase > 0L -> "notification_chronometer"
+            chronometerCountdownAvailable -> "notification_chronometer"
             remainingAtCapture >= 0L -> "samsung_secondary_info"
             else -> "unavailable"
+        }
+        // Samsung offers either Pause (timer running) or Resume (timer paused).
+        val timerRunning = TimerStateLogic.runningStateFromActionLabels(actionLabels)
+        val timerStatus = when (timerRunning) {
+            true -> "running"
+            false -> "paused"
+            null -> "unknown"
         }
         val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
         val extraValues = bundleToJson(extras)
@@ -212,6 +221,9 @@ class TimerNotificationListener : NotificationListenerService() {
         val data = JSONObject().apply {
             put("source", "phone")
             put("package", sbn.packageName)
+            put("status", timerStatus)
+            put("timerChronometerRunning", timerRunning ?: JSONObject.NULL)
+            put("runningStateSource", if (timerRunning == null) "unavailable" else "notification_action_labels")
             put("notificationId", sbn.id)
             put("notificationTag", sbn.tag ?: JSONObject.NULL)
             put("notificationKey", sbn.key)
@@ -240,7 +252,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("chronometerCountDown", countDown)
             put("chronometerBase", chronometerBase)
             put("remainingAtCaptureMs", remainingAtCapture)
-            put("capturedAtEpochMs", System.currentTimeMillis())
+            put("capturedAtEpochMs", capturedAt)
             put("progress", extras.getInt(Notification.EXTRA_PROGRESS, -1))
             put("progressMax", extras.getInt(Notification.EXTRA_PROGRESS_MAX, -1))
             put("progressIndeterminate", extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false))
@@ -253,7 +265,10 @@ class TimerNotificationListener : NotificationListenerService() {
         getSharedPreferences("sync", Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         verifyPendingCommandState(data)
         sendToWatch("/timer/state", compactTimerStateForTransport(data))
-        recordEvent("Timer-Daten erfasst; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}")
+        recordEvent(
+            "Timer-Benachrichtigung erfasst: ID=${sbn.id}; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
+                "Status=$timerStatus; Restzeitquelle=$remainingSource"
+        )
         Log.i(tag, "Samsung Timer notification captured: $data")
     }
 
@@ -319,12 +334,9 @@ class TimerNotificationListener : NotificationListenerService() {
     private fun timerRunningState(raw: String): Boolean? {
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         if (json.optString("status") == "notification_removed") return false
-        val labels = json.optString("actions").split('|').map { it.trim() }
-        return when {
-            labels.any { matches("pause", it) } -> true
-            labels.any { matches("resume", it) } -> false
-            else -> null
-        }
+        return TimerStateLogic.runningStateFromActionLabels(
+            TimerStateLogic.splitActionLabels(json.optString("actions"))
+        )
     }
 
     private fun armPendingCommandVerification(command: String, baseline: Boolean?, nodeId: String) {
@@ -398,7 +410,8 @@ class TimerNotificationListener : NotificationListenerService() {
     private fun compactTimerStateForTransport(raw: String): String {
         val source = runCatching { JSONObject(raw) }.getOrElse { return raw.take(60 * 1024) }
         val allowedKeys = listOf(
-            "source", "status", "package", "notificationId", "notificationTag", "notificationKey",
+            "source", "status", "timerChronometerRunning", "runningStateSource",
+            "package", "notificationId", "notificationTag", "notificationKey",
             "title", "text", "bigText", "subText", "infoText", "summaryText", "secondaryInfo",
             "remainingSource", "when", "postTime", "ongoing", "usesChronometer",
             "chronometerCountDown", "chronometerBase", "remainingAtCaptureMs", "capturedAtEpochMs",
@@ -421,25 +434,6 @@ class TimerNotificationListener : NotificationListenerService() {
             this, "phone", message,
             type = "timer_control", action = action, result = result, detail = detail
         )
-    }
-
-    private fun parseRemainingDurationMs(value: String): Long {
-        val durationText = value.substringBefore('/').trim()
-        if (durationText.isBlank()) return -1L
-
-        fun amount(pattern: String): Long =
-            Regex(pattern, RegexOption.IGNORE_CASE)
-                .find(durationText)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toLongOrNull() ?: 0L
-
-        val hours = amount("""(\d+)\s*(?:h|hr|hrs|hour|hours|std|stunde|stunden)(?=\s|$|[,;/])""")
-        val minutes = amount("""(\d+)\s*(?:min(?:ute)?s?\.?|minuten?)(?=\s|$|[,;/])""")
-        val seconds = amount("""(\d+)\s*(?:s|sec(?:ond)?s?|sek(?:unde)?n?\.?|seconds?|sekunden?)(?=\s|$|[,;/])""")
-
-        val totalSeconds = hours * 3600L + minutes * 60L + seconds
-        return if (totalSeconds > 0L) totalSeconds * 1000L else -1L
     }
 
     private fun bundleToJson(bundle: Bundle): JSONObject {
@@ -467,16 +461,19 @@ class TimerNotificationListener : NotificationListenerService() {
     private fun sendToWatch(path: String, payload: String) {
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) {
-                    recordEvent("Keine verbundene Watch gefunden; Übertragung nicht möglich")
-                } else {
+                val nodeIds = nodes.map { it.id }.sorted().joinToString(",")
+                if (nodeIds != lastReportedWatchNodeIds) {
+                    lastReportedWatchNodeIds = nodeIds
+                    recordEvent(
+                        if (nodes.isEmpty()) "Keine verbundene Watch gefunden; Übertragung nicht möglich"
+                        else "Watch verbunden: " + nodes.joinToString { "${it.displayName} (${it.id})" }
+                    )
+                }
+                if (nodes.isNotEmpty()) {
+                    // Successful transfers are not logged; they would flood the diagnostic buffer.
                     nodes.forEach { node ->
-                        recordEvent("Watch verbunden: ${node.displayName} (${node.id})")
                         Wearable.getMessageClient(this)
                             .sendMessage(node.id, path, payload.toByteArray(Charsets.UTF_8))
-                            .addOnSuccessListener {
-                                recordEvent("Daten erfolgreich an Watch übertragen")
-                            }
                             .addOnFailureListener { error ->
                                 recordEvent("Übertragung an Watch fehlgeschlagen: ${describeWearableError(error)}")
                                 Log.e(tag, "Failed sending timer state to watch", error)
@@ -501,10 +498,6 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun isTimerPackage(name: String) = name == "com.sec.android.app.clockpackage" || name == "com.samsung.android.watch.timer"
-    private fun matches(command: String, label: String): Boolean = when (command.lowercase()) {
-        "pause" -> label.contains("pause", true) || label.contains("paus", true)
-        "resume" -> label.contains("resume", true) || label.contains("fortsetz", true) || label.contains("weiter", true)
-        "cancel" -> label.contains("cancel", true) || label.contains("abbrech", true) || label.contains("stop", true)
-        else -> false
-    }
+    private fun matches(command: String, label: String): Boolean =
+        TimerStateLogic.matchesCommand(command, label)
 }

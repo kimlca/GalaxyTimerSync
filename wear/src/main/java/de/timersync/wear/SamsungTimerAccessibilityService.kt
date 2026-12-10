@@ -91,6 +91,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     private var pendingControlRunnable: Runnable? = null
     private var lastFingerprint = ""
     private var lastRecordedAt = 0L
+    private var lastLoggedUiStateKey = ""
+    private var lastStateSkipReason = ""
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -152,20 +154,40 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .putLong("accessibility_last_snapshot_at", now)
             .commit()
 
-        val summary = buildString {
-            append(snapshot.optString("eventType"))
-            append("; nodes=").append(visited)
-            append("; countdown=").append(timerUi.optString("countdownDescription", "n/a"))
-            append("; controlCandidates=").append(timerUi.optJSONArray("controlCandidates")?.length() ?: 0)
-            if (eventText.isNotBlank()) append("; eventText=").append(eventText)
-        }
-        DiagnosticLog.record(
-            this, "watch", "Samsung-Timer-Oberfläche beobachtet",
-            type = "accessibility_observation",
-            action = snapshot.optString("eventType"),
-            result = if (root != null) "snapshot_captured" else "window_unavailable",
-            detail = (summary + "\n" + serialized).take(1_800)
+        // The full snapshot is kept in the preferences above and goes into the
+        // Watch report. The diagnostic log only gets an event when the visible
+        // timer state changes (status, running state, controls, window) or on
+        // a click; countdown ticks alone would push every control event out of
+        // the bounded session buffer within minutes.
+        val controlIds = timerUi.optJSONArray("controlCandidates")?.let { controls ->
+            (0 until controls.length()).mapNotNull { controls.optJSONObject(it)?.optString("viewId") }
+        }.orEmpty()
+        val runningState = if (timerUi.isNull("timerChronometerRunning")) null
+            else timerUi.optBoolean("timerChronometerRunning")
+        val uiStateKey = TimerAccessibilityParser.observationStateKey(
+            root != null, timerUi.optString("timerStatus"), runningState,
+            timerUi.optString("timerName"), controlIds
         )
+        if (isClickEvent || uiStateKey != lastLoggedUiStateKey) {
+            lastLoggedUiStateKey = uiStateKey
+            val controlNames = controlIds.map { it.substringAfterLast('/') }
+                .filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
+            val summary = buildString {
+                append("status=").append(timerUi.optString("timerStatus"))
+                append("; controls=").append(controlNames.ifBlank { "-" })
+                append("; countdown=").append(timerUi.optString("countdownDescription").ifBlank { "n/a" })
+                append("; nodes=").append(visited)
+                append("; event=").append(snapshot.optString("eventType"))
+                if (eventText.isNotBlank()) append("; eventText=").append(eventText)
+            }
+            DiagnosticLog.record(
+                this, "watch", "Samsung-Timer-Oberfläche: Status=" + timerUi.optString("timerStatus"),
+                type = "accessibility_observation",
+                action = snapshot.optString("eventType"),
+                result = if (root != null) "ui_state_changed" else "window_unavailable",
+                detail = summary.take(600)
+            )
+        }
 
         // This is the live timer-state path. It is independent of notification delivery.
         sendTimerStateToPhone(timerUi, now)
@@ -611,19 +633,20 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val runningKnown = timerUi.has("timerChronometerRunning") &&
             !timerUi.isNull("timerChronometerRunning")
         if (!runningKnown) {
-            DiagnosticLog.record(
-                this, "watch", "Timer-Zustand nicht übertragen: Pause-/Fortsetzen-Schaltfläche nicht eindeutig erkannt",
-                type = "timer_sync", action = "accessibility_state", result = "running_state_unknown"
+            recordStateSkip(
+                "running_state_unknown",
+                "Timer-Zustand nicht übertragen: Pause-/Fortsetzen-Schaltfläche nicht eindeutig erkannt"
             )
             return
         }
         if (remaining < 0L) {
-            DiagnosticLog.record(
-                this, "watch", "Timer-Restzeit nicht übertragen: Countdown konnte nicht gelesen werden",
-                type = "timer_sync", action = "accessibility_state", result = "remaining_time_unavailable"
+            recordStateSkip(
+                "remaining_time_unavailable",
+                "Timer-Restzeit nicht übertragen: Countdown konnte nicht gelesen werden"
             )
             return
         }
+        lastStateSkipReason = ""
         val running = timerUi.optBoolean("timerChronometerRunning")
         val status = when {
             remaining == 0L -> "finished"
@@ -665,6 +688,16 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                     detail = error.javaClass.simpleName + ": " + (error.message ?: "")
                 )
             }
+    }
+
+    /** Logs why no live state was sent, but only once per reason in a row. */
+    private fun recordStateSkip(reason: String, message: String) {
+        if (reason == lastStateSkipReason) return
+        lastStateSkipReason = reason
+        DiagnosticLog.record(
+            this, "watch", message,
+            type = "timer_sync", action = "accessibility_state", result = reason
+        )
     }
 
     override fun onDestroy() {

@@ -23,6 +23,30 @@ object TimerAccessibilityParser {
             else -> null
         }
     }
+
+    /**
+     * Key of the visible timer state used to decide whether an Accessibility
+     * observation is worth a diagnostic event. The countdown itself is left
+     * out on purpose: it changes every second and would flood the log.
+     */
+    fun observationStateKey(
+        rootAvailable: Boolean,
+        timerStatus: String,
+        running: Boolean?,
+        timerName: String,
+        controlViewIds: Collection<String>
+    ): String = listOf(
+        rootAvailable.toString(),
+        timerStatus,
+        running?.toString() ?: "unknown",
+        timerName,
+        controlViewIds.map { it.substringAfterLast('/') }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+            .joinToString(",")
+    ).joinToString("|")
+
     fun parseRemainingDurationMs(
         description: String,
         numericParts: Map<String, String> = emptyMap()

@@ -175,7 +175,9 @@ class MainActivity : Activity() {
         if (raw.isNullOrBlank()) return emptyText
         return try {
             val json = JSONObject(raw)
-            val statusValue = json.optString("status")
+            val statusValue = TimerStateLogic.effectiveStatus(
+                json.optString("status"), json.optString("timerStatus")
+            )
             val title = json.optString("title")
             val text = json.optString("text")
             val bigText = json.optString("bigText")
@@ -186,12 +188,23 @@ class MainActivity : Activity() {
             val actionLabels = json.optString("actions").ifBlank { "Keine Aktionen auslesbar" }
             val secondaryInfo = json.optString("secondaryInfo")
             val timerDisplayText = json.optString("timerDisplayText")
+            val runningKnown = json.has("timerChronometerRunning") &&
+                !json.isNull("timerChronometerRunning")
             val timerChronometerRunning = json.optBoolean("timerChronometerRunning")
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
-            val capturedAt = json.optLong("capturedAtEpochMs", 0L)
-            val remainingText = if (remainingAtCapture >= 0L && capturedAt > 0L) {
-                val remainingNow = (remainingAtCapture - (System.currentTimeMillis() - capturedAt)).coerceAtLeast(0L)
-                "Restzeit: ${formatDuration(remainingNow)}"
+            // Without a readable remaining time a "false" flag only means "not reported".
+            val paused = TimerStateLogic.isPaused(
+                statusValue, runningKnown && remainingAtCapture >= 0L, timerChronometerRunning
+            )
+            val remainingNow = TimerStateLogic.remainingNowMs(
+                remainingAtCapture,
+                json.optLong("capturedAtEpochMs", 0L),
+                paused,
+                System.currentTimeMillis()
+            )
+            val remainingText = if (remainingNow >= 0L) {
+                "Restzeit: ${TimerStateLogic.formatDuration(remainingNow)}" +
+                    if (paused) " (pausiert)" else ""
             } else {
                 "Restzeit nicht auslesbar"
             }
@@ -229,10 +242,10 @@ class MainActivity : Activity() {
                 .distinct()
                 .joinToString(" · ")
                 .ifBlank { "nicht vorhanden" }
-            val samsungChronometer = if (timerChronometerRunning) {
-                "Samsung-Chronometer: läuft"
-            } else {
-                "Samsung-Chronometer: nicht gemeldet"
+            val samsungChronometer = when {
+                timerChronometerRunning -> "Samsung-Timer: läuft"
+                paused -> "Samsung-Timer: pausiert"
+                else -> "Samsung-Timer: Laufstatus nicht gemeldet"
             }
 
             "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nSamsung-Anzeige: $samsungDisplay\n$samsungChronometer\n$remainingText\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
@@ -241,18 +254,6 @@ class MainActivity : Activity() {
         }
     }
 
-
-    private fun formatDuration(milliseconds: Long): String {
-        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-        return if (hours > 0L) {
-            String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format(java.util.Locale.GERMANY, "%02d:%02d", minutes, seconds)
-        }
-    }
 
     private fun isTimerAccessibilityEnabled(): Boolean {
         val enabledServices = Settings.Secure.getString(

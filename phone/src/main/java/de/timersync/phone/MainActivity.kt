@@ -426,15 +426,25 @@ class MainActivity : Activity() {
         fun timerSummary(raw: String?, label: String): String {
             if (raw.isNullOrBlank()) return "$label: -"
             val json = runCatching { JSONObject(raw) }.getOrNull() ?: return "$label: unlesbar"
-            val running = if (json.has("timerChronometerRunning")) {
-                if (json.optBoolean("timerChronometerRunning")) "läuft" else "pausiert"
-            } else json.optString("status", "unbekannt")
-            val remaining = json.optLong("remainingAtCaptureMs", -1L)
-            val captured = json.optLong("capturedAtEpochMs", 0L)
-            val seconds = if (remaining >= 0L && captured > 0L) {
-                (remaining - (System.currentTimeMillis() - captured)).coerceAtLeast(0L) / 1000L
-            } else -1L
-            val countdown = if (seconds >= 0L) " ${seconds / 60L}m ${seconds % 60L}s" else ""
+            val runningFlag = json.optBoolean("timerChronometerRunning")
+            // Watch notification states always carry the flag; "false" without a
+            // readable remaining time only means "not reported".
+            val runningKnown = json.has("timerChronometerRunning") && !json.isNull("timerChronometerRunning") &&
+                (runningFlag || json.optLong("remainingAtCaptureMs", -1L) >= 0L)
+            val status = TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus"))
+            val paused = TimerStateLogic.isPaused(status, runningKnown, runningFlag)
+            val running = when {
+                paused -> "pausiert"
+                runningKnown -> "läuft"
+                else -> status.ifBlank { "unbekannt" }
+            }
+            val remainingNow = TimerStateLogic.remainingNowMs(
+                json.optLong("remainingAtCaptureMs", -1L),
+                json.optLong("capturedAtEpochMs", 0L),
+                paused,
+                System.currentTimeMillis()
+            )
+            val countdown = if (remainingNow >= 0L) " ${TimerStateLogic.formatDuration(remainingNow)}" else ""
             val display = listOf(
                 json.optString("timerDisplayText"),
                 json.optString("secondaryInfo"),
@@ -457,9 +467,11 @@ class MainActivity : Activity() {
             }
         }
 
-        // Successful Accessibility snapshots contain verbose UI trees; keep failures only.
+        // Keep Accessibility state changes and failures; plain snapshots of older
+        // Watch versions are only countdown ticks.
         val useful = timeline.filter {
-            it.optString("type") != "accessibility_observation" || isFailure(it)
+            it.optString("type") != "accessibility_observation" ||
+                it.optString("result") == "ui_state_changed" || isFailure(it)
         }
         val compact = mutableListOf<JSONObject>()
         var previousKey = ""
@@ -501,7 +513,7 @@ class MainActivity : Activity() {
                 appendLine("Watch UI: ${watchSnapshot.optString("eventType", "?")} | nodes=${watchSnapshot.optInt("nodeCount", 0)} | root=${watchSnapshot.optBoolean("rootAvailable", false)}")
             } else appendLine("Watch UI: no snapshot")
             appendLine()
-            appendLine("EVENTS (max $maxEvents; successful UI snapshots omitted)")
+            appendLine("EVENTS (max $maxEvents; UI countdown ticks omitted)")
             if (shown.isEmpty()) appendLine("No relevant events.")
             shown.forEach { event ->
                 val time = event.optLong("alignedTime", event.optLong("time"))
@@ -519,7 +531,7 @@ class MainActivity : Activity() {
             }
             if (omitted > 0) appendLine("... $omitted older event groups omitted.")
             appendLine()
-            appendLine("Compact report: duplicate raw JSON and successful Accessibility view trees are intentionally excluded.")
+            appendLine("Compact report: duplicate raw JSON and Accessibility view trees are intentionally excluded.")
         }
 
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
@@ -539,7 +551,7 @@ class MainActivity : Activity() {
 
         try {
             val json = JSONObject(raw)
-            val timerStatus = json.optString("status")
+            val timerStatus = TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus"))
             val removed = timerStatus == "notification_removed"
             val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
             val hasRunningState = json.has("timerChronometerRunning") &&
@@ -617,29 +629,22 @@ class MainActivity : Activity() {
     private fun updateRemainingCountdown(view: TextView?, raw: String?) {
         if (view == null || raw.isNullOrBlank()) return
         val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
-        val capturedAt = json.optLong("capturedAtEpochMs", 0L)
-        if (remainingAtCapture < 0L || capturedAt <= 0L) return
         val runningKnown = json.has("timerChronometerRunning") &&
             !json.isNull("timerChronometerRunning")
-        val paused = json.optString("status") == "paused" ||
-            (runningKnown && !json.optBoolean("timerChronometerRunning"))
-        val elapsedSinceCapture = if (paused) 0L else System.currentTimeMillis() - capturedAt
-        val remainingNow = (remainingAtCapture - elapsedSinceCapture).coerceAtLeast(0L)
-        view.text = "Noch übrig: ${formatDuration(remainingNow)}" +
+        val paused = TimerStateLogic.isPaused(
+            TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus")),
+            runningKnown,
+            json.optBoolean("timerChronometerRunning")
+        )
+        val remainingNow = TimerStateLogic.remainingNowMs(
+            json.optLong("remainingAtCaptureMs", -1L),
+            json.optLong("capturedAtEpochMs", 0L),
+            paused,
+            System.currentTimeMillis()
+        )
+        if (remainingNow < 0L) return
+        view.text = "Noch übrig: ${TimerStateLogic.formatDuration(remainingNow)}" +
             if (paused) " · pausiert" else ""
-    }
-
-    private fun formatDuration(milliseconds: Long): String {
-        val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
-        val hours = totalSeconds / 3600L
-        val minutes = (totalSeconds % 3600L) / 60L
-        val seconds = totalSeconds % 60L
-        return if (hours > 0L) {
-            String.format(java.util.Locale.GERMANY, "%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format(java.util.Locale.GERMANY, "%02d:%02d", minutes, seconds)
-        }
     }
 
     private fun timerCard(): LinearLayout = LinearLayout(this).apply {

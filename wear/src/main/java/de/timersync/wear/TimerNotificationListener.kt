@@ -66,7 +66,7 @@ class TimerNotificationListener : NotificationListenerService() {
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
                     var deferredControl = false
                     val accessibilityFallback = if (
-                        match == null && command in setOf("pause", "resume", "cancel")
+                        match == null && command in TimerStateLogic.SUPPORTED_COMMANDS
                     ) {
                         val immediate = SamsungTimerAccessibilityService.performTimerControl(command)
                         if (immediate.optString("status") == "accessibility_window_unavailable") {
@@ -97,7 +97,7 @@ class TimerNotificationListener : NotificationListenerService() {
                         )
                     } else {
                     val result = when {
-                        command !in setOf("pause", "resume", "cancel") ->
+                        command !in TimerStateLogic.SUPPORTED_COMMANDS ->
                             JSONObject()
                                 .put("command", command)
                                 .put("status", "invalid_command")
@@ -151,9 +151,14 @@ class TimerNotificationListener : NotificationListenerService() {
                     }
                 }
                 "/timer/state" -> {
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                        .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
-                    recordEvent("Handy-Timer-Daten empfangen")
+                    val raw = String(message.data, Charsets.UTF_8)
+                    val prefs = getSharedPreferences("sync", Context.MODE_PRIVATE)
+                    val previousStatus = timerStateStatus(prefs.getString("remote_state", null))
+                    prefs.edit().putString("remote_state", raw).apply()
+                    // The phone sends a state for every Samsung notification update;
+                    // only status changes are worth a diagnostic event.
+                    val status = timerStateStatus(raw)
+                    if (status != previousStatus) recordEvent("Handy-Timer-Daten empfangen: Status=$status")
                 }
                 "/timer/command/result" -> {
                     val rawResult = String(message.data, Charsets.UTF_8)
@@ -725,7 +730,7 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         val allowedKeys = listOf(
             "source", "status", "package", "title", "text", "bigText", "subText", "infoText",
-            "summaryText", "secondaryInfo", "timerDisplayText", "timerChronometerRunning",
+            "summaryText", "secondaryInfo", "timerDisplayText", "timerStatus", "timerChronometerRunning",
             "timerChronometerViewAvailable", "timerExpandChronometerViewAvailable",
             "timerExpandChronometerPosition", "timerType", "timerChronometerBaseElapsedRealtime",
             "remainingAtCaptureMs", "capturedAtEpochMs", "remainingSource", "ticker", "when",
@@ -801,10 +806,11 @@ class TimerNotificationListener : NotificationListenerService() {
     private fun isTimerPackage(name: String) =
         name == "com.samsung.android.watch.timer" || name == "com.sec.android.app.clockpackage"
 
-    private fun matches(command: String, label: String): Boolean = when (command.lowercase()) {
-        "pause" -> label.contains("pause", true) || label.contains("paus", true)
-        "resume" -> label.contains("resume", true) || label.contains("fortsetz", true) || label.contains("weiter", true)
-        "cancel" -> label.contains("cancel", true) || label.contains("abbrech", true) || label.contains("stop", true)
-        else -> false
-    }
+    private fun timerStateStatus(raw: String?): String =
+        raw?.let { runCatching { JSONObject(it).optString("status") }.getOrNull() }
+            .orEmpty()
+            .ifBlank { "unbekannt" }
+
+    private fun matches(command: String, label: String): Boolean =
+        TimerStateLogic.matchesCommand(command, label)
 }
