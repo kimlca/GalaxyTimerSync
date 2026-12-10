@@ -5,6 +5,24 @@ package de.timersync.wear
  * Returns -1 when no reliable time could be read; zero is a valid, finished countdown.
  */
 object TimerAccessibilityParser {
+
+    /**
+     * Infers whether Samsung's timer is running from the mutually exclusive
+     * Pause/Resume controls published by its Accessibility tree.
+     * Returns null if neither or both controls are present.
+     */
+    fun parseRunningState(controlResourceNames: Collection<String>): Boolean? {
+        val names = controlResourceNames.map {
+            it.substringAfterLast('/').lowercase()
+        }.toSet()
+        val hasPause = "pause_btn" in names
+        val hasResume = "resume_btn" in names
+        return when {
+            hasPause && !hasResume -> true
+            hasResume && !hasPause -> false
+            else -> null
+        }
+    }
     fun parseRemainingDurationMs(
         description: String,
         numericParts: Map<String, String> = emptyMap()
