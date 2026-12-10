@@ -3,6 +3,7 @@ package de.timersync.wear
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
@@ -11,6 +12,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import com.google.android.gms.wearable.Wearable
 import java.util.ArrayDeque
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -30,13 +33,38 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                     .put("status", "accessibility_service_unavailable")
                     .put("detail", "Der Accessibility-Dienst ist nicht aktiv verbunden.")
 
-            if (Looper.myLooper() != Looper.getMainLooper()) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                return service.performTimerControlInternal(command)
+            }
+
+            val latch = CountDownLatch(1)
+            var result: JSONObject? = null
+            val posted = Handler(Looper.getMainLooper()).post {
+                result = activeService?.performTimerControlInternal(command)
+                    ?: JSONObject()
+                        .put("command", command)
+                        .put("status", "accessibility_service_unavailable")
+                        .put("detail", "Der Accessibility-Dienst wurde vor dem Klick getrennt.")
+                latch.countDown()
+            }
+            if (!posted) {
                 return JSONObject()
                     .put("command", command)
-                    .put("status", "accessibility_wrong_thread")
-                    .put("detail", "Der Accessibility-Klick wurde nicht auf dem UI-Thread ausgeführt.")
+                    .put("status", "accessibility_main_thread_unavailable")
+                    .put("detail", "Der UI-Thread hat den Steuerbefehl nicht angenommen.")
             }
-            return service.performTimerControlInternal(command)
+            val completed = runCatching { latch.await(2, TimeUnit.SECONDS) }.getOrDefault(false)
+            return if (completed) {
+                result ?: JSONObject()
+                    .put("command", command)
+                    .put("status", "accessibility_result_missing")
+                    .put("detail", "Der UI-Thread hat kein Steuerergebnis geliefert.")
+            } else {
+                JSONObject()
+                    .put("command", command)
+                    .put("status", "accessibility_main_thread_timeout")
+                    .put("detail", "Zeitüberschreitung beim Ausführen des Accessibility-Steuerbefehls.")
+            }
         }
     }
 
@@ -51,7 +79,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         DiagnosticLog.record(
             this, "watch", "Accessibility-Beobachter verbunden",
             type = "accessibility_observation", action = "service", result = "connected",
-            detail = "Nur lesend; Zielpaket=$targetPackage"
+            detail = "Beobachtung aktiv; explizite Timer-Steuerung per ACTION_CLICK freigeschaltet; Zielpaket=$targetPackage"
         )
         getSharedPreferences("sync", MODE_PRIVATE).edit()
             .putBoolean("accessibility_observer_connected", true)
