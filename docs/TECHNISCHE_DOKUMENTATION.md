@@ -1,8 +1,8 @@
 # Galaxy Timer Sync – technische Dokumentation
 
 Stand dieser Dokumentation: 10.12.2026  
-Dokumentierter Quellstand: `main`, Commit `0c86979c69484452c6fb7ebf61d1482648e0e0a4`  
-App-Version im Quellstand: `0.1.7`, VersionCode `8`
+Dokumentierter Quellstand: `main`, Commit `c62ee6951475fc790ef73b9af7771eb9a0fe3b74`  
+App-Version im Quellstand: `0.1.8`, VersionCode `9`
 
 ## 1. Zweck und Projektstatus
 
