@@ -189,7 +189,7 @@ Für die APK-Aufgaben ist die konfigurierte Signing-Umgebung erforderlich: Keyst
 ### GitHub Actions
 
 - `.github/workflows/verify.yml`: wird bei relevanten Änderungen an App-Quellen/Gradle-Dateien sowie manuell gestartet; kompiliert beide Module und führt `testDebugUnitTest` aus. Sie erstellt keine APKs und keinen Release.
-- `.github/workflows/build.yml`: wird nur durch einen Push auf `main` ausgelöst, der `.release-request.json` ändert. Das Release-Request-JSON muss aktiviert sein und zur `versionName` in der Phone-Gradle-Datei passen. Der Workflow erstellt signierte APKs und einen GitHub-Release.
+- `.github/workflows/build.yml`: wird nur durch einen Push auf `main` ausgelöst, der `.release-request.json` ändert. Das Release-Request-JSON muss aktiviert sein und zur `versionName` in der Phone-Gradle-Datei passen. Der Workflow führt vor dem Signieren/Packen ebenfalls `gradle :phone:testDebugUnitTest :wear:testDebugUnitTest` aus und veröffentlicht nur bei erfolgreichem Testlauf signierte APKs als GitHub-Release.
 
 ### Release-Prozess
 
