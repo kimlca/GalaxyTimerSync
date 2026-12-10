@@ -150,18 +150,8 @@ class TimerNotificationListener : NotificationListenerService() {
                                     .put("detail", "${error.javaClass.simpleName}: ${error.message ?: "keine Fehlermeldung"}")
                             }
                         }
-                    }.put("time", System.currentTimeMillis()).toString()
-                    getSharedPreferences("sync", Context.MODE_PRIVATE).edit()
-                        .putString("last_phone_command_result", result)
-                        .apply()
-                    val parsedResult = JSONObject(result)
-                    if (parsedResult.optString("status") in setOf(
-                            "pending_intent_sent",
-                            "accessibility_click_performed"
-                        )) {
-                        armCommandVerification(command, baselineRunning, message.sourceNodeId)
                     }
-                    finishPhoneTimerCommand(command, parsedResult, baselineRunning, message.sourceNodeId)
+                    finishPhoneTimerCommand(command, result, baselineRunning, message.sourceNodeId)
                     }
                 }
                 "/timer/state" -> {
