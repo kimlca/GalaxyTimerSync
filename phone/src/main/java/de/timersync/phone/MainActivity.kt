@@ -584,7 +584,7 @@ class MainActivity : Activity() {
         val report = buildString {
             appendLine("GALAXY TIMER SYNC | DIAGNOSE KOMPAKT v2")
             appendLine("Session: ${prefs.getString("diagnostic_session_id", "?")} | Events: H${phoneEvents.length()}/W${watchEvents.length()}")
-            appendLine("Phone: ${Build.MODEL} | Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT} | App ${packageInfo.versionName} (\$versionCode)")
+            appendLine("Phone: ${Build.MODEL} | Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT} | App ${packageInfo.versionName} ($versionCode)")
             appendLine("Phone notification access: ${if (listenerEnabled) "OK" else "MISSING"}")
             appendLine("Watch report: ${if (watchReport != null) "OK" else "MISSING"} | Session match: ${watchReport?.optBoolean("watchSessionMatched", false) ?: false}")
             appendLine("Watch: ${watchReport?.optString("device", "?") ?: "?"} | Android ${watchReport?.optString("android", "?") ?: "?"} | App ${watchReport?.optString("appVersion", "?") ?: "?"} (${watchReport?.optLong("appVersionCode", -1L) ?: -1L})")
