@@ -536,7 +536,7 @@ class MainActivity : Activity() {
             val seconds = if (remaining >= 0L && captured > 0L) {
                 (remaining - (System.currentTimeMillis() - captured)).coerceAtLeast(0L) / 1000L
             } else -1L
-            val countdown = if (seconds >= 0L) " \${seconds / 60L}m \${seconds % 60L}s" else ""
+            val countdown = if (seconds >= 0L) " ${seconds / 60L}m ${seconds % 60L}s" else ""
             val display = listOf(
                 json.optString("timerDisplayText"),
                 json.optString("secondaryInfo"),
@@ -583,15 +583,15 @@ class MainActivity : Activity() {
 
         val report = buildString {
             appendLine("GALAXY TIMER SYNC | DIAGNOSE KOMPAKT v2")
-            appendLine("Session: \${prefs.getString("diagnostic_session_id", "?")} | Events: H\${phoneEvents.length()}/W\${watchEvents.length()}")
-            appendLine("Phone: \${Build.MODEL} | Android \${Build.VERSION.RELEASE}/\${Build.VERSION.SDK_INT} | App \${packageInfo.versionName} (\$versionCode)")
-            appendLine("Phone notification access: \${if (listenerEnabled) "OK" else "MISSING"}")
-            appendLine("Watch report: \${if (watchReport != null) "OK" else "MISSING"} | Session match: \${watchReport?.optBoolean("watchSessionMatched", false) ?: false}")
-            appendLine("Watch: \${watchReport?.optString("device", "?") ?: "?"} | Android \${watchReport?.optString("android", "?") ?: "?"} | App \${watchReport?.optString("appVersion", "?") ?: "?"} (\${watchReport?.optLong("appVersionCode", -1L) ?: -1L})")
-            appendLine("Watch permissions: notification=\${if (watchReport?.optBoolean("notificationListenerAccess") == true) "OK" else "MISSING"}, accessibility=\${if (watchReport?.optBoolean("accessibilityObserverEnabled") == true) "OK" else "MISSING"}")
-            appendLine("Clock sync: \${if (clockUncertainty >= 0L) "\${clockOffset}ms +/- \${clockUncertainty}ms" else "unavailable"}")
-            appendLine("Transport: \${watchTransport?.optString("status") ?: "unknown"} | ACK: \${prefs.getString("diagnostic_watch_ack_status", "unknown")}")
-            appendLine("Dropped: phone=\${DiagnosticLog.sessionDroppedCount(this@MainActivity)}, watch=\${(watchReport?.optInt("eventsDropped", 0) ?: 0) + (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)}")
+            appendLine("Session: ${prefs.getString("diagnostic_session_id", "?")} | Events: H${phoneEvents.length()}/W${watchEvents.length()}")
+            appendLine("Phone: ${Build.MODEL} | Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT} | App ${packageInfo.versionName} (\$versionCode)")
+            appendLine("Phone notification access: ${if (listenerEnabled) "OK" else "MISSING"}")
+            appendLine("Watch report: ${if (watchReport != null) "OK" else "MISSING"} | Session match: ${watchReport?.optBoolean("watchSessionMatched", false) ?: false}")
+            appendLine("Watch: ${watchReport?.optString("device", "?") ?: "?"} | Android ${watchReport?.optString("android", "?") ?: "?"} | App ${watchReport?.optString("appVersion", "?") ?: "?"} (${watchReport?.optLong("appVersionCode", -1L) ?: -1L})")
+            appendLine("Watch permissions: notification=${if (watchReport?.optBoolean("notificationListenerAccess") == true) "OK" else "MISSING"}, accessibility=${if (watchReport?.optBoolean("accessibilityObserverEnabled") == true) "OK" else "MISSING"}")
+            appendLine("Clock sync: ${if (clockUncertainty >= 0L) "${clockOffset}ms +/- ${clockUncertainty}ms" else "unavailable"}")
+            appendLine("Transport: ${watchTransport?.optString("status") ?: "unknown"} | ACK: ${prefs.getString("diagnostic_watch_ack_status", "unknown")}")
+            appendLine("Dropped: phone=${DiagnosticLog.sessionDroppedCount(this@MainActivity)}, watch=${(watchReport?.optInt("eventsDropped", 0) ?: 0) + (watchReport?.optInt("eventsTruncatedForTransfer", 0) ?: 0)}")
             appendLine()
             appendLine("TIMERS")
             appendLine(timerSummary(prefs.getString("local_state", null), "Phone"))
@@ -599,9 +599,9 @@ class MainActivity : Activity() {
             val timerUi = watchSnapshot?.optJSONObject("timerUi")
                 ?: watchSnapshot?.optJSONObject("accessibilityTimerUi")
             if (timerUi != null) {
-                appendLine("Watch UI: \${timerUi.optString("countdownDescription", "?")} | controls=\${timerUi.optJSONArray("controlCandidates")?.length() ?: 0} | nodes=\${watchSnapshot?.optInt("nodeCount", 0) ?: 0}")
+                appendLine("Watch UI: ${timerUi.optString("countdownDescription", "?")} | controls=${timerUi.optJSONArray("controlCandidates")?.length() ?: 0} | nodes=${watchSnapshot?.optInt("nodeCount", 0) ?: 0}")
             } else if (watchSnapshot != null) {
-                appendLine("Watch UI: \${watchSnapshot.optString("eventType", "?")} | nodes=\${watchSnapshot.optInt("nodeCount", 0)} | root=\${watchSnapshot.optBoolean("rootAvailable", false)}")
+                appendLine("Watch UI: ${watchSnapshot.optString("eventType", "?")} | nodes=${watchSnapshot.optInt("nodeCount", 0)} | root=${watchSnapshot.optBoolean("rootAvailable", false)}")
             } else appendLine("Watch UI: no snapshot")
             appendLine()
             appendLine("EVENTS (max $maxEvents; successful UI snapshots omitted)")
