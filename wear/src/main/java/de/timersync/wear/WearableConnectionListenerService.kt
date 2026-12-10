@@ -151,6 +151,8 @@ class WearableConnectionListenerService : WearableListenerService() {
                         .put("status", if (sessionMatched) "report_created" else "report_created_partial")
                         .put("eventCount", events.length())
                         .put("reportBytes", report.toString().toByteArray(Charsets.UTF_8).size)
+                        .put("chunkCount", (report.toString().toByteArray(Charsets.UTF_8).size +
+                            DiagnosticReportChunkCodec.CHUNK_BYTES - 1) / DiagnosticReportChunkCodec.CHUNK_BYTES)
                         .put("time", System.currentTimeMillis())
                         .toString()
                 )
@@ -387,7 +389,12 @@ class WearableConnectionListenerService : WearableListenerService() {
                 detail = "transferId=$transferId"
             )
         } else if (saved && status != "received") {
-            cached?.let { sendFinalReport(it, sourceNodeId) }
+            val now = System.currentTimeMillis()
+            val lastRetry = prefs.getLong("diagnostic_final_chunk_retry_at", 0L)
+            if (now - lastRetry >= 1_000L) {
+                prefs.edit().putLong("diagnostic_final_chunk_retry_at", now).commit()
+                cached?.let { sendFinalReport(it, sourceNodeId) }
+            }
         }
     }
 
