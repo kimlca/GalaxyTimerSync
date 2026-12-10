@@ -577,7 +577,7 @@ class MainActivity : Activity() {
                 compact.add(event)
             }
         }
-        val maxEvents = 60
+        val maxEvents = 40
         val omitted = maxOf(0, compact.size - maxEvents)
         val shown = compact.takeLast(maxEvents)
 
@@ -613,8 +613,8 @@ class MainActivity : Activity() {
                 val type = event.optString("type").ifBlank { "event" }
                 val action = event.optString("action").ifBlank { "-" }
                 val result = event.optString("result").ifBlank { "-" }
-                val message = event.optString("event").replace(Regex("\\s+"), " ").take(90)
-                val detail = event.optString("detail").replace(Regex("\\s+"), " ").take(140)
+                val message = event.optString("event").replace(Regex("\\s+"), " ").take(75)
+                val detail = event.optString("detail").replace(Regex("\\s+"), " ").take(100)
                 val repeat = event.optInt("repeat", 1)
                 appendLine("$clock $device/$type $action $result | $message" +
                     (if (detail.isNotBlank()) " | $detail" else "") +
