@@ -1,6 +1,7 @@
 package de.timersync.wear
 
 import android.accessibilityservice.AccessibilityService
+import android.app.PendingIntent
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -65,10 +66,27 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                     .put("detail", "Zeitüberschreitung beim Ausführen des Accessibility-Steuerbefehls.")
             }
         }
+
+        /**
+         * Opens Samsung Timer through its own notification content PendingIntent,
+         * then waits for its Accessibility window before clicking the requested
+         * control. This is used only when the timer UI is not already visible.
+         */
+        fun performTimerControlAfterOpening(
+            command: String,
+            contentIntent: PendingIntent,
+            callback: (JSONObject) -> Unit
+        ): Boolean {
+            val service = activeService ?: return false
+            service.openTimerThenControl(command, contentIntent, callback)
+            return true
+        }
     }
 
     private val tag = "TimerSyncA11y"
     private val targetPackage = "com.samsung.android.watch.timer"
+    private val controlHandler = Handler(Looper.getMainLooper())
+    private var pendingControlRunnable: Runnable? = null
     private var lastFingerprint = ""
     private var lastRecordedAt = 0L
 
@@ -151,6 +169,70 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         // This is the live timer-state path. It is independent of notification delivery.
         sendTimerStateToPhone(timerUi, now)
         sendSnapshotToPhone(snapshot)
+    }
+
+    private fun openTimerThenControl(
+        command: String,
+        contentIntent: PendingIntent,
+        callback: (JSONObject) -> Unit
+    ) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            controlHandler.post { openTimerThenControl(command, contentIntent, callback) }
+            return
+        }
+
+        pendingControlRunnable?.let { controlHandler.removeCallbacks(it) }
+        val normalized = command.trim().lowercase()
+        runCatching { contentIntent.send() }.onFailure { error ->
+            callback(
+                JSONObject()
+                    .put("command", normalized)
+                    .put("status", "timer_content_intent_failed")
+                    .put("detail", "Samsung-Timer konnte über die Benachrichtigung nicht geöffnet werden: " +
+                        error.javaClass.simpleName + ": " + (error.message ?: ""))
+            )
+            return
+        }
+
+        DiagnosticLog.record(
+            this, "watch", "Samsung-Timer für Fernsteuerung geöffnet",
+            type = "timer_control", action = normalized, result = "timer_launch_requested",
+            detail = "Notification contentIntent wurde gesendet; warte auf das Accessibility-Fenster."
+        )
+
+        var attempts = 0
+        val task = object : Runnable {
+            override fun run() {
+                val result = performTimerControlInternal(normalized)
+                val status = result.optString("status")
+                val retryable = status in setOf(
+                    "accessibility_window_unavailable",
+                    "accessibility_control_not_found",
+                    "accessibility_control_not_clickable"
+                )
+                if (retryable && attempts < 20) {
+                    attempts += 1
+                    controlHandler.postDelayed(this, 250L)
+                    return
+                }
+
+                pendingControlRunnable = null
+                if (retryable) {
+                    callback(
+                        JSONObject()
+                            .put("command", normalized)
+                            .put("status", "timer_window_open_timeout")
+                            .put("detail", "Samsung-Timer wurde geöffnet, aber das passende Steuerelement " +
+                                "war nach 5 Sekunden nicht verfügbar. Letzter Status=$status; " +
+                                result.optString("detail"))
+                    )
+                } else {
+                    callback(result)
+                }
+            }
+        }
+        pendingControlRunnable = task
+        controlHandler.postDelayed(task, 350L)
     }
 
     private fun performTimerControlInternal(command: String): JSONObject {
@@ -559,6 +641,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     }
     
     override fun onDestroy() {
+        pendingControlRunnable?.let { controlHandler.removeCallbacks(it) }
+        pendingControlRunnable = null
         if (activeService === this) activeService = null
         super.onDestroy()
     }
