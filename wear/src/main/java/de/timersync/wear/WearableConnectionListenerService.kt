@@ -54,7 +54,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
             "/diagnostics/control" -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
-            "/diagnostics/watch/chunk_ack" -> receiveChunkAck(raw)
+            "/diagnostics/watch/chunk_ack" -> receiveChunkAck(messageEvent.sourceNodeId, raw)
             "/diagnostics/watch/ack" -> receiveReportAck(messageEvent, raw)
         }
     }
@@ -345,7 +345,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         }
     }
 
-    private fun receiveChunkAck(raw: String) {
+    private fun receiveChunkAck(sourceNodeId: String, raw: String) {
         val ack = runCatching { JSONObject(raw) }.getOrNull() ?: return
         val sessionId = ack.optString("sessionId")
         val transferId = ack.optString("transferId")
@@ -386,6 +386,8 @@ class WearableConnectionListenerService : WearableListenerService() {
                 type = "diagnostic_transport", action = "final_report", result = "all_chunks_acknowledged",
                 detail = "transferId=$transferId"
             )
+        } else if (saved && status != "received") {
+            cached?.let { sendFinalReport(it, sourceNodeId) }
         }
     }
 
