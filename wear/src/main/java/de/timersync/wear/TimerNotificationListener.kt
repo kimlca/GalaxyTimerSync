@@ -65,20 +65,29 @@ class TimerNotificationListener : NotificationListenerService() {
                         actionsUpdatedAtEpochMs = 0L
                     }
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    val accessibilityFallback = if (
+                        match == null && command in setOf("pause", "resume", "cancel")
+                    ) {
+                        SamsungTimerAccessibilityService.performTimerControl(command)
+                    } else {
+                        null
+                    }
                     val result = when {
                         command !in setOf("pause", "resume", "cancel") ->
                             JSONObject()
                                 .put("command", command)
                                 .put("status", "invalid_command")
                                 .put("detail", "Unbekannter Steuerbefehl")
+                        match == null && accessibilityFallback != null ->
+                            accessibilityFallback
                         match == null ->
                             JSONObject()
                                 .put("command", command)
                                 .put("status", if (staleActions) "stale_action" else "no_action")
                                 .put(
                                     "detail",
-                                    "Keine passende aktuelle Notification-Action oder RemoteViews-PendingIntent gefunden. " +
-                                        "Accessibility-Beobachter aktiv=${isAccessibilityObserverEnabled()}; es wurde nichts angeklickt."
+                                    "Keine passende Notification-Action und kein Accessibility-Ergebnis verfügbar. " +
+                                        "Accessibility-Beobachter aktiv=${isAccessibilityObserverEnabled()}."
                                 )
                         else -> {
                             val actionMethod = if (match.key.startsWith("RemoteViews")) {
@@ -118,7 +127,10 @@ class TimerNotificationListener : NotificationListenerService() {
                         .putString("last_phone_command_result", result)
                         .apply()
                     val parsedResult = JSONObject(result)
-                    if (parsedResult.optString("status") == "pending_intent_sent") {
+                    if (parsedResult.optString("status") in setOf(
+                            "pending_intent_sent",
+                            "accessibility_click_performed"
+                        )) {
                         armCommandVerification(command, baselineRunning, message.sourceNodeId)
                     }
                     val status = parsedResult.optString("status")
