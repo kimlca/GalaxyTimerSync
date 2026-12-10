@@ -3,9 +3,11 @@ package de.timersync.wear
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.os.Build
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import com.google.android.gms.wearable.Wearable
 import java.util.ArrayDeque
@@ -13,10 +15,31 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Read-only observer for Samsung's native Watch Timer UI.
- * It never clicks, scrolls, focuses, or otherwise changes the UI.
+ * Observes Samsung's native Watch Timer UI and executes only explicit timer
+ * commands from the paired phone against the matching Pause/Resume/Cancel UI.
  */
 class SamsungTimerAccessibilityService : AccessibilityService() {
+    companion object {
+        @Volatile
+        private var activeService: SamsungTimerAccessibilityService? = null
+
+        fun performTimerControl(command: String): JSONObject {
+            val service = activeService
+                ?: return JSONObject()
+                    .put("command", command)
+                    .put("status", "accessibility_service_unavailable")
+                    .put("detail", "Der Accessibility-Dienst ist nicht aktiv verbunden.")
+
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                return JSONObject()
+                    .put("command", command)
+                    .put("status", "accessibility_wrong_thread")
+                    .put("detail", "Der Accessibility-Klick wurde nicht auf dem UI-Thread ausgeführt.")
+            }
+            return service.performTimerControlInternal(command)
+        }
+    }
+
     private val tag = "TimerSyncA11y"
     private val targetPackage = "com.samsung.android.watch.timer"
     private var lastFingerprint = ""
@@ -24,6 +47,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        activeService = this
         DiagnosticLog.record(
             this, "watch", "Accessibility-Beobachter verbunden",
             type = "accessibility_observation", action = "service", result = "connected",
@@ -102,6 +126,150 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         sendSnapshotToPhone(snapshot)
     }
 
+    private fun performTimerControlInternal(command: String): JSONObject {
+        val normalized = command.trim().lowercase()
+        if (normalized !in setOf("pause", "resume", "cancel")) {
+            return JSONObject()
+                .put("command", normalized)
+                .put("status", "invalid_command")
+                .put("detail", "Nicht unterstützter Accessibility-Steuerbefehl.")
+        }
+
+        val root = findSamsungTimerRoot()
+            ?: return JSONObject()
+                .put("command", normalized)
+                .put("status", "accessibility_window_unavailable")
+                .put("detail", "Kein aktives Accessibility-Fenster der Samsung-Timer-App verfügbar.")
+
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.addLast(root)
+        var visited = 0
+        var matchingControls = 0
+
+        try {
+            while (queue.isNotEmpty() && visited < 200) {
+                val node = queue.removeFirst()
+                visited += 1
+                try {
+                    val viewId = runCatching { node.viewIdResourceName.orEmpty() }.getOrDefault("")
+                    val text = runCatching { node.text?.toString().orEmpty() }.getOrDefault("")
+                    val description = runCatching {
+                        node.contentDescription?.toString().orEmpty()
+                    }.getOrDefault("")
+
+                    if (isTimerControlForCommand(normalized, viewId, text, description)) {
+                        matchingControls += 1
+                        val clickAvailable = runCatching {
+                            node.isClickable || node.actionList.any {
+                                it.id == AccessibilityNodeInfo.ACTION_CLICK
+                            }
+                        }.getOrDefault(false)
+                        val enabled = runCatching { node.isEnabled && node.isVisibleToUser }
+                            .getOrDefault(false)
+
+                        if (clickAvailable && enabled) {
+                            val accepted = runCatching {
+                                node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            }.getOrDefault(false)
+                            val status = if (accepted) {
+                                "accessibility_click_performed"
+                            } else {
+                                "accessibility_click_rejected"
+                            }
+                            val detail = "ACTION_CLICK auf " +
+                                viewId.substringAfterLast('/').ifBlank { "unbekannt" } +
+                                "; Beschreibung=" + description.ifBlank { text } +
+                                "; angenommen=" + accepted + "; durchsuchteNodes=" + visited
+                            DiagnosticLog.record(
+                                this, "watch", "Samsung-Timer-Steuerfläche ausgelöst: " + normalized,
+                                type = "timer_control", action = normalized, result = status,
+                                detail = detail
+                            )
+                            return JSONObject()
+                                .put("command", normalized)
+                                .put("status", status)
+                                .put("method", "accessibility_node_action_click")
+                                .put("action", viewId)
+                                .put("actionFound", true)
+                                .put("accessibilityActionAccepted", accepted)
+                                .put("detail", detail)
+                        }
+                    }
+
+                    for (index in 0 until node.childCount) {
+                        if (queue.size >= 200) break
+                        val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+                        queue.addLast(child)
+                    }
+                } finally {
+                    runCatching { node.recycle() }
+                }
+            }
+        } finally {
+            while (queue.isNotEmpty()) {
+                runCatching { queue.removeFirst().recycle() }
+            }
+        }
+
+        val status = if (matchingControls > 0) {
+            "accessibility_control_not_clickable"
+        } else {
+            "accessibility_control_not_found"
+        }
+        val detail = "Kein ausführbares Timer-Steuerelement für " + normalized +
+            " gefunden; passendeElemente=" + matchingControls +
+            "; durchsuchteNodes=" + visited + "."
+        DiagnosticLog.record(
+            this, "watch", "Keine ausführbare Samsung-Timer-Steuerfläche: " + normalized,
+            type = "timer_control", action = normalized, result = status, detail = detail
+        )
+        return JSONObject()
+            .put("command", normalized)
+            .put("status", status)
+            .put("method", "accessibility_node_action_click")
+            .put("detail", detail)
+    }
+
+    private fun findSamsungTimerRoot(): AccessibilityNodeInfo? {
+        val activeRoot = runCatching { rootInActiveWindow }.getOrNull()
+        if (activeRoot?.packageName?.toString() == targetPackage) return activeRoot
+        runCatching { activeRoot?.recycle() }
+
+        return runCatching {
+            windows.firstNotNullOfOrNull { window ->
+                val candidate = window.root
+                if (candidate?.packageName?.toString() == targetPackage) {
+                    candidate
+                } else {
+                    runCatching { candidate?.recycle() }
+                    null
+                }
+            }
+        }.getOrNull()
+    }
+
+    private fun isTimerControlForCommand(
+        command: String,
+        viewId: String,
+        text: String,
+        description: String
+    ): Boolean {
+        val resourceName = viewId.substringAfterLast('/').lowercase()
+        val label = (text + " " + description).lowercase()
+        return when (command) {
+            "pause" ->
+                resourceName == "pause_btn" || label.contains("pause") || label.contains("paus")
+            "resume" ->
+                resourceName in setOf("resume_btn", "start_btn", "play_btn") ||
+                    label.contains("resume") || label.contains("fortsetz") ||
+                    label.trim() == "weiter" || label.trim() == "start"
+            "cancel" ->
+                resourceName == "cancel_btn" || label.contains("cancel") ||
+                    label.contains("abbrech") || label.contains("stop")
+            else -> false
+        }
+    }
+
     override fun onInterrupt() {
         DiagnosticLog.record(
             this, "watch", "Accessibility-Beobachter unterbrochen",
@@ -110,6 +278,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (activeService === this) activeService = null
         getSharedPreferences("sync", MODE_PRIVATE).edit()
             .putBoolean("accessibility_observer_connected", false)
             .commit()
@@ -360,5 +529,10 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .addOnFailureListener { error ->
                 Log.w(tag, "Could not find connected phone for accessibility snapshot", error)
             }
+    }
+    
+    override fun onDestroy() {
+        if (activeService === this) activeService = null
+        super.onDestroy()
     }
 }
