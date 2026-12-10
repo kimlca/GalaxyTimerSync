@@ -1,5 +1,7 @@
 package de.timersync.wear
 
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import com.google.android.gms.wearable.CapabilityClient
 import com.google.android.gms.wearable.CapabilityInfo
@@ -7,10 +9,12 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * Retransmits the Watch's cached final report when the phone becomes reachable.
- * The report is retained until the phone acknowledges persistent receipt.
+ * Handles diagnostic session control in the background and retransmits reports
+ * until the phone has durably stored and acknowledged them.
  */
 class WearableConnectionListenerService : WearableListenerService() {
     private val tag = "TimerSyncWearLink"
@@ -47,18 +51,223 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         super.onMessageReceived(messageEvent)
-        if (messageEvent.path != "/diagnostics/watch/ack") return
+        val raw = String(messageEvent.data, Charsets.UTF_8)
+        when (messageEvent.path) {
+            "/diagnostics/control" -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
+            "/diagnostics/watch/ack" -> receiveReportAck(messageEvent, raw)
+        }
+    }
 
-        val ack = runCatching { org.json.JSONObject(String(messageEvent.data, Charsets.UTF_8)) }.getOrNull()
+    private fun handleDiagnosticControl(sourceNodeId: String, raw: String) {
+        val command = runCatching { JSONObject(raw) }.getOrNull() ?: return
+        val operation = command.optString("operation")
+        val sessionId = command.optString("sessionId")
+        if (sessionId.isBlank()) return
+
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        when (operation) {
+            "start" -> {
+                val alreadyRecording = DiagnosticLog.isRecording(this) &&
+                    DiagnosticLog.sessionId(this) == sessionId
+                val buffered = if (alreadyRecording) {
+                    DiagnosticLog.sessionEvents(this).length()
+                } else {
+                    DiagnosticLog.start(this, sessionId)
+                }
+                if (!alreadyRecording) {
+                    DiagnosticLog.record(
+                        this, "watch", "Diagnoseaufzeichnung vom Hintergrunddienst gestartet; Vorpuffer=$buffered",
+                        type = "diagnostic_session", action = "start", result = "started"
+                    )
+                }
+                val nowEpoch = System.currentTimeMillis()
+                val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                sendToNode(
+                    sourceNodeId, "/diagnostics/watch/status",
+                    JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("status", "recording")
+                        .put("bufferedEvents", buffered)
+                        .put("watchEpochMs", nowEpoch)
+                        .put("watchElapsedRealtimeMs", nowElapsed)
+                        .put("time", nowEpoch)
+                        .toString()
+                )
+            }
+            "stop" -> {
+                val cached = prefs.getString("diagnostic_final_report", null)
+                if (!cached.isNullOrBlank() &&
+                    runCatching { JSONObject(cached).optString("sessionId") == sessionId }.getOrDefault(false)) {
+                    DiagnosticLog.record(
+                        this, "watch", "Abschlussbericht erneut angefordert; gespeicherten Bericht sende ich erneut",
+                        type = "diagnostic_transport", action = "final_report", result = "retry_requested"
+                    )
+                    sendFinalReport(cached, sourceNodeId)
+                    return
+                }
+
+                val sessionMatched = DiagnosticLog.isRecording(this) &&
+                    DiagnosticLog.sessionId(this) == sessionId
+                val events = if (sessionMatched) {
+                    DiagnosticLog.record(
+                        this, "watch", "Diagnose-Stopp vom Handy empfangen",
+                        type = "diagnostic_session", action = "stop", result = "received"
+                    )
+                    DiagnosticLog.stop(this)
+                } else {
+                    DiagnosticLog.record(
+                        this, "watch", "Stop ohne passende Watch-Sitzung; rolling buffer wird verwendet",
+                        type = "diagnostic_session", action = "stop", result = "session_mismatch"
+                    )
+                    DiagnosticLog.recentEvents(this)
+                }
+                val report = buildCompactSessionReport(sessionId, events, sessionMatched)
+                sendFinalReport(report.toString(), sourceNodeId)
+                sendToNode(
+                    sourceNodeId, "/diagnostics/watch/status",
+                    JSONObject()
+                        .put("sessionId", sessionId)
+                        .put("status", if (sessionMatched) "report_created" else "report_created_partial")
+                        .put("eventCount", events.length())
+                        .put("reportBytes", report.toString().toByteArray(Charsets.UTF_8).size)
+                        .put("time", System.currentTimeMillis())
+                        .toString()
+                )
+            }
+        }
+    }
+
+    private fun buildCompactSessionReport(
+        sessionId: String,
+        events: JSONArray,
+        sessionMatched: Boolean
+    ): JSONObject {
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        val listenerEnabled = Settings.Secure.getString(
+            contentResolver, "enabled_notification_listeners"
+        )?.contains(packageName) == true
+        val localTimer = compactJsonPreference(prefs.getString("local_state", null), 5_000)
+        val phoneTimer = compactJsonPreference(prefs.getString("remote_state", null), 5_000)
+        val accessibility = compactJsonPreference(prefs.getString("accessibility_last_snapshot", null), 12_000)
+        val compactEvents = JSONArray()
+        val startAt = maxOf(0, events.length() - 220)
+        for (index in startAt until events.length()) {
+            val event = events.optJSONObject(index) ?: continue
+            compactEvents.put(JSONObject()
+                .put("time", event.optLong("time"))
+                .put("elapsedRealtimeMs", event.optLong("elapsedRealtimeMs"))
+                .put("bootEpochMs", event.optLong("bootEpochMs"))
+                .put("device", event.optString("device"))
+                .put("event", event.optString("event").take(200))
+                .put("type", event.optString("type"))
+                .put("action", event.optString("action"))
+                .put("result", event.optString("result"))
+                .put("detail", event.optString("detail").take(350)))
+        }
+
+        return JSONObject()
+            .put("sessionId", sessionId)
+            .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            .put("appVersion", packageInfo.versionName ?: "unbekannt")
+            .put("appVersionCode", if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode)
+            .put("notificationListenerAccess", listenerEnabled)
+            .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
+            .put("accessibilityObserverSnapshot", accessibility ?: JSONObject.NULL)
+            .put("sessionStartedAt", DiagnosticLog.sessionStartedAt(this))
+            .put("sessionStoppedAt", DiagnosticLog.sessionStoppedAt(this))
+            .put("localTimer", localTimer ?: JSONObject.NULL)
+            .put("phoneTimer", phoneTimer ?: JSONObject.NULL)
+            .put("lastPhoneCommandResult", prefs.getString("last_phone_command_result", null) ?: JSONObject.NULL)
+            .put("lastPhoneCommandStateResult", prefs.getString("last_phone_command_state_result", null) ?: JSONObject.NULL)
+            .put("lastWatchToPhoneCommandResult", prefs.getString("last_watch_to_phone_command_result", null) ?: JSONObject.NULL)
+            .put("lastWatchToPhoneCommandStateResult", prefs.getString("last_watch_to_phone_command_state_result", null) ?: JSONObject.NULL)
+            .put("events", compactEvents)
+            .put("eventsTruncatedForTransfer", maxOf(0, events.length() - compactEvents.length()))
+            .put("eventsDropped", DiagnosticLog.sessionDroppedCount(this))
+            .put("watchSessionMatched", sessionMatched)
+            .put("diagnosticNote", if (sessionMatched) {
+                "Watch-Sitzung regulär beendet; Abschlussbericht vom Hintergrunddienst erstellt."
+            } else {
+                "Keine passende Watch-Start-Sitzung; begrenzter Ereignispuffer verwendet."
+            })
+            .put("createdAtEpochMs", System.currentTimeMillis())
+    }
+
+    private fun compactJsonPreference(raw: String?, maxChars: Int): JSONObject? {
+        if (raw.isNullOrBlank()) return null
+        val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: return JSONObject()
+            .put("raw", raw.take(maxChars))
+        val encoded = parsed.toString()
+        if (encoded.length <= maxChars) return parsed
+
+        val compact = JSONObject()
+        val keep = listOf(
+            "source", "package", "status", "timerDisplayText", "timerChronometerRunning",
+            "remainingAtCaptureMs", "capturedAtEpochMs", "remainingSource", "actions",
+            "accessibilityTimerUi", "timerUi", "eventType", "eventClass", "rootAvailable",
+            "nodeCount", "countdownDescription", "controlCandidates", "readOnly"
+        )
+        keep.forEach { key -> if (parsed.has(key)) compact.put(key, parsed.opt(key)) }
+        compact.put("payloadReduced", true)
+        return compact
+    }
+
+    private fun isAccessibilityObserverEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val component = android.content.ComponentName(this, SamsungTimerAccessibilityService::class.java)
+            .flattenToString()
+        return enabled.split(':').any { it.equals(component, ignoreCase = true) }
+    }
+
+    private fun sendFinalReport(rawReport: String, targetNodeId: String) {
+        val prefs = getSharedPreferences("sync", MODE_PRIVATE)
+        val report = rawReport
+        val sessionId = runCatching { JSONObject(report).optString("sessionId") }.getOrDefault("")
+        if (sessionId.isBlank()) {
+            DiagnosticLog.record(
+                this, "watch", "Abschlussbericht hat keine Sitzungskennung",
+                type = "diagnostic_transport", action = "final_report", result = "invalid_report"
+            )
+            return
+        }
+        val stored = prefs.edit()
+            .putString("diagnostic_final_report", report)
+            .putBoolean("diagnostic_final_acknowledged", false)
+            .commit()
+        val bytes = report.toByteArray(Charsets.UTF_8)
+        DiagnosticLog.record(
+            this, "watch", "Watch-Abschlussbericht lokal gespeichert",
+            type = "diagnostic_transport", action = "final_report",
+            result = if (stored) "persisted" else "persist_failed",
+            detail = "bytes=${bytes.size}; sessionId=$sessionId"
+        )
+        if (!stored) return
+        if (bytes.size > 70 * 1024) {
+            DiagnosticLog.record(
+                this, "watch", "Watch-Abschlussbericht trotz Komprimierung zu groß; Versand abgebrochen",
+                type = "diagnostic_transport", action = "final_report", result = "too_large",
+                detail = "bytes=${bytes.size}; limit=71680"
+            )
+            return
+        }
+        sendToNode(targetNodeId, "/diagnostics/watch/final", report)
+    }
+
+    private fun receiveReportAck(messageEvent: MessageEvent, raw: String) {
+        val ack = runCatching { JSONObject(raw) }.getOrNull()
         val ackSession = ack?.optString("sessionId").orEmpty()
         val prefs = getSharedPreferences("sync", MODE_PRIVATE)
         val savedReport = prefs.getString("diagnostic_final_report", null)
         val savedSession = savedReport?.let {
-            runCatching { org.json.JSONObject(it).optString("sessionId") }.getOrDefault("")
+            runCatching { JSONObject(it).optString("sessionId") }.getOrDefault("")
         }.orEmpty()
         if (ackSession.isBlank() || ackSession != savedSession) {
             DiagnosticLog.record(
-                this, "watch", "Unpassende Diagnose-Empfangsbestätigung im Hintergrunddienst verworfen",
+                this, "watch", "Unpassende Diagnose-Empfangsbestätigung verworfen",
                 type = "diagnostic_transport", action = "final_report_ack", result = "session_mismatch"
             )
             return
@@ -71,11 +280,11 @@ class WearableConnectionListenerService : WearableListenerService() {
             .commit()
         if (!stored) return
         DiagnosticLog.record(
-            this, "watch", "Handy-ACK vom Hintergrunddienst gespeichert",
+            this, "watch", "Handy-ACK gespeichert",
             type = "diagnostic_transport", action = "final_report_ack", result = "acknowledged",
             detail = "sessionId=$ackSession"
         )
-        val confirmation = org.json.JSONObject()
+        val confirmation = JSONObject()
             .put("sessionId", ackSession)
             .put("status", "acknowledged")
             .put("watchConfirmedAtEpochMs", acknowledgedAt)
@@ -86,6 +295,12 @@ class WearableConnectionListenerService : WearableListenerService() {
                 "/diagnostics/watch/ack_confirmed",
                 confirmation.toByteArray(Charsets.UTF_8)
             )
+            .addOnSuccessListener {
+                DiagnosticLog.record(
+                    this, "watch", "ACK-Bestätigung an Handy übertragen",
+                    type = "diagnostic_transport", action = "ack_confirmation", result = "sent"
+                )
+            }
             .addOnFailureListener { error ->
                 DiagnosticLog.record(
                     this, "watch", "ACK-Bestätigung an Handy fehlgeschlagen: " + error.javaClass.simpleName,
@@ -93,6 +308,35 @@ class WearableConnectionListenerService : WearableListenerService() {
                     detail = error.message ?: ""
                 )
                 Log.e(tag, "Could not confirm Watch report ACK", error)
+            }
+    }
+
+    private fun sendToNode(nodeId: String, path: String, payload: String) {
+        if (nodeId.isBlank()) {
+            Log.w(tag, "No target node for $path")
+            DiagnosticLog.record(
+                this, "watch", "Diagnosedaten nicht versendet: keine Ziel-Node",
+                type = "diagnostic_transport", action = path, result = "no_target"
+            )
+            return
+        }
+        val bytes = payload.toByteArray(Charsets.UTF_8)
+        Wearable.getMessageClient(this)
+            .sendMessage(nodeId, path, bytes)
+            .addOnSuccessListener {
+                DiagnosticLog.record(
+                    this, "watch", "Diagnosedaten übertragen: $path",
+                    type = "diagnostic_transport", action = path, result = "sent",
+                    detail = "bytes=${bytes.size}"
+                )
+            }
+            .addOnFailureListener { error ->
+                DiagnosticLog.record(
+                    this, "watch", "Diagnosedaten-Übertragung fehlgeschlagen: $path",
+                    type = "diagnostic_transport", action = path, result = "failed",
+                    detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+                )
+                Log.e(tag, "Failed sending $path to node $nodeId", error)
             }
     }
 
@@ -108,22 +352,7 @@ class WearableConnectionListenerService : WearableListenerService() {
                 type = "diagnostic_transport", action = "final_report", result = "reconnect_retry",
                 detail = node.displayName
             )
-            Wearable.getMessageClient(this)
-                .sendMessage(node.id, "/diagnostics/watch/final", report.toByteArray(Charsets.UTF_8))
-                .addOnSuccessListener {
-                    DiagnosticLog.record(
-                        this, "watch", "Diagnosebericht nach Wiederverbindung übertragen",
-                        type = "diagnostic_transport", action = "final_report", result = "sent"
-                    )
-                }
-                .addOnFailureListener { error ->
-                    DiagnosticLog.record(
-                        this, "watch", "Erneute Watch-Berichtsübertragung fehlgeschlagen: " + error.javaClass.simpleName,
-                        type = "diagnostic_transport", action = "final_report", result = "failed",
-                        detail = error.message ?: ""
-                    )
-                    Log.e(tag, "Could not retry Watch diagnostic report", error)
-                }
+            sendToNode(node.id, "/diagnostics/watch/final", report)
         }
     }
 }
