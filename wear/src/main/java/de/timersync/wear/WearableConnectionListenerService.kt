@@ -98,6 +98,13 @@ class WearableConnectionListenerService : WearableListenerService() {
                 val cached = prefs.getString("diagnostic_final_report", null)
                 if (!cached.isNullOrBlank() &&
                     runCatching { JSONObject(cached).optString("sessionId") == sessionId }.getOrDefault(false)) {
+                    if (prefs.getBoolean("diagnostic_final_acknowledged", false)) {
+                        DiagnosticLog.record(
+                            this, "watch", "Abschlussbericht für diese Sitzung ist bereits bestätigt",
+                            type = "diagnostic_transport", action = "final_report", result = "already_acknowledged"
+                        )
+                        return
+                    }
                     DiagnosticLog.record(
                         this, "watch", "Abschlussbericht erneut angefordert; gespeicherten Bericht sende ich erneut",
                         type = "diagnostic_transport", action = "final_report", result = "retry_requested"
@@ -151,7 +158,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         val phoneTimer = compactJsonPreference(prefs.getString("remote_state", null), 5_000)
         val accessibility = compactJsonPreference(prefs.getString("accessibility_last_snapshot", null), 12_000)
         val compactEvents = JSONArray()
-        val startAt = maxOf(0, events.length() - 220)
+        val startAt = maxOf(0, events.length() - 100)
         for (index in startAt until events.length()) {
             val event = events.optJSONObject(index) ?: continue
             compactEvents.put(JSONObject()
@@ -163,7 +170,7 @@ class WearableConnectionListenerService : WearableListenerService() {
                 .put("type", event.optString("type"))
                 .put("action", event.optString("action"))
                 .put("result", event.optString("result"))
-                .put("detail", event.optString("detail").take(350)))
+                .put("detail", event.optString("detail").take(250)))
         }
 
         return JSONObject()
@@ -234,10 +241,19 @@ class WearableConnectionListenerService : WearableListenerService() {
             )
             return
         }
-        val stored = prefs.edit()
-            .putString("diagnostic_final_report", report)
-            .putBoolean("diagnostic_final_acknowledged", false)
-            .commit()
+        val sameCachedReport = prefs.getString("diagnostic_final_report", null) == report
+        val alreadyAcknowledged = sameCachedReport &&
+            prefs.getBoolean("diagnostic_final_acknowledged", false)
+        if (alreadyAcknowledged) {
+            DiagnosticLog.record(
+                this, "watch", "Watch-Abschlussbericht ist bereits bestätigt; kein erneuter Versand",
+                type = "diagnostic_transport", action = "final_report", result = "already_acknowledged"
+            )
+            return
+        }
+        val editor = prefs.edit().putString("diagnostic_final_report", report)
+        if (!sameCachedReport) editor.putBoolean("diagnostic_final_acknowledged", false)
+        val stored = editor.commit()
         val bytes = report.toByteArray(Charsets.UTF_8)
         DiagnosticLog.record(
             this, "watch", "Watch-Abschlussbericht lokal gespeichert",
