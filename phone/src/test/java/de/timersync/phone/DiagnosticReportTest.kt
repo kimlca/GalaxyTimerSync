@@ -161,4 +161,37 @@ class DiagnosticReportTest {
         assertFalse(report.contains("| event 4\n"))
         assertTrue(report.contains("| event 44"))
     }
+
+    @Test
+    fun reportShowsListenerBindingAndBackgroundOfBothDevices() {
+        val watchReport = JSONObject()
+            .put("sessionId", "phone-1")
+            .put("notificationListenerAccess", true)
+            .put("notificationListenerBinding", "not connected")
+            .put("background", "battery=optimized, pauseIfUnused=n/a")
+            .put("events", JSONArray())
+        val report = DiagnosticReport.build(
+            DiagnosticReport.Input(
+                sessionId = "phone-1",
+                phoneEvents = JSONArray(),
+                watchReport = watchReport,
+                phoneDevice = "SM-S000",
+                phoneAndroid = "17/37",
+                phoneAppVersion = "0.1.13 (14)",
+                phoneNotificationAccess = true,
+                phoneEventsDropped = 0,
+                phoneTimerState = null,
+                watchTimerState = null,
+                clockSync = DiagnosticReport.ClockSync(),
+                nowEpochMs = 0L,
+                formatTime = { "12:00:00" },
+                phoneListenerBinding = "connected",
+                phoneBackground = "battery=unrestricted, pauseIfUnused=off"
+            )
+        )
+        assertTrue(report.contains("Phone notification access: OK (connected)"))
+        assertTrue(report.contains("Phone background: battery=unrestricted, pauseIfUnused=off"))
+        assertTrue(report.contains("(listener not connected)"))
+        assertTrue(report.contains("Watch background: battery=optimized, pauseIfUnused=n/a"))
+    }
 }

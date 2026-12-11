@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Lets the settings ask for "Unrestricted" battery use, so One UI does not put
+         the app to sleep after days without opening it (BackgroundHealth). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <application>
         <!-- Result callback of the in-app updater's PackageInstaller session. -->
         <receiver

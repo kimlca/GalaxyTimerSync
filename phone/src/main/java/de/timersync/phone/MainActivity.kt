@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.gms.wearable.Wearable
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.SyncProtocol
 import de.timersync.common.TimerCommandSender
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var pauseResume: android.widget.Button
     private lateinit var feedback: TextView
     private lateinit var setupHint: LinearLayout
+    private lateinit var setupProblems: TextView
     private var view: TimerMirror.View = TimerMirror.View(TimerMirror.Kind.GONE)
 
     // While the screen is visible the countdown is redrawn once per second;
@@ -112,18 +114,18 @@ class MainActivity : Activity() {
         timerCard.addView(feedback, matchWrap())
         root.addView(timerCard, matchWrap())
 
-        // Shown only while a permission is missing.
+        // Shown only while something is missing (PhonePermissions.problems).
+        setupProblems = TextView(this).apply {
+            textSize = 13f
+            setTextColor(PhoneUi.MUTED)
+        }
         setupHint = card().apply {
             addView(TextView(this@MainActivity).apply {
                 text = "Einrichtung unvollständig"
                 textSize = 16f
                 setTextColor(PhoneUi.WARNING)
             })
-            addView(TextView(this@MainActivity).apply {
-                text = "Ohne die fehlende Berechtigung erscheint der Uhr-Timer nicht oder nicht als Benachrichtigung."
-                textSize = 13f
-                setTextColor(PhoneUi.MUTED)
-            })
+            addView(setupProblems)
             addView(actionButton("Einstellungen öffnen") { openSettings() })
         }
         root.addView(setupHint, matchWrap())
@@ -140,7 +142,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
-        setupHint.visibility = if (PhonePermissions.setupComplete(this)) View.GONE else View.VISIBLE
+        BackgroundHealth.ensureListenerBound(this, TimerNotificationListener::class.java, "phone", "App geöffnet")
+        refreshSetupHint()
         refreshConnection()
         uiHandler.removeCallbacks(ticker)
         uiHandler.post(ticker)
@@ -154,8 +157,14 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        setupHint.visibility = if (PhonePermissions.setupComplete(this)) View.GONE else View.VISIBLE
+        refreshSetupHint()
         WatchTimerNotification.update(this, prefs.getString("remote_state", null))
+    }
+
+    private fun refreshSetupHint() {
+        val problems = PhonePermissions.problems(this)
+        setupProblems.text = problems.joinToString("\n") { "•  $it" }
+        setupHint.visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
     }
 
     private fun refreshTimer() {

@@ -43,6 +43,7 @@ import androidx.wear.compose.material3.lazy.transformedHeight
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.DownloadProgress
 import de.timersync.common.ReleaseUpdater
@@ -68,6 +69,10 @@ class MainActivity : ComponentActivity() {
     /** Permission and setting state; read when the app comes to the front, not every second. */
     private data class Setup(
         val listenerEnabled: Boolean = false,
+        val listenerState: BackgroundHealth.ListenerState = BackgroundHealth.ListenerState.MISSING,
+        val batteryUnrestricted: Boolean = true,
+        /** null: Android has no "pause if unused" here. */
+        val pauseExempt: Boolean? = null,
         val accessibilityEnabled: Boolean = false,
         val notificationsAllowed: Boolean = true,
         val mirrorEnabled: Boolean = true,
@@ -75,6 +80,10 @@ class MainActivity : ComponentActivity() {
     ) {
         /** What the everyday features need: reading the timer and showing the mirror. */
         val complete: Boolean get() = listenerEnabled && notificationsAllowed
+
+        /** Also reacts after days without being opened. */
+        val backgroundReady: Boolean get() =
+            listenerState != BackgroundHealth.ListenerState.NOT_CONNECTED && batteryUnrestricted && pauseExempt != false
     }
 
     /** Timer state, refreshed once per second while the app is visible. */
@@ -134,6 +143,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+        BackgroundHealth.ensureListenerBound(this, TimerNotificationListener::class.java, "watch", "App geöffnet")
         refreshSetup()
         uiHandler.removeCallbacks(refreshTicker)
         uiHandler.post(refreshTicker)
@@ -232,7 +242,7 @@ class MainActivity : ComponentActivity() {
             s.feedback?.let { message ->
                 item { DetailText(message, spec, color = MaterialTheme.colorScheme.tertiary) }
             }
-            if (!setup.complete) {
+            if (!setup.complete || !setup.backgroundReady) {
                 item {
                     Button(
                         onClick = onOpenSettings,
@@ -244,7 +254,9 @@ class MainActivity : ComponentActivity() {
                             secondaryContentColor = MaterialTheme.colorScheme.onTertiary,
                         ),
                         label = { Text("Einrichtung prüfen", maxLines = 1) },
-                        secondaryLabel = { Text("Berechtigung fehlt", maxLines = 1) },
+                        secondaryLabel = {
+                            Text(if (!setup.complete) "Berechtigung fehlt" else "Hintergrund absichern", maxLines = 1)
+                        },
                     )
                 }
             }
@@ -276,9 +288,13 @@ class MainActivity : ComponentActivity() {
             item {
                 StatusButton(
                     label = "Samsung-Timer lesen",
-                    ok = s.listenerEnabled,
+                    ok = s.listenerState == BackgroundHealth.ListenerState.CONNECTED,
                     okText = "aktiv",
-                    missingText = "fehlt · per ADB freigeben",
+                    missingText = if (s.listenerState == BackgroundHealth.ListenerState.NOT_CONNECTED) {
+                        "nicht verbunden · neu angefordert"
+                    } else {
+                        "fehlt · per ADB freigeben"
+                    },
                     spec = spec,
                     onClick = onOpenListenerHelp,
                 )
@@ -302,6 +318,29 @@ class MainActivity : ComponentActivity() {
                     spec = spec,
                     onClick = ::requestOrOpenNotificationSettings,
                 )
+            }
+            item { SectionHeader("Hintergrund", spec) }
+            item {
+                StatusButton(
+                    label = "Akku",
+                    ok = s.batteryUnrestricted,
+                    okText = "nicht eingeschränkt",
+                    missingText = "eingeschränkt · tippen",
+                    spec = spec,
+                    onClick = { BackgroundHealth.requestBatteryUnrestricted(this@MainActivity) },
+                )
+            }
+            if (s.pauseExempt != null) {
+                item {
+                    StatusButton(
+                        label = "Pausieren, wenn ungenutzt",
+                        ok = s.pauseExempt,
+                        okText = "aus",
+                        missingText = "an · tippen zum Ändern",
+                        spec = spec,
+                        onClick = { BackgroundHealth.openPauseSettings(this@MainActivity) },
+                    )
+                }
             }
             item { SectionHeader("Einstellungen", spec) }
             item {
@@ -549,6 +588,9 @@ class MainActivity : ComponentActivity() {
     private fun refreshSetup() {
         setup = Setup(
             listenerEnabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
+            listenerState = BackgroundHealth.listenerState(this, TimerNotificationListener::class.java),
+            batteryUnrestricted = BackgroundHealth.isBatteryUnrestricted(this),
+            pauseExempt = BackgroundHealth.isExemptFromPausing(this),
             accessibilityEnabled =
                 SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java),
             notificationsAllowed = notificationsAllowed(),

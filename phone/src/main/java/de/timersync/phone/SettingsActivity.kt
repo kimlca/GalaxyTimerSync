@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Switch
 import android.widget.TextView
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.DownloadProgress
 import de.timersync.common.ReleaseUpdater
@@ -35,6 +36,9 @@ class SettingsActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var listenerRow: PermissionRow
     private lateinit var notificationRow: PermissionRow
+    private lateinit var clockRow: PermissionRow
+    private lateinit var batteryRow: PermissionRow
+    private lateinit var pauseRow: PermissionRow
     private lateinit var mirrorSwitch: Switch
     private lateinit var updateStatus: TextView
     private lateinit var updateProgress: ProgressBar
@@ -87,6 +91,40 @@ class SettingsActivity : Activity() {
         root.addView(listenerRow.view, matchWrap())
         notificationRow = PermissionRow("Benachrichtigungen senden", "Erlauben") { requestNotificationPermission() }
         root.addView(notificationRow.view, matchWrap())
+        clockRow = PermissionRow("Samsung-Uhr-App lesen (optional)", "Bedienungshilfen öffnen") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        clockRow.view.addView(TextView(this).apply {
+            text = "Ist die Samsung-Uhr-App offen, blendet Samsung seine Timer-Benachrichtigung aus. " +
+                "Mit dieser Bedienungshilfe liest die App die Restzeit dann direkt aus der Uhr-App, " +
+                "und die Watch verliert den Timer nicht. Unter „Installierte Apps“ → " +
+                "„Galaxy Timer Sync – Samsung-Uhr lesen“ einschalten. Ist der Schalter gesperrt: " +
+                "App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“."
+            textSize = 12f
+            setTextColor(PhoneUi.MUTED)
+            setPadding(0, dp(6), 0, 0)
+        })
+        root.addView(clockRow.view, matchWrap())
+
+        // Background: so the app still reacts after days without being opened.
+        root.addView(sectionTitle("HINTERGRUND"))
+        batteryRow = PermissionRow("Akku: nicht eingeschränkt", "Freigeben") {
+            BackgroundHealth.requestBatteryUnrestricted(this)
+        }
+        batteryRow.view.addView(TextView(this).apply {
+            text = "Zusätzlich empfohlen: Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → " +
+                "„Apps, die nie in den Standby-Modus versetzt werden“ → Galaxy Timer Sync hinzufügen. " +
+                "Diese Liste kann die App nicht selbst prüfen."
+            textSize = 12f
+            setTextColor(PhoneUi.MUTED)
+            setPadding(0, dp(6), 0, 0)
+        })
+        batteryRow.view.addView(actionButton("App-Info öffnen") { BackgroundHealth.openAppDetails(this) })
+        root.addView(batteryRow.view, matchWrap())
+        pauseRow = PermissionRow("Nicht pausieren, wenn ungenutzt", "Einstellung öffnen") {
+            BackgroundHealth.openPauseSettings(this)
+        }
+        root.addView(pauseRow.view, matchWrap())
 
         // Settings.
         root.addView(sectionTitle("EINSTELLUNGEN"))
@@ -192,15 +230,39 @@ class SettingsActivity : Activity() {
     }
 
     private fun refreshPermissions() {
-        listenerRow.show(
-            SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
-            "Benachrichtigungszugriff aktiv",
-            "Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht"
+        when (PhonePermissions.listenerState(this)) {
+            BackgroundHealth.ListenerState.CONNECTED ->
+                listenerRow.show(true, "Benachrichtigungszugriff aktiv", "")
+            BackgroundHealth.ListenerState.NOT_CONNECTED -> listenerRow.show(
+                false, "",
+                "Erteilt, aber von Android nicht verbunden. Neu angefordert; sonst Zugriff aus- und wieder einschalten"
+            )
+            BackgroundHealth.ListenerState.MISSING -> listenerRow.show(
+                false, "",
+                "Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht"
+            )
+        }
+        batteryRow.show(
+            BackgroundHealth.isBatteryUnrestricted(this),
+            "Nicht eingeschränkt",
+            "Eingeschränkt: One UI kann die App nach Tagen ohne Nutzung schlafen legen"
+        )
+        val pauseExempt = BackgroundHealth.isExemptFromPausing(this)
+        pauseRow.view.visibility = if (pauseExempt == null) View.GONE else View.VISIBLE
+        pauseRow.show(
+            pauseExempt != false,
+            "Aus: Android pausiert die App nicht",
+            "An: Android kann die App nach längerer Nichtnutzung pausieren. „App-Aktivität pausieren“ ausschalten"
         )
         notificationRow.show(
             hasNotificationPermission(),
             "Erlaubt",
             "Nicht erlaubt: der Uhr-Timer kann nicht als Benachrichtigung erscheinen"
+        )
+        clockRow.show(
+            SystemSettings.isAccessibilityServiceEnabled(this, ClockAccessibilityService::class.java),
+            "Aktiv",
+            "Aus: bei geöffneter Samsung-Uhr-App verliert die Watch den Handy-Timer"
         )
     }
 

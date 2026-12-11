@@ -153,4 +153,15 @@ class TimerStateLogicTest {
         assertEquals(false, TimerStateLogic.carriesTimerState(emptyList(), false, -1L))
         assertEquals(false, TimerStateLogic.carriesTimerState(listOf("Verwerfen"), false, -1L))
     }
+
+    @Test
+    fun dismissMatchesTheButtonsOfARingingTimer() {
+        listOf("Verwerfen", "Schließen", "Stopp", "Beenden", "Dismiss", "Stop", "Close").forEach {
+            assertTrue(it, TimerStateLogic.matchesCommand("dismiss", it))
+        }
+        listOf("Pause", "Fortsetzen", "+1 Min.").forEach {
+            assertFalse(it, TimerStateLogic.matchesCommand("dismiss", it))
+        }
+        assertTrue("dismiss" in TimerStateLogic.SUPPORTED_COMMANDS)
+    }
 }

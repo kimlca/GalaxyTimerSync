@@ -1,5 +1,6 @@
 package de.timersync.wear
 
+import de.timersync.common.TimerStateLogic
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.SyncProtocol
 import de.timersync.common.TimerMirror
@@ -352,7 +353,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
     private fun performTimerControlInternal(command: String): JSONObject {
         val normalized = command.trim().lowercase()
-        if (normalized !in setOf("pause", "resume", "cancel")) {
+        if (normalized !in TimerStateLogic.SUPPORTED_COMMANDS) {
             return JSONObject()
                 .put("command", normalized)
                 .put("status", "invalid_command")
@@ -369,6 +370,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         queue.addLast(root)
         var visited = 0
         var matchingControls = 0
+        // For the diagnostic log: the clickable labels seen, to refine the matching.
+        val seenLabels = mutableListOf<String>()
 
         try {
             while (queue.isNotEmpty() && visited < 200) {
@@ -381,6 +384,29 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                         node.contentDescription?.toString().orEmpty()
                     }.getOrDefault("")
 
+                    val dismissible = normalized == "dismiss" && runCatching {
+                        node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_DISMISS }
+                    }.getOrDefault(false)
+                    if (seenLabels.size < 12 && runCatching { node.isClickable }.getOrDefault(false)) {
+                        seenLabels += (description.ifBlank { text }.ifBlank { viewId.substringAfterLast('/') }).take(24)
+                    }
+                    if (dismissible && !isTimerControlForCommand(normalized, viewId, text, description)) {
+                        val accepted = runCatching {
+                            node.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+                        }.getOrDefault(false)
+                        if (accepted) {
+                            DiagnosticLog.record(
+                                this, "watch", "Klingelnden Samsung-Timer per ACTION_DISMISS beendet",
+                                type = "timer_control", action = normalized, result = "accessibility_click_performed"
+                            )
+                            return JSONObject()
+                                .put("command", normalized)
+                                .put("status", "accessibility_click_performed")
+                                .put("method", "accessibility_node_action_dismiss")
+                                .put("actionFound", true)
+                                .put("detail", "ACTION_DISMISS auf " + viewId.substringAfterLast('/').ifBlank { "unbekannt" })
+                        }
+                    }
                     if (isTimerControlForCommand(normalized, viewId, text, description)) {
                         matchingControls += 1
                         val clickAvailable = runCatching {
@@ -442,7 +468,8 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         }
         val detail = "Kein ausführbares Timer-Steuerelement für " + normalized +
             " gefunden; passendeElemente=" + matchingControls +
-            "; durchsuchteNodes=" + visited + "."
+            "; durchsuchteNodes=" + visited +
+            "; anklickbar=" + seenLabels.joinToString("|").ifBlank { "keine" } + "."
         DiagnosticLog.record(
             this, "watch", "Keine ausführbare Samsung-Timer-Steuerfläche: " + normalized,
             type = "timer_control", action = normalized, result = status, detail = detail
@@ -490,6 +517,9 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             "cancel" ->
                 resourceName == "cancel_btn" || label.contains("cancel") ||
                     label.contains("abbrech") || label.contains("stop")
+            "dismiss" ->
+                listOf("dismiss", "stop", "close").any { resourceName.contains(it) } ||
+                    TimerStateLogic.matchesCommand("dismiss", label)
             else -> false
         }
     }

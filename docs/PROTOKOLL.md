@@ -14,6 +14,7 @@ Protokolländerung und gehört in das [CHANGELOG](../CHANGELOG.md).
 | 0.1.10 | Handy-Zustand enthält `status`, `timerChronometerRunning`, `runningStateSource`; Watch-Zustand zusätzlich `timerStatus` |
 | 0.1.10 | Watch-Abschlussbericht als Einzelnachricht (`/diagnostics/watch/final`), Blockübertragung entfernt |
 | 0.1.12 | Neuer Pfad `/timer/ended`; Handy-Zustand enthält `otherTimers`; `/timer/state` wird vom `WearableConnectionListenerService` empfangen |
+| 0.1.13 | Befehl `dismiss`; `/timer/ended` mit `dismissed`; neue Werte von `remainingSource` auf dem Handy |
 
 ## Übersicht
 
@@ -21,7 +22,7 @@ Protokolländerung und gehört in das [CHANGELOG](../CHANGELOG.md).
 |---|---|---|---|
 | `/timer/state` | Phone ↔ Watch | JSON: Timerzustand | `WearableConnectionListenerService` (im Manifest angemeldet) |
 | `/timer/ended` | Phone ↔ Watch | JSON: ein Timer ist abgelaufen | `WearableConnectionListenerService` (im Manifest angemeldet) |
-| `/timer/command` | Phone ↔ Watch | Text: `pause`, `resume` oder `cancel` | `TimerNotificationListener` |
+| `/timer/command` | Phone ↔ Watch | Text: `pause`, `resume`, `cancel` oder `dismiss` | `TimerNotificationListener` |
 | `/timer/command/result` | Antwort | JSON: Ausführungsergebnis | `TimerNotificationListener` |
 | `/timer/command/state` | Antwort | JSON: beobachtete Zustandsänderung | `TimerNotificationListener` |
 | `/diagnostics/control` | Phone → Watch | JSON: Diagnose starten/stoppen | Watch `WearableConnectionListenerService` |
@@ -72,7 +73,13 @@ auf dem anderen Gerät auf wenige Sekunden genau.
 | Wert | Gerät | Quelle |
 |---|---|---|
 | `notification_chronometer` | Phone | `Notification.when` eines Countdown-Chronometers |
-| `samsung_secondary_info` | Phone | Samsung-Text `android.ongoingActivityNoti.secondaryInfo` |
+| `started_with_duration` | Phone | Neuer Timer: eingestellte Dauer aus Samsungs Text ab dem ersten Posten |
+| `running_since_last_update` | Phone | Läuft weiter: bisherige Endzeit (plus hinzugefügte Zeit) |
+| `paused_from_running` | Phone | Pausiert: bisherige Endzeit minus Zeitpunkt der Pause |
+| `paused_unchanged` | Phone | Weiter pausiert: gemerkte Restzeit |
+| `resumed_after_pause` | Phone | Fortgesetzt: Zeitpunkt des Fortsetzens plus gemerkte Restzeit |
+| `samsung_end_time` | Phone | Endzeit aus Samsungs Text (`… / 16:22`), ±30 s |
+| `clock_app_accessibility` | Phone | Geöffnete Samsung-Uhr-App, per Bedienungshilfe gelesen |
 | `samsung_remoteviews_chronometer` | Watch | Basis des RemoteViews-Chronometers in `nowBarData` |
 | `accessibility_running_timer_layout` | Watch | Sichtbare Samsung-Timer-Oberfläche |
 | `unavailable` | beide | Keine Restzeit lesbar |
@@ -106,6 +113,13 @@ abgebrochen; dann wird nichts gesendet.
 | `label` | String | Timername, leer wenn unbekannt |
 | `endEpochMs` | Long | Endzeit des Timers (Wanduhr des Absenders) |
 | `detectedAtEpochMs` | Long | Zeitpunkt der Erkennung |
+| `dismissed` | Boolean | Nur Watch: `true` = der klingelnde Timer wurde beendet; das Handy entfernt seine Ablauf-Meldung |
+
+`dismiss` (Befehl) beendet einen klingelnden Watch-Timer: erst eine passende Aktion der
+Samsung-Benachrichtigung (Verwerfen, Schließen, Stopp, Beenden), sonst per Bedienungshilfe eine
+Schaltfläche bzw. `ACTION_DISMISS` des Klingel-Bildschirms. Die Timer-App wird dafür nicht
+geöffnet. Sind danach alle Samsung-Benachrichtigungen des klingelnden Timers weg, sendet die Watch
+`/timer/ended` mit `dismissed: true`.
 
 Die Watch kann dasselbe Ende aus Benachrichtigung und Oberfläche melden. Absender und Empfänger
 verwerfen Wiederholungen (gleicher Name, Endzeit ±10 s, `TimerMirror.isSameEnd`).

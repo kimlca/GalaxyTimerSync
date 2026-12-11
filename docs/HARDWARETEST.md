@@ -111,7 +111,17 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H9 | Handy-Timer 10 s vor dem Ende abbrechen | Keine Ablauf-Meldung auf der Watch |
 | H10 | Handy: zwei Timer starten (2 min und 1 min) | Watch zeigt den zuletzt gestarteten mit „+1 weiterer Timer“; Pause wirkt auf ihn; beim Ablauf jedes Timers eine Meldung auf der Watch |
 | H11 | Schalter „Bei Timerende benachrichtigen“ / „Timerende melden“ aus | Keine Ablauf-Meldung auf diesem Gerät |
-| H12 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+| H12 | Handy-Timer starten, nach 30 s auf der Watch pausieren, fortsetzen, nach weiteren 30 s erneut pausieren | Watch zeigt bei jeder Pause dieselbe Restzeit wie das Handy (±1 s), nicht die eingestellte Dauer |
+| H13 | Watch-Timer läuft: Handy-Sperrbildschirm und Startbildschirm ansehen | Now Bar bzw. Statusleisten-Chip zeigen die tickende Restzeit, nicht nur den Namen |
+| H14 | Handy: Bedienungshilfe „Samsung-Uhr lesen“ an. Handy-Timer starten, Samsung-Uhr-App öffnen, 1 min warten, darin pausieren, fortsetzen, App schließen | Watch-Spiegelung bleibt die ganze Zeit, folgt Pause und Fortsetzen; nach dem Schließen gleiche Restzeit wie das Handy |
+| H15 | Wie H14, aber in der offenen Uhr-App abbrechen | Watch-Spiegelung verschwindet, keine Ablauf-Meldung |
+| H16 | Wie H14, Timer bei offener Uhr-App ablaufen lassen | Watch meldet „Handy-Timer abgelaufen“ |
+| H17 | Uhr-App offen, auf der Watch Pause drücken | Handy-Timer pausiert (Tippen in der App) |
+| H18 | Beide Apps: *Hintergrund* zeigt Akku „nicht eingeschränkt“ und „Pausieren, wenn ungenutzt: aus“ (bzw. Zeile fehlt) | Startseite ohne „Einrichtung unvollständig“ / „Hintergrund absichern“ |
+| H19 | Beide Apps 3 Tage nicht öffnen, dann einen Timer auf dem Handy und einen auf der Watch starten | Spiegelung erscheint jeweils, ohne eine App zu öffnen; Diagnosebericht zeigt `connected` |
+| H20 | Watch-Timer (1 min) ablaufen lassen, auf dem Handy in „Uhr-Timer abgelaufen“ **Beenden** | Uhr hört auf zu klingeln, Meldung auf dem Handy verschwindet. Sonst: Meldung zeigt „Beenden hat nicht geklappt“, Diagnosebericht kopieren (enthält die gefundenen Schaltflächen) |
+| H21 | Watch-Timer ablaufen lassen, auf der Uhr stoppen | Meldung auf dem Handy verschwindet |
+| H22 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 

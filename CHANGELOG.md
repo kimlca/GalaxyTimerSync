@@ -10,6 +10,40 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.13] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.13 aktualisieren (neuer Befehl „Beenden“). Optional auf dem
+> Handy die Bedienungshilfe „Samsung-Uhr lesen“ einschalten und in beiden Apps unter
+> *Hintergrund* den Akku auf „Nicht eingeschränkt“ stellen.
+
+### Hinzugefügt
+
+- **Klingelnden Uhr-Timer vom Handy beenden:** „Uhr-Timer abgelaufen“ hat die Taste „Beenden“.
+  Die Uhr stoppt das Klingeln über Samsungs Benachrichtigung oder die Bedienungshilfe. Wird der
+  Timer auf der Uhr gestoppt, verschwindet die Meldung auch vom Handy.
+
+- **Hintergrund absichern:** Beide Apps prüfen, ob der Akku „Nicht eingeschränkt“ ist und
+  Android die App bei Nichtnutzung pausieren darf, und führen direkt in die Einstellung. Die
+  Startseite weist darauf hin. So reagiert die App auch nach Tagen ohne Öffnen.
+- **Selbstheilung des Benachrichtigungszugriffs:** Trennt Android ihn, fordert die App ihn sofort
+  neu an, und erneut bei jeder Nachricht des anderen Geräts oder beim Öffnen der App. Diagnose,
+  Startseite und Einstellungen zeigen „erteilt, aber nicht verbunden“.
+
+- **Restzeit groß in Now Bar und Statusleiste (Android 17):** Die Spiegel-Benachrichtigung des
+  Handys nutzt Androids Timer-Vorlage `MetricStyle`. Das System zeigt die Restzeit tickend in
+  Benachrichtigung, Statusleisten-Chip, Sperrbildschirm und Now Bar.
+- **Samsung-Uhr-App geöffnet:** Optionale Bedienungshilfe „Samsung-Uhr lesen“ auf dem Handy.
+  Solange die Uhr-App offen ist (Samsung blendet dann seine Timer-Benachrichtigung aus), liest
+  sie die Restzeit aus der App; die Watch verliert den Timer nicht mehr, und Pause, Fortsetzen
+  und Abbrechen der Watch werden in der offenen App getippt.
+
+### Behoben
+
+- Nach Pause auf der Watch zeigte sie für einen Handy-Timer immer wieder die eingestellte Dauer
+  (z. B. 21:10) statt der Restzeit. Ursache: Samsungs Text „21 min, 10 s / 16:22“ ist Dauer und
+  Endzeit, nicht die Restzeit. Das Handy berechnet die Restzeit jetzt aus Start, Pause und
+  Fortsetzen und prüft sie gegen die angezeigte Endzeit.
+
 ## [0.1.12] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.12 aktualisieren: Die Meldung bei Timerende und die Anzeige
@@ -186,7 +220,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...v0.1.10

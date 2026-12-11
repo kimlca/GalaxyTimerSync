@@ -101,10 +101,30 @@ object WatchTimerNotification {
      * once per end; it goes away when tapped, swiped, or after five minutes.
      */
     fun showEnded(context: Context, rawEnded: String) {
+        // The watch stopped ringing (there, or by "Beenden" here): the alert goes.
+        if (runCatching { JSONObject(rawEnded).optBoolean("dismissed") }.getOrDefault(false)) {
+            dismissEnded(context)
+            return
+        }
         val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true)) return
         if (TimerMirror.isSameEnd(prefs.getString(LAST_ENDED, null), rawEnded)) return
         prefs.edit().putString(LAST_ENDED, rawEnded).apply()
+        postEnded(context, rawEnded, note = null)
+    }
+
+    /**
+     * The watch could not stop its ringing timer on "Beenden": say so in the alert,
+     * without sounding again.
+     */
+    fun markDismissFailed(context: Context) {
+        val raw = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).getString(LAST_ENDED, null) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.activeNotifications.none { it.id == SyncProtocol.END_NOTIFICATION_ID }) return
+        postEnded(context, raw, note = "Beenden hat nicht geklappt – bitte an der Uhr stoppen")
+    }
+
+    private fun postEnded(context: Context, rawEnded: String, note: String?) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!canNotify(context)) return
         val ended = runCatching { JSONObject(rawEnded) }.getOrNull() ?: return
@@ -119,12 +139,14 @@ object WatchTimerNotification {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val text = note ?: if (label.isNotEmpty()) "$label · Galaxy Watch" else "Galaxy Watch"
         val notification = Notification.Builder(context, END_CHANNEL_ID)
             .setSmallIcon(CommonR.drawable.ic_stat_timer)
             .setContentTitle("Uhr-Timer abgelaufen")
-            .setContentText(if (label.isNotEmpty()) "$label · Galaxy Watch" else "Galaxy Watch")
+            .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true) // an update (note) does not sound again
             .setLocalOnly(true) // the watch rings itself
             .setCategory(Notification.CATEGORY_REMINDER)
             // Counts up from the end, like Samsung's ringing timer.
@@ -132,8 +154,15 @@ object WatchTimerNotification {
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setTimeoutAfter(5 * 60_000L)
+            // Stops the ringing timer on the watch (TimerNotificationListener.dismissRingingTimer there).
+            .addAction(action(context, "dismiss", "Beenden"))
             .build()
         manager.notify(SyncProtocol.END_NOTIFICATION_ID, notification)
+    }
+
+    /** Removes the "Uhr-Timer abgelaufen" alert. */
+    fun dismissEnded(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(SyncProtocol.END_NOTIFICATION_ID)
     }
 
     private fun ensureEndChannel(manager: NotificationManager) {
@@ -200,9 +229,16 @@ object WatchTimerNotification {
             builder.setShowWhen(false)
         }
 
+        // Android 17: the system's own timer template, which shows the countdown large
+        // and ticking in the notification, the status bar chip, the lock screen and the
+        // Now Bar. Without it (older Android, or if it fails) the chronometer above stays.
+        val metricStyle = Build.VERSION.SDK_INT >= 37 && applyMetricStyle(builder, view, end)
         val extras = Bundle().apply {
             putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
-            if (!running) putCharSequence(EXTRA_SHORT_CRITICAL_TEXT, TimerStateLogic.formatDuration(view.remainingMs))
+            // The chip would show a short critical text instead of the metric's clock.
+            if (!running && !metricStyle) {
+                putCharSequence(EXTRA_SHORT_CRITICAL_TEXT, TimerStateLogic.formatDuration(view.remainingMs))
+            }
         }
         builder.addExtras(extras)
         val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
@@ -211,6 +247,48 @@ object WatchTimerNotification {
         }
         return builder.build()
     }
+
+    /**
+     * Sets Android 17's `Notification.MetricStyle` (API 37). The app compiles against
+     * API 35, so the classes are reached by reflection; on any failure the
+     * notification is posted without the style. Metrics: the countdown (critical
+     * metric, the one the status bar chip shows) and, while running, the end time.
+     */
+    private fun applyMetricStyle(builder: Notification.Builder, view: TimerMirror.View, end: String): Boolean =
+        try {
+            val metricClass = Class.forName("android.app.Notification\$Metric")
+            val valueClass = Class.forName("android.app.Notification\$Metric\$MetricValue")
+            val timeDifference = Class.forName("android.app.Notification\$Metric\$TimeDifference")
+            val fixedText = Class.forName("android.app.Notification\$Metric\$FixedText")
+            val styleClass = Class.forName("android.app.Notification\$MetricStyle")
+            val format = timeDifference.getField("FORMAT_CHRONOMETER").getInt(null)
+            val newMetric = metricClass.getConstructor(valueClass, CharSequence::class.java)
+            val running = view.kind == TimerMirror.Kind.RUNNING
+            val clock = if (running) {
+                timeDifference.getMethod("forTimer", java.time.Instant::class.java, Int::class.javaPrimitiveType)
+                    .invoke(null, java.time.Instant.ofEpochMilli(view.endEpochMs), format)
+            } else {
+                timeDifference.getMethod("forPausedTimer", java.time.Duration::class.java, Int::class.javaPrimitiveType)
+                    .invoke(null, java.time.Duration.ofMillis(view.remainingMs), format)
+            }
+            val style = styleClass.getConstructor().newInstance()
+            val addMetric = styleClass.getMethod("addMetric", metricClass)
+            // Labels: Android asks for 10 characters or fewer.
+            addMetric.invoke(style, newMetric.newInstance(clock, if (running) "Restzeit" else "Pausiert"))
+            if (running) {
+                val endText = fixedText.getConstructor(CharSequence::class.java).newInstance(end)
+                addMetric.invoke(style, newMetric.newInstance(endText, "Ende"))
+            }
+            styleClass.getMethod("setCriticalMetric", Int::class.javaPrimitiveType).invoke(style, 0)
+            builder.setStyle(style as Notification.Style)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "MetricStyle nicht gesetzt", e)
+            false
+        } catch (e: LinkageError) {
+            Log.w(TAG, "MetricStyle nicht gesetzt", e)
+            false
+        }
 
     /**
      * Samsung's "Live Notification" card: title and text lines plus a ticking clock

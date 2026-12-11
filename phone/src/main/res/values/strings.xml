@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Galaxy Timer Sync</string>
     <string name="notification_listener_label">Galaxy Timer Sync – Samsung-Timer lesen</string>
+    <string name="clock_accessibility_label">Galaxy Timer Sync – Samsung-Uhr lesen</string>
+    <string name="clock_accessibility_description">Liest die Restzeit, solange die Samsung-Uhr-App geöffnet ist. Samsung blendet dann seine Timer-Benachrichtigung aus, und die Galaxy Watch würde den Timer sonst verlieren. Auf einen Befehl der Watch tippt der Dienst nur auf Pause, Fortsetzen oder Abbrechen der Samsung-Uhr. Andere Apps werden weder gelesen noch bedient.</string>
 </resources>

@@ -8,7 +8,10 @@ import java.util.Locale
  * can be covered by JVM unit tests.
  */
 object TimerStateLogic {
-    val SUPPORTED_COMMANDS = setOf("pause", "resume", "cancel")
+    /** `dismiss` stops a timer that has run out and is ringing. */
+    val SUPPORTED_COMMANDS = setOf("pause", "resume", "cancel", "dismiss")
+
+    private val DISMISS_WORDS = listOf("verwerf", "schließ", "schliess", "beend", "stop", "dismiss", "close")
 
     /** Heuristic match of a Samsung action/control label for a timer command. */
     fun matchesCommand(command: String, label: String): Boolean = when (command.lowercase()) {
@@ -17,6 +20,7 @@ object TimerStateLogic {
             label.contains("weiter", true)
         "cancel" -> label.contains("cancel", true) || label.contains("abbrech", true) ||
             label.contains("stop", true)
+        "dismiss" -> DISMISS_WORDS.any { label.contains(it, true) }
         else -> false
     }
 
@@ -75,9 +79,10 @@ object TimerStateLogic {
         if (whenEpochMs <= 0L) -1L else (whenEpochMs - nowEpochMs).coerceAtLeast(0L)
 
     /**
-     * Parses Samsung's secondary info such as "24 Min. 47 Sek." or
-     * "1 Std. 5 Min. / 2 Std.". Only the part before a slash is used.
-     * Returns -1 when no positive duration can be read.
+     * Parses the duration in Samsung's secondary info such as "24 Min. 47 Sek." or
+     * "21 min, 10 s / 16:22". Only the part before a slash is used. On current
+     * One UI this is the timer's set duration, not its remaining time; see
+     * PhoneRemainingTracker. Returns -1 when no positive duration can be read.
      */
     fun parseRemainingDurationMs(value: String): Long {
         val durationText = value.substringBefore('/').trim()

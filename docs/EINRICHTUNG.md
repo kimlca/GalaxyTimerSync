@@ -30,7 +30,7 @@ WLAN“ einschalten. Danach vom Rechner aus:
 ```bash
 adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
 adb connect <IP>:<Port>
-adb install watch-0.1.12.apk
+adb install watch-0.1.13.apk
 ```
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android
@@ -47,6 +47,17 @@ App öffnen → „Benachrichtigungszugriff verwalten“ → **Galaxy Timer Sync
 Unter *Einstellungen* (ganz unten auf der Startseite) steht bei „Samsung-Timer lesen“ danach ein
 grünes „Benachrichtigungszugriff aktiv“. Fehlt eine Berechtigung, zeigt die Startseite den Hinweis
 „Einrichtung unvollständig“.
+
+### Handy: Bedienungshilfe „Samsung-Uhr lesen“ (optional)
+
+Solange die Samsung-Uhr-App auf dem Handy offen ist, blendet Samsung seine
+Timer-Benachrichtigung aus. Ohne diese Bedienungshilfe verschwindet der Handy-Timer dann von der
+Watch. Mit ihr liest die App die Restzeit direkt aus der geöffneten Uhr-App.
+
+*Einstellungen* der App → „Samsung-Uhr-App lesen (optional)“ → *Bedienungshilfen öffnen* →
+*Installierte Apps* → „Galaxy Timer Sync – Samsung-Uhr lesen“ einschalten. Ist der Schalter
+ausgegraut: *App-Info* von Galaxy Timer Sync → Menü ⋮ → „Eingeschränkte Einstellungen
+zulassen“, dann erneut versuchen. Der Dienst erhält nur Ereignisse der Samsung-Uhr-App.
 
 ### Watch: Benachrichtigungszugriff (erforderlich)
 
@@ -97,6 +108,25 @@ Version abweichen.
 
 **Uhr:** Dort erscheint der Handy-Timer als laufende Aktivität (Ongoing Activity). Ob One UI
 Watch sie in der Now Bar am unteren Rand zeigt, hängt von der Watch-Software ab.
+
+### Beide: Hintergrund absichern (empfohlen)
+
+Die App muss nie geöffnet werden: Android bindet den Benachrichtigungszugriff selbst, und
+Nachrichten des anderen Geräts wecken sie. One UI legt Apps, die man länger nicht öffnet, aber
+automatisch schlafen („Inaktive Apps“, „Apps im Tiefschlaf“); der Benachrichtigungszugriff zählt
+dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App gespiegelt wird:
+
+- **Akku „Nicht eingeschränkt“:** In beiden Apps unter *Einstellungen → Hintergrund* bzw.
+  *Hintergrund → Akku* antippen und bestätigen. Alternativ *Einstellungen → Apps → Galaxy Timer
+  Sync → Akku → Nicht eingeschränkt*.
+- **Handy zusätzlich:** *Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → Apps, die nie
+  in den Standby-Modus versetzt werden* → Galaxy Timer Sync hinzufügen. Diese Liste kann die App
+  nicht selbst prüfen.
+- **„App-Aktivität pausieren, wenn nicht verwendet“ aus:** Android pausiert sonst Apps, die
+  Monate nicht geöffnet wurden. Die Zeile „Nicht pausieren, wenn ungenutzt“ bzw. „Pausieren, wenn
+  ungenutzt“ führt in die Einstellung.
+
+Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. „Hintergrund absichern“.
 
 ## 3. Erster Funktionstest
 
