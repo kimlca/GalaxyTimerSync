@@ -133,7 +133,9 @@ dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App ge
   Sonst führt die Zeile „Nicht pausieren, wenn ungenutzt“ auf dem Handy in die Einstellung. Auf der
   Uhr gibt es keinen solchen Schalter; dort schützt allein der Benachrichtigungszugriff.
 
-Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. „Hintergrund absichern“.
+Fehlt etwas davon, weist die Startseite des Handys darauf hin. Die Watch zeigt auf der Startseite
+nur fehlende Berechtigungen („Einrichtung prüfen“); die Hintergrund-Hinweise stehen dort nur unter
+*Einstellungen → Hintergrund*.
 
 ## 3. Erster Funktionstest
 

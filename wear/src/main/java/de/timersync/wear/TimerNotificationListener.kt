@@ -453,6 +453,14 @@ class TimerNotificationListener : NotificationListenerService() {
         if (!isTimerPackage(sbn.packageName)) return
         // The ringing timer's notification went away: it was stopped.
         if (ringKeys.remove(sbn.key) && ringKeys.isEmpty()) TimerEndSignal.sendDismissed(this)
+        // Any timer notification that goes away after "Abbrechen" confirms it, even if
+        // other timers (or Samsung's ringing alert) remain.
+        if (pendingVerifiedCommand == "cancel") {
+            completeCommandVerification(
+                "state_changed",
+                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt"
+            )
+        }
         // Samsung ends the countdown notification when the timer runs out.
         lastSentView?.let { previous ->
             if (TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
@@ -471,12 +479,6 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         actions.clear()
         actionsUpdatedAtEpochMs = 0L
-        if (pendingVerifiedCommand == "cancel") {
-            completeCommandVerification(
-                "state_changed",
-                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt"
-            )
-        }
         val stopped = JSONObject()
             .put("source", "watch")
             .put("status", "notification_removed")

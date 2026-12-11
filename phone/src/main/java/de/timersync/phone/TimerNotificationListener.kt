@@ -457,6 +457,15 @@ class TimerNotificationListener : NotificationListenerService() {
      * now, it ran out: tell the watch, so it can alert at the real end.
      */
     private fun forgetTimer(key: String, reason: String) {
+        // Any timer notification that goes away after "Abbrechen" confirms it, even if
+        // other timers (or Samsung's ringing alert) remain.
+        if (pendingVerifiedCommand == "cancel") {
+            completePendingCommandVerification(
+                "state_changed",
+                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt",
+                "notification_removed"
+            )
+        }
         val gone = timers.remove(key)
         remainingTracker.forget(key)
         val now = System.currentTimeMillis()
@@ -522,19 +531,19 @@ class TimerNotificationListener : NotificationListenerService() {
 
     /** No timer notification is left on the phone: remove the watch mirror (once). */
     private fun publishNoTimer(reason: String) {
+        if (pendingVerifiedCommand == "cancel") {
+            completePendingCommandVerification(
+                "state_changed",
+                "Kein Samsung-Timer mehr nach Abbrechen",
+                "notification_removed"
+            )
+        }
         if (lastSentView?.kind == TimerMirror.Kind.GONE) return
         lastSentView = TimerMirror.View(TimerMirror.Kind.GONE)
         recordEvent(reason)
         actions.clear()
         actionsUpdatedAtEpochMs = 0L
         lastCaptureSummary = ""
-        if (pendingVerifiedCommand == "cancel") {
-            completePendingCommandVerification(
-                "state_changed",
-                "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt",
-                "notification_removed"
-            )
-        }
         val stopped = JSONObject()
             .put("source", "phone")
             .put("status", "notification_removed")

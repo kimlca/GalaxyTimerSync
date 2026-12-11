@@ -81,13 +81,6 @@ class MainActivity : ComponentActivity() {
     ) {
         /** What the everyday features need: reading the timer and showing the mirror. */
         val complete: Boolean get() = listenerEnabled && notificationsAllowed
-
-        /**
-         * Also reacts after days without being opened. The battery setting does not
-         * count: Wear OS has no screen for it, and the watch does not need it.
-         */
-        val backgroundReady: Boolean get() =
-            listenerState != BackgroundHealth.ListenerState.NOT_CONNECTED && pauseExempt != false
     }
 
     /** Timer state, refreshed once per second while the app is visible. */
@@ -246,7 +239,8 @@ class MainActivity : ComponentActivity() {
             s.feedback?.let { message ->
                 item { DetailText(message, spec, color = MaterialTheme.colorScheme.tertiary) }
             }
-            if (!setup.complete || !setup.backgroundReady) {
+            // Only missing permissions are shown here; background hints stay in the settings.
+            if (!setup.complete) {
                 item {
                     Button(
                         onClick = onOpenSettings,
@@ -259,7 +253,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         label = { Text("Einrichtung prüfen", maxLines = 1) },
                         secondaryLabel = {
-                            Text(if (!setup.complete) "Berechtigung fehlt" else "Hintergrund absichern", maxLines = 1)
+                            Text("Berechtigung fehlt", maxLines = 1)
                         },
                     )
                 }

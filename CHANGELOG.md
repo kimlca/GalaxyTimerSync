@@ -21,6 +21,15 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   öffnete eine App-Info ohne diese Einstellung. Wear OS hat beide Einstellungen nicht. Die Watch
   zeigt den Akku jetzt nur als Hinweis (dort nicht nötig) und verlangt ihn nicht mehr für
   „Hintergrund absichern“.
+- Nach Abbrechen meldete die Steuerung manchmal „Keine Reaktion erkannt – bitte erneut versuchen“,
+  obwohl der Timer weg war: Bestätigt wurde nur, wenn danach gar keine Timer-Benachrichtigung
+  mehr übrig war. Blieb Samsungs Klingel-Meldung oder ein zweiter Timer, lief die Prüfung ab.
+  Jetzt bestätigt jede nach Abbrechen entfernte Timer-Benachrichtigung den Befehl.
+
+### Geändert
+
+- Watch: Die Startseite zeigt „Einrichtung prüfen“ nur noch bei fehlender Berechtigung. Hinweise
+  zum Hintergrund stehen nur in den Einstellungen.
 
 ## [0.1.13] – 2026-12-11
 
