@@ -110,6 +110,9 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     private var lastProcessedAt = 0L
     private var lastPersistedAt = 0L
     private var lastSentView: TimerMirror.View? = null
+    /** The timer app was last seen on its start screen (presets), i.e. without a timer. */
+    @Volatile
+    private var timerAppIdle = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -219,6 +222,15 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
 
         // This is the live timer-state path. It is independent of notification delivery.
         sendTimerStateToPhone(timerUi, now)
+
+        // Start screen with the presets: no timer on screen. If Samsung has no timer
+        // notification either, the phone must stop showing one (it may hold a state
+        // whose end was missed).
+        timerAppIdle = root != null && timerUi.optString("screen") == "presets"
+        if (timerAppIdle) {
+            lastSentView = TimerMirror.View(TimerMirror.Kind.GONE)
+            TimerNotificationListener.onTimerAppIdle()
+        }
     }
 
     private fun openTimerThenControl(
@@ -314,7 +326,18 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
                 }
 
                 pendingControlRunnable = null
-                if (retryable) {
+                if (retryable && timerAppIdle && !TimerNotificationListener.hasTimerNotification()) {
+                    // The app opened on its presets and Samsung shows no timer: there is
+                    // nothing to pause or cancel. The phone's display was outdated.
+                    callback(
+                        JSONObject()
+                            .put("command", normalized)
+                            .put("status", "no_timer")
+                            .put("launchMethod", launchMethod)
+                            .put("detail", "Samsung-Timer-App zeigt die Vorlagen und es gibt keine " +
+                                "Timer-Benachrichtigung: auf der Uhr läuft kein Timer.")
+                    )
+                } else if (retryable) {
                     callback(
                         JSONObject()
                             .put("command", normalized)
@@ -338,10 +361,12 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
             ?: return false to "Für $targetPackage wurde keine Launcher-Aktivität gefunden."
 
+        // Same flags as a tap on the app icon: an existing task comes to the front as it
+        // is. CLEAR_TOP finished the running-timer screen above the start screen, so the
+        // app opened on its presets and no Pause/Abbrechen button could be found.
         launchIntent.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
         )
         return runCatching {
             startActivity(launchIntent)
@@ -594,6 +619,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val controlResourceNames = mutableListOf<String>()
         val controls = JSONArray()
         val focusableCandidates = JSONArray()
+        var presetsVisible = false
         val candidatePattern = Regex("pause|resume|stop|cancel|abbrechen|fortsetzen|start|reset|button|control", RegexOption.IGNORE_CASE)
 
         for (index in 0 until nodes.length()) {
@@ -609,6 +635,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             if (viewId.endsWith("/timer_name") && text.isNotBlank()) {
                 timerName = text
             }
+            if (viewId.contains("/preset_")) presetsVisible = true
             val key = viewId.substringAfterLast('/').takeIf { it.isNotBlank() }
             if (key != null && key in setOf("pause_btn", "resume_btn")) {
                 controlResourceNames += key
@@ -667,8 +694,12 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             runningState == false -> "paused"
             else -> "unknown"
         }
+        // The start screen lists presets ("preset_circle_…") and has no countdown and no
+        // Pause/Fortsetzen: the timer app has no timer then.
+        val presetsOnly = presetsVisible && runningDescription.isBlank() &&
+            controlResourceNames.isEmpty() && remainingMs < 0L
         return JSONObject()
-            .put("screen", "running_timer")
+            .put("screen", if (presetsOnly) "presets" else "running_timer")
             .put("timerStatus", timerStatus)
             .put("timerChronometerRunning", runningState ?: JSONObject.NULL)
             .put("timerName", timerName)

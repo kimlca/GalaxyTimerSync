@@ -10,6 +10,25 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [1.0.1] – 2026-12-11
+
+> Vorabversion. Behebt die Steuerung des Uhr-Timers vom Handy aus, wenn die Anzeige auf dem
+> Handy veraltet war. Der Updater bietet auch Vorabversionen an.
+
+### Behoben
+
+- Pause/Abbrechen vom Handy für den Uhr-Timer ging ins Leere, wenn auf der Uhr keine
+  Samsung-Timer-Benachrichtigung mit Aktionen da war: Die Watch-App öffnete die Samsung-Timer-App
+  mit `FLAG_ACTIVITY_CLEAR_TOP`, das den Bildschirm des laufenden Timers schloss. Die App stand
+  dann auf den Vorlagen, ohne Pause- oder Abbrechen-Knopf. Jetzt öffnet sie die App wie ein Tipp
+  auf das App-Symbol, der laufende Timer bleibt sichtbar. Die Diagnose nennt zusätzlich, wie
+  viele Samsung-Timer-Benachrichtigungen und Aktionen die Uhr gerade sieht.
+- Das Handy zeigte einen Uhr-Timer weiter als laufend an, obwohl er auf der Uhr längst beendet
+  war; Pause und Abbrechen liefen dann ins Leere. Zeigt die Samsung-Timer-App auf der Uhr ihre
+  Vorlagen und gibt es keine Samsung-Timer-Benachrichtigung, meldet die Watch-App dem Handy jetzt
+  „kein Timer“, und die Anzeige verschwindet. Ein Befehl in diesem Zustand meldet „Auf der Watch
+  läuft kein Timer mehr“ statt einer Zeitüberschreitung.
+
 ## [1.0.0] – 2026-12-11
 
 > Erste Vollversion. Sync von Samsung-Timern zwischen Handy und Galaxy Watch in beide Richtungen,
@@ -290,7 +309,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0
 [0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
