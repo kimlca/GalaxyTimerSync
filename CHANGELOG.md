@@ -10,6 +10,12 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- Diagnose (Handy): „Benachrichtigungen vergleichen (Now Bar)“ kopiert Samsungs eigene
+  Timer-Benachrichtigungen und die der App nebeneinander, mit Symbolen, Farbe, Aktionen und allen
+  Extras. Grundlage, um Now Bar und Statusleisten-Chip an die Samsung-Uhr-App anzugleichen.
+
 ## [0.1.14] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.14 aktualisieren. Die Watch geht jetzt auch ohne Computer:
