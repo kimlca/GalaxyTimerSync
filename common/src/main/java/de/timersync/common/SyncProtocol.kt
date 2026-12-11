@@ -32,6 +32,12 @@ object SyncProtocol {
     const val PATH_DIAGNOSTIC_WATCH_FINAL = "/diagnostics/watch/final"
     const val PATH_DIAGNOSTIC_WATCH_ACK = "/diagnostics/watch/ack"
 
-    /** GitHub releases queried by the in-app updater. */
+    /** Preference: show the other device's timer as a notification (default on). */
+    const val PREF_MIRROR_NOTIFICATION = "mirror_notification_enabled"
+
+    /** Notification ID of the mirror notification (one timer at a time). */
+    const val MIRROR_NOTIFICATION_ID = 2001
+
+        /** GitHub releases queried by the in-app updater. */
     const val RELEASES_URL = "https://api.github.com/repos/kimlca/GalaxyTimerSync/releases?per_page=30"
 }

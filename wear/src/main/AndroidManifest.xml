@@ -13,6 +13,8 @@
     <!-- In-app updater: GitHub Releases API and APK download. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Mirror notification / Ongoing Activity of the phone timer. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Request Wi-Fi for update downloads instead of the Bluetooth proxy. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />

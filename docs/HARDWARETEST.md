@@ -66,6 +66,23 @@ Handy-Timer läuft.
 | E3 | Watch-WLAN aus: Update | Nach höchstens 10 s „über die Handyverbindung (kein WLAN verfügbar)“; Download läuft trotzdem mit Fortschritt |
 | E4 | Handy: Update auf eine neuere Version | Fortschrittsbalken und Prozent, danach Installationsdialog |
 
+## F. Spiegel-Benachrichtigung
+
+Benachrichtigungen sind in beiden Apps erlaubt, die Schalter stehen auf „an“.
+
+| # | Schritt | Erwartung |
+|---|---|---|
+| F1 | Handy: Timer in Samsung Clock starten | Watch zeigt eine Benachrichtigung „Handy-Timer“ mit live zählender Restzeit; das Zifferblatt bzw. die Now Bar der Watch zeigt die laufende Aktivität (falls One UI Watch das unterstützt) |
+| F2 | Watch: in der Benachrichtigung „Pause“ | Handy-Timer pausiert; Watch-Benachrichtigung zeigt „Pausiert“ mit stehender Restzeit und „Fortsetzen“ |
+| F3 | Watch: „Fortsetzen“, dann „Abbrechen“ | Handy-Timer läuft weiter bzw. endet; Benachrichtigung verschwindet |
+| F4 | Watch: Timer in Samsung Timer starten | Handy zeigt „Uhr-Timer“ mit live zählender Restzeit in Benachrichtigung, Statusleiste und Now Bar (ggf. Entwickleroption „Live-Benachrichtigungen für alle Apps“) |
+| F5 | Handy: in der Benachrichtigung Pause, Fortsetzen, Abbrechen | Watch-Timer folgt; Benachrichtigung wechselt bzw. verschwindet |
+| F6 | Timer bis zum Ende laufen lassen | Spiegel-Benachrichtigung verschwindet spätestens wenige Sekunden nach dem Ablauf |
+| F7 | Schalter in einer App auf „aus“ | Spiegel-Benachrichtigung dieser App verschwindet sofort und erscheint nicht mehr |
+
+Für den Bericht: Ob der Uhr-Timer in der Now Bar des Handys erschien, mit oder ohne
+Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
+
 ## Ergebnis festhalten
 
 Für jeden fehlgeschlagenen Schritt: Schritt-ID, erwartetes und tatsächliches Verhalten sowie den

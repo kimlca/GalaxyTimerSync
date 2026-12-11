@@ -112,7 +112,7 @@ Watch: läuft 09:58 | Pasta
 Watch UI: 9 Minuten 58 Sekunden | controls=2 | nodes=31
 
 EVENTS (max 40; UI countdown ticks omitted)
-14:03:27 H/timer_control pause pressed | Steuerung in Handy-App gedrückt: pause
+14:03:27 H/timer_control pause pressed | Steuerung gedrückt (Handy-App): pause
 14:03:28 W/timer_control pause accessibility_click_performed | … | ACTION_CLICK auf pause_btn …
 14:03:29 W/accessibility_observation TYPE_WINDOW_CONTENT_CHANGED ui_state_changed | Samsung-Timer-Oberfläche: Status=paused
 14:03:29 H/timer_control pause state_changed | Watch-Timer-Zustandsprüfung: pause – state_changed

@@ -179,6 +179,7 @@ class TimerNotificationListener : NotificationListenerService() {
                     // only status changes are worth a diagnostic event.
                     val status = timerStateStatus(raw)
                     if (status != previousStatus) recordEvent("Handy-Timer-Daten empfangen: Status=$status")
+                    PhoneTimerNotification.update(this, raw)
                 }
                 SyncProtocol.PATH_TIMER_COMMAND_RESULT -> {
                     val rawResult = String(message.data, Charsets.UTF_8)

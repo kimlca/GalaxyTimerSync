@@ -109,8 +109,12 @@ class TimerNotificationListener : NotificationListenerService() {
                     }
                     sendCommandReply(message.sourceNodeId, SyncProtocol.PATH_TIMER_COMMAND_RESULT, result)
                 }
-                SyncProtocol.PATH_TIMER_STATE -> getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
-                    .putString("remote_state", String(message.data, Charsets.UTF_8)).apply()
+                SyncProtocol.PATH_TIMER_STATE -> {
+                    val raw = String(message.data, Charsets.UTF_8)
+                    getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("remote_state", raw).apply()
+                    WatchTimerNotification.update(this, raw)
+                }
                 SyncProtocol.PATH_TIMER_COMMAND_STATE -> {
                     val result = String(message.data, Charsets.UTF_8)
                     val parsed = runCatching { JSONObject(result) }.getOrNull()
@@ -172,6 +176,8 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) {
+            // Our own mirror notification is not a Samsung timer.
+            if (sbn.packageName == packageName) return
             val candidate = sbn.packageName.contains("timer", true) ||
                 sbn.packageName.contains("clock", true)
             if (candidate) recordEvent("Uhr-/Timer-Benachrichtigung aus unbekanntem Paket: ${sbn.packageName}, ID=${sbn.id}")

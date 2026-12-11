@@ -56,5 +56,8 @@ kotlin {
 dependencies {
     implementation(project(":common"))
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    // Ongoing Activity: shows the phone timer on the watch face / Now Bar.
+    implementation("androidx.wear:wear-ongoing:1.1.1")
+    implementation("androidx.core:core:1.13.1")
     testImplementation("junit:junit:4.13.2")
 }

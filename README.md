@@ -20,8 +20,9 @@ pausieren, fortsetzen oder abbrechen.
 |---|---|
 | Timer-Zustand des Handys auf der Watch anzeigen (Restzeit, läuft/pausiert) | umgesetzt |
 | Timer-Zustand der Watch auf dem Handy anzeigen, live über die Samsung-Timer-Oberfläche | umgesetzt |
-| Watch-Timer vom Handy pausieren / fortsetzen / abbrechen | umgesetzt, Gerätetest ausstehend |
-| Handy-Timer von der Watch pausieren / fortsetzen / abbrechen | umgesetzt, Gerätetest ausstehend |
+| Watch-Timer vom Handy pausieren / fortsetzen / abbrechen | umgesetzt, auf dem Gerät getestet (0.1.10) |
+| Handy-Timer von der Watch pausieren / fortsetzen / abbrechen | umgesetzt, auf dem Gerät getestet (0.1.10) |
+| Timer des anderen Geräts als eigene, live zählende Benachrichtigung mit Pause/Fortsetzen/Abbrechen (Handy: Android-16-Live-Update für die Now Bar; Watch: Ongoing Activity) | umgesetzt, Gerätetest ausstehend |
 | Gemeinsame Diagnoseaufzeichnung beider Geräte mit kompaktem Bericht | umgesetzt |
 | Updates aus GitHub Releases auf Knopfdruck | umgesetzt |
 | Timer auf dem anderen Gerät **erstellen oder starten** | nicht umgesetzt |

@@ -4,12 +4,15 @@ import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.DownloadProgress
 import de.timersync.common.ReleaseUpdater
+import de.timersync.common.TimerCommandSender
 import de.timersync.common.showUpdateProgress
 import de.timersync.common.TimerStateLogic
 import de.timersync.common.SyncProtocol
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -142,6 +145,15 @@ class MainActivity : Activity() {
             setPadding(0, 8, 0, 4)
         }
         content.addView(commandStatus)
+        content.addView(Button(this).apply {
+            text = mirrorToggleLabel()
+            setOnClickListener {
+                val enabled = !prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)
+                prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, enabled).apply()
+                PhoneTimerNotification.update(this@MainActivity, prefs.getString("remote_state", null))
+                text = mirrorToggleLabel()
+            }
+        })
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -151,6 +163,7 @@ class MainActivity : Activity() {
             ))
         }
         setContentView(scroll)
+        requestNotificationPermissionIfNeeded()
     }
 
     override fun onResume() {
@@ -332,66 +345,22 @@ class MainActivity : Activity() {
     }
 
     private fun sendCommand(command: String) {
-        val pending = JSONObject()
-            .put("command", command)
-            .put("status", "sending")
-            .put("time", System.currentTimeMillis())
-            .toString()
-        prefs.edit()
-            .remove("last_watch_to_phone_command_result")
-            .remove("last_watch_to_phone_command_state_result")
-            .putString("last_watch_to_phone_command_send_status", pending)
-            .apply()
-        refreshCommandStatus()
-        DiagnosticLog.record(
-            this, "watch", "Steuerung in Watch-App gedrückt: " + command,
-            type = "timer_control", action = command, result = "pressed"
-        )
-        Wearable.getNodeClient(this).connectedNodes
-            .addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) {
-                    DiagnosticLog.record(this, "watch", "Timer-Befehl nicht übertragen: kein verbundenes Handy")
-                    prefs.edit().putString(
-                        "last_watch_to_phone_command_send_status",
-                        JSONObject().put("command", command).put("status", "no_phone_connected")
-                            .put("time", System.currentTimeMillis()).toString()
-                    ).apply()
-                    refreshCommandStatus()
-                }
-                nodes.forEach { node ->
-                    Wearable.getMessageClient(this).sendMessage(
-                        node.id,
-                        SyncProtocol.PATH_TIMER_COMMAND,
-                        command.toByteArray()
-                    ).addOnSuccessListener {
-                        prefs.edit().putString(
-                            "last_watch_to_phone_command_send_status",
-                            JSONObject().put("command", command).put("status", "sent_to_phone")
-                                .put("time", System.currentTimeMillis()).toString()
-                        ).apply()
-                        refreshCommandStatus()
-                        DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' an Handy gesendet")
-                    }.addOnFailureListener { error ->
-                        prefs.edit().putString(
-                            "last_watch_to_phone_command_send_status",
-                            JSONObject().put("command", command).put("status", "send_failed")
-                                .put("detail", error.javaClass.simpleName)
-                                .put("time", System.currentTimeMillis()).toString()
-                        ).apply()
-                        refreshCommandStatus()
-                        DiagnosticLog.record(this, "watch", "Timer-Befehl '" + command + "' fehlgeschlagen: " + error.javaClass.simpleName)
-                    }
-                }
-            }
-            .addOnFailureListener { error ->
-                prefs.edit().putString(
-                    "last_watch_to_phone_command_send_status",
-                    JSONObject().put("command", command).put("status", "connection_lookup_failed")
-                        .put("detail", error.javaClass.simpleName)
-                        .put("time", System.currentTimeMillis()).toString()
-                ).apply()
-                refreshCommandStatus()
-                DiagnosticLog.record(this, "watch", "Handy-Verbindung fehlgeschlagen: " + error.javaClass.simpleName)
-            }
+        TimerCommandSender.send(this, TimerCommandSender.Sender.WATCH, command, "Watch-App") {
+            refreshCommandStatus()
+        }
     }
+
+    /** Android 13+ / Wear OS 4+: the phone timer notification needs this permission. */
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    private fun mirrorToggleLabel(): String =
+        "Handy-Timer anzeigen: " +
+            if (prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)) "an" else "aus"
+
 }

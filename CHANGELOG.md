@@ -17,11 +17,19 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - Watch lädt Updates über WLAN, wenn ein gespeichertes Netz verfügbar ist, statt über den
   langsamen Bluetooth-Proxy des Handys; ohne WLAN wie bisher über die Handyverbindung.
 
+- **Spiegel-Benachrichtigung:** Ein Timer auf einem Gerät erscheint auf dem anderen als eigene,
+  live zählende Benachrichtigung mit Pause/Fortsetzen bzw. Abbrechen. Auf dem Handy beantragt
+  sie die Darstellung als Android-16-Live-Update (Samsung Now Bar), auf der Watch erscheint sie
+  als Ongoing Activity. Beide Apps fragen nach der Benachrichtigungs-Berechtigung und haben einen
+  Schalter zum Abschalten.
 - Neues App-Symbol für Handy und Watch: flache Stoppuhr in Blau mit oranger Restzeit, als
   Adaptive Icon mit Variante für Designsymbole.
 
 ### Geändert
 
+- App-Schaltflächen und Benachrichtigungsaktionen senden Befehle über einen gemeinsamen Weg
+  (`TimerCommandSender`); die Diagnose nennt jetzt die Quelle („Steuerung gedrückt (Handy-App)“,
+  „(Benachrichtigung)“).
 - Ein zweiter Tipp auf „Nach Updates suchen“ startet keine parallele Prüfung mehr.
 - Ein unvollständiger Download wird erkannt und nicht installiert.
 - Kompakter Diagnosebericht kürzt Ereignistexte erst nach 110 statt 75 Zeichen, damit der

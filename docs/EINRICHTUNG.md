@@ -79,6 +79,22 @@ anhängen.
 Der Dienst ist auf die Samsung-Timer-App beschränkt. Er liest deren Oberfläche und tippt nur auf
 ausdrücklichen Befehl vom Handy auf Pause, Fortsetzen oder Abbrechen.
 
+### Beide: Benachrichtigungen erlauben (empfohlen)
+
+Beim ersten Start fragen beide Apps nach der Erlaubnis, Benachrichtigungen zu senden. Damit
+zeigt das Handy einen laufenden Timer der Uhr und die Uhr einen laufenden Timer des Handys als
+eigene Benachrichtigung mit Pause, Fortsetzen und Abbrechen an. Wer das nicht möchte, schaltet
+es in der jeweiligen App mit „Uhr-Timer als Benachrichtigung“ bzw. „Handy-Timer anzeigen“ aus.
+
+**Now Bar auf dem Handy:** Die Benachrichtigung beantragt die Darstellung als Android-16-Live-
+Update. Samsung zeigt solche Live Updates fremder Apps in der Now Bar und Statusleiste. Erscheint
+der Uhr-Timer dort nicht, unter *Einstellungen → Entwickleroptionen* die Option
+**„Live-Benachrichtigungen für alle Apps“** einschalten. Die Bezeichnung kann je nach One-UI-
+Version abweichen.
+
+**Uhr:** Dort erscheint der Handy-Timer als laufende Aktivität (Ongoing Activity). Ob One UI
+Watch sie in der Now Bar am unteren Rand zeigt, hängt von der Watch-Software ab.
+
 ## 3. Erster Funktionstest
 
 1. Auf dem Handy einen Samsung-Timer starten: Die Watch-App zeigt ihn unter „HANDY-TIMER“.
