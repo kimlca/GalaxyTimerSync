@@ -10,6 +10,13 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [1.0.0] – 2026-12-11
+
+> Erste Vollversion. Sync von Samsung-Timern zwischen Handy und Galaxy Watch in beide Richtungen,
+> Einrichtung der Uhr per WLAN ohne Computer, Now Bar und Statusleisten-Chip auf dem Handy. Ab
+> jetzt gelten Protokoll und Verhalten als stabil; Änderungen daran werden im Changelog als
+> solche markiert.
+
 ### Hinzugefügt
 
 - Diagnose (Handy): „Benachrichtigungen vergleichen (Now Bar)“ kopiert Samsungs eigene
@@ -26,7 +33,6 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - *Uhr per WLAN einrichten:* Neue Verbindungsanzeige oben: grün „Verbunden“ mit Modell und
   Adresse, sobald eine kurze Testverbindung zur Uhr klappt; sonst „Nicht gekoppelt“, „Uhr
   antwortet nicht“ oder „Keine Verbindung“. Antippen prüft erneut.
-
 - *Samsung-Timerkarte (experimentell):* Der Statusleisten-Chip bekommt einen einfarbigen grauen
   Grund mit weißer Sanduhr statt durchsichtig. Die Now Bar zeigt die weiße Sanduhr statt des
   bunten App-Symbols und die Aktionen als Symbol-Knöpfe (Pause/Fortsetzen), damit der Inhalt
@@ -284,7 +290,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0
 [0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
