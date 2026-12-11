@@ -10,6 +10,13 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- „Nicht pausieren, wenn ungenutzt“ meldete fälschlich „An“, obwohl Android die App gar nicht
+  pausiert: Ab Android 13 sind Apps mit Benachrichtigungszugriff oder Bedienungshilfe davon
+  ausgenommen, und der Schalter in der App-Info ist ausgegraut. Die App erkennt das jetzt und
+  zeigt „Geschützt“; die Startseite verlangt dafür keine Einrichtung mehr.
+
 ## [0.1.13] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.13 aktualisieren (neuer Befehl „Beenden“). Optional auf dem

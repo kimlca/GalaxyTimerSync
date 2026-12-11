@@ -251,7 +251,12 @@ class SettingsActivity : Activity() {
         pauseRow.view.visibility = if (pauseExempt == null) View.GONE else View.VISIBLE
         pauseRow.show(
             pauseExempt != false,
-            "Aus: Android pausiert die App nicht",
+            if (BackgroundHealth.isPausingExemptBySystem(this)) {
+                "Geschützt: Android pausiert Apps mit Benachrichtigungszugriff nie. " +
+                    "Darum ist der Schalter „App verwalten, wenn ungenutzt“ ausgegraut."
+            } else {
+                "Aus: Android pausiert die App nicht"
+            },
             "An: Android kann die App nach längerer Nichtnutzung pausieren. „App-Aktivität pausieren“ ausschalten"
         )
         notificationRow.show(

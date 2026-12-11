@@ -113,13 +113,29 @@ object BackgroundHealth {
      * Whether Android may pause the app when unused ("Pause app activity if
      * unused", API 30+): true = exempt, false = may be paused, null = not on
      * this Android version.
+     *
+     * Exempt either by the user (switch turned off) or by the system: from
+     * Android 13 on, apps with an enabled notification listener or
+     * accessibility service are never paused, and Settings shows the switch
+     * off and greyed out. `isAutoRevokeWhitelisted` only reports the user's
+     * choice, so the system case is checked separately.
      */
-    fun isExemptFromPausing(context: Context): Boolean? =
-        if (Build.VERSION.SDK_INT >= 30) {
-            runCatching { context.packageManager.isAutoRevokeWhitelisted }.getOrNull()
-        } else {
-            null
+    fun isExemptFromPausing(context: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        if (isPausingExemptBySystem(context)) return true
+        return runCatching { context.packageManager.isAutoRevokeWhitelisted }.getOrNull()
+    }
+
+    /** Android 13+: an enabled notification listener or accessibility service of this app exempts it. */
+    fun isPausingExemptBySystem(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val resolver = context.contentResolver
+        val prefix = context.packageName + "/"
+        return listOf("enabled_notification_listeners", Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).any { key ->
+            runCatching { Settings.Secure.getString(resolver, key) }.getOrNull().orEmpty()
+                .split(':').any { it.startsWith(prefix) }
         }
+    }
 
     fun openPauseSettings(activity: Activity) {
         val uri = Uri.fromParts("package", activity.packageName, null)
@@ -146,7 +162,7 @@ object BackgroundHealth {
     fun describe(context: Context): String {
         val battery = if (isBatteryUnrestricted(context)) "unrestricted" else "optimized"
         val pause = when (isExemptFromPausing(context)) {
-            true -> "off"
+            true -> if (isPausingExemptBySystem(context)) "off (system)" else "off"
             false -> "on"
             null -> "n/a"
         }

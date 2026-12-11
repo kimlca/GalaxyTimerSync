@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         val batteryUnrestricted: Boolean = true,
         /** null: Android has no "pause if unused" here. */
         val pauseExempt: Boolean? = null,
+        val pauseExemptBySystem: Boolean = false,
         val accessibilityEnabled: Boolean = false,
         val notificationsAllowed: Boolean = true,
         val mirrorEnabled: Boolean = true,
@@ -335,7 +336,7 @@ class MainActivity : ComponentActivity() {
                     StatusButton(
                         label = "Pausieren, wenn ungenutzt",
                         ok = s.pauseExempt,
-                        okText = "aus",
+                        okText = if (s.pauseExemptBySystem) "aus (vom System)" else "aus",
                         missingText = "an · tippen zum Ändern",
                         spec = spec,
                         onClick = { BackgroundHealth.openPauseSettings(this@MainActivity) },
@@ -591,6 +592,7 @@ class MainActivity : ComponentActivity() {
             listenerState = BackgroundHealth.listenerState(this, TimerNotificationListener::class.java),
             batteryUnrestricted = BackgroundHealth.isBatteryUnrestricted(this),
             pauseExempt = BackgroundHealth.isExemptFromPausing(this),
+            pauseExemptBySystem = BackgroundHealth.isPausingExemptBySystem(this),
             accessibilityEnabled =
                 SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java),
             notificationsAllowed = notificationsAllowed(),

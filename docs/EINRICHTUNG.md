@@ -123,8 +123,11 @@ dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App ge
   in den Standby-Modus versetzt werden* → Galaxy Timer Sync hinzufügen. Diese Liste kann die App
   nicht selbst prüfen.
 - **„App-Aktivität pausieren, wenn nicht verwendet“ aus:** Android pausiert sonst Apps, die
-  Monate nicht geöffnet wurden. Die Zeile „Nicht pausieren, wenn ungenutzt“ bzw. „Pausieren, wenn
-  ungenutzt“ führt in die Einstellung.
+  Monate nicht geöffnet wurden. Ab Android 13 ist das meist schon erledigt: Apps mit
+  Benachrichtigungszugriff pausiert Android nie. Der Schalter (bei Samsung „App verwalten, wenn
+  ungenutzt“) ist dann ausgegraut und aus, und die App zeigt „Geschützt“ bzw. „aus (vom System)“.
+  Sonst führt die Zeile „Nicht pausieren, wenn ungenutzt“ bzw. „Pausieren, wenn ungenutzt“ in die
+  Einstellung.
 
 Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. „Hintergrund absichern“.
 
