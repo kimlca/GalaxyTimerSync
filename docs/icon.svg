@@ -1,8 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
-  <!-- Generated from common/src/main/res/drawable/ic_launcher_*.xml -->
-  <defs><clipPath id="round"><circle cx="54" cy="54" r="54"/></clipPath></defs>
-  <g clip-path="url(#round)" transform="translate(54 54) scale(1.5) translate(-54 -54)">
-    <path d="M0,0h108v108h-108z" fill="#1A56DB" stroke="none" stroke-width="0" stroke-linecap="butt"/>
-    <g transform="translate(54 54) rotate(0) scale(0.9 0.9) translate(-54 -54)"><path d="M24,57 A30,30 0 1,1 84,57 A30,30 0 1,1 24,57 Z" fill="#3D74EE" stroke="none" stroke-width="0" stroke-linecap="butt"/><path d="M50.5,21.5 H57.5 A2,2 0 0,1 59.5,23.5 V24.5 A2,2 0 0,1 57.5,26.5 H50.5 A2,2 0 0,1 48.5,24.5 V23.5 A2,2 0 0,1 50.5,21.5 Z M51.5,25.5 H56.5 V29.5 H51.5 Z" fill="#FFFFFF" stroke="none" stroke-width="0" stroke-linecap="butt"/><g transform="translate(76.5 33.25) rotate(45) scale(1 1) translate(-76.5 -33.25)"><path d="M74.8,31 H78.2 A1.8,1.8 0 0,1 80,32.8 V33.7 A1.8,1.8 0 0,1 78.2,35.5 H74.8 A1.8,1.8 0 0,1 73,33.7 V32.8 A1.8,1.8 0 0,1 74.8,31 Z" fill="#FFFFFF" stroke="none" stroke-width="0" stroke-linecap="butt"/></g><path d="M30,57 A24,24 0 1,1 78,57 A24,24 0 1,1 30,57 Z" fill="#FFFFFF" stroke="none" stroke-width="0" stroke-linecap="butt"/><path d="M54,57 L54,38 A19,19 0 0,1 70.45,66.5 Z" fill="#FF6A13" stroke="none" stroke-width="0" stroke-linecap="butt"/><path d="M54,57 L68.7,65.5" fill="none" stroke="#0F2A6B" stroke-width="3" stroke-linecap="round"/><path d="M50.8,57 A3.2,3.2 0 1,1 57.2,57 A3.2,3.2 0 1,1 50.8,57 Z" fill="#0F2A6B" stroke="none" stroke-width="0" stroke-linecap="butt"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">
+  <!-- Galaxy Timer Sync icon (generated from the launcher vector drawables). -->
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#1A56DB"/>
+  <g transform="translate(54 54) scale(0.9) translate(-54 -54)">
+  <path fill="#3D74EE" d="M24,54 A30,30 0 1,1 84,54 A30,30 0 1,1 24,54 Z"/>
+  <path fill="#FFFFFF" d="M41,34 H67 C67,45 58.5,49.5 56.2,54 C58.5,58.5 67,63 67,74 H41 C41,63 49.5,58.5 51.8,54 C49.5,49.5 41,45 41,34 Z"/>
+  <path fill="#FF6A13" d="M45.4,40 H62.6 C61.2,45 56.8,48.4 54,51.4 C51.2,48.4 46.8,45 45.4,40 Z"/>
+  <path fill="#FF6A13" d="M53.2,51 H54.8 V64 H53.2 Z"/>
+  <path fill="#FF6A13" d="M44.2,72 C45.6,66.4 49.6,63.4 54,62.6 C58.4,63.4 62.4,66.4 63.8,72 Z"/>
+  <path fill="#0F2A6B" d="M40.5,29 H67.5 A2.5,2.5 0 0,1 67.5,34 H40.5 A2.5,2.5 0 0,1 40.5,29 Z"/>
+  <path fill="#0F2A6B" d="M40.5,74 H67.5 A2.5,2.5 0 0,1 67.5,79 H40.5 A2.5,2.5 0 0,1 40.5,74 Z"/>
   </g>
 </svg>

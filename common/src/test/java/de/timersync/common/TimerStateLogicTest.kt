@@ -141,4 +141,16 @@ class TimerStateLogicTest {
         assertEquals(false, TimerStateLogic.isEmptyGroupSummary(isGroupSummary = true, actionCount = 2))
         assertEquals(false, TimerStateLogic.isEmptyGroupSummary(isGroupSummary = false, actionCount = 0))
     }
+
+    @Test
+    fun recognisesOnlyNotificationsThatDescribeATimer() {
+        // Running timer: Pause action.
+        assertEquals(true, TimerStateLogic.carriesTimerState(listOf("Abbrechen", "Pause"), false, -1L))
+        // Countdown chronometer or readable remaining time without known actions.
+        assertEquals(true, TimerStateLogic.carriesTimerState(emptyList(), true, -1L))
+        assertEquals(true, TimerStateLogic.carriesTimerState(emptyList(), false, 65_000L))
+        // Leftover summary or ringing/finished notification: no timer state any more.
+        assertEquals(false, TimerStateLogic.carriesTimerState(emptyList(), false, -1L))
+        assertEquals(false, TimerStateLogic.carriesTimerState(listOf("Verwerfen"), false, -1L))
+    }
 }

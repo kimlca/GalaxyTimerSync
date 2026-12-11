@@ -1,198 +1,147 @@
 package de.timersync.phone
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import android.os.Build
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
+import android.view.Gravity
 import android.view.View
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.Switch
 import android.widget.TextView
 import com.google.android.gms.wearable.Wearable
 import de.timersync.common.DiagnosticLog
-import de.timersync.common.DownloadProgress
-import de.timersync.common.ReleaseUpdater
 import de.timersync.common.SyncProtocol
-import de.timersync.common.SystemSettings
+import de.timersync.common.TimerCommandSender
 import de.timersync.common.TimerMirror
-import de.timersync.common.showUpdateProgress
+import de.timersync.common.TimerStateLogic
 import de.timersync.phone.PhoneUi.actionButton
 import de.timersync.phone.PhoneUi.addHeader
 import de.timersync.phone.PhoneUi.card
 import de.timersync.phone.PhoneUi.dp
 import de.timersync.phone.PhoneUi.matchWrap
-import de.timersync.phone.PhoneUi.sectionTitle
 import de.timersync.phone.PhoneUi.setupScreen
 import org.json.JSONObject
+import java.text.DateFormat
+import java.util.Date
 
 /**
- * Main menu: what the user needs day to day. Current timers at a glance, the
- * permissions the app depends on (with a direct way to fix them), the mirror
- * notification switch and updates. Everything for testing and troubleshooting
- * lives in [DiagnosticsActivity].
+ * Start screen, like the Samsung timer app: the Galaxy Watch timer with its
+ * remaining time and Pause/Resume/Cancel. Tapping the "Uhr-Timer" notification
+ * opens this screen. Permissions, settings, updates and diagnostics are behind
+ * "Einstellungen" at the bottom; a hint appears here only if setup is incomplete.
  */
 class MainActivity : Activity() {
     private lateinit var prefs: SharedPreferences
-    private lateinit var watchConnection: TextView
-    private lateinit var watchTimer: TextView
-    private lateinit var phoneTimer: TextView
-    private lateinit var listenerRow: PermissionRow
-    private lateinit var notificationRow: PermissionRow
-    private lateinit var mirrorSwitch: Switch
-    private lateinit var updateStatus: TextView
-    private lateinit var updateProgress: ProgressBar
+    private lateinit var connection: TextView
+    private lateinit var label: TextView
+    private lateinit var time: TextView
+    private lateinit var stateLine: TextView
+    private lateinit var controls: LinearLayout
+    private lateinit var pauseResume: android.widget.Button
+    private lateinit var feedback: TextView
+    private lateinit var setupHint: LinearLayout
+    private var view: TimerMirror.View = TimerMirror.View(TimerMirror.Kind.GONE)
 
+    // While the screen is visible the countdown is redrawn once per second;
+    // nothing runs while the app is in the background.
     private val uiHandler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
-            refreshTimers()
+            refreshTimer()
             uiHandler.postDelayed(this, 1_000L)
         }
     }
 
-    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "local_state" || key == "remote_state") refreshTimers()
-    }
-
-    private val updateListener = object : ReleaseUpdater.Listener {
-        override fun onStatus(message: String) {
-            updateStatus.text = message
-        }
-
-        override fun onProgress(progress: DownloadProgress?) {
-            showUpdateProgress(updateProgress, progress)
-        }
-    }
-
-    /** One permission: label, state line and a button that leads to the fix. */
-    private inner class PermissionRow(title: String, private val fixLabel: String, private val fix: () -> Unit) {
-        val view: LinearLayout = card()
-        private val state = TextView(this@MainActivity).apply { textSize = 13f }
-        private val button = actionButton(fixLabel) { fix() }
-
-        init {
-            view.addView(TextView(this@MainActivity).apply {
-                text = title
-                textSize = 16f
-                setTextColor(PhoneUi.BRIGHT)
-            })
-            view.addView(state)
-            view.addView(button)
-        }
-
-        fun show(ok: Boolean, okText: String, missingText: String) {
-            state.text = if (ok) "●  $okText" else "○  $missingText"
-            state.setTextColor(if (ok) PhoneUi.GREEN else PhoneUi.WARNING)
-            button.visibility = if (ok) View.GONE else View.VISIBLE
-        }
-    }
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refreshTimer() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "phone")
         val root = setupScreen()
-        addHeader(root, "Deine Timer")
+        addHeader(root, "Uhr-Timer")
 
-        // Timers at a glance.
-        val timers = card()
-        watchConnection = TextView(this).apply {
+        val timerCard = card().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        connection = TextView(this).apply {
             textSize = 13f
             setTextColor(PhoneUi.MUTED)
         }
-        watchTimer = TextView(this).apply {
-            textSize = 18f
-            setTextColor(PhoneUi.BRIGHT)
-            setPadding(0, dp(8), 0, 0)
-        }
-        phoneTimer = TextView(this).apply {
-            textSize = 18f
-            setTextColor(PhoneUi.BRIGHT)
-            setPadding(0, dp(4), 0, 0)
-        }
-        timers.addView(watchConnection)
-        timers.addView(watchTimer)
-        timers.addView(phoneTimer)
-        root.addView(timers, matchWrap())
-
-        // Permissions the app depends on.
-        root.addView(sectionTitle("BERECHTIGUNGEN"))
-        listenerRow = PermissionRow("Samsung-Timer lesen", "Benachrichtigungszugriff öffnen") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-        root.addView(listenerRow.view, matchWrap())
-        notificationRow = PermissionRow("Benachrichtigungen senden", "Erlauben") { requestNotificationPermission() }
-        root.addView(notificationRow.view, matchWrap())
-
-        // Settings.
-        root.addView(sectionTitle("EINSTELLUNGEN"))
-        val settings = card()
-        mirrorSwitch = Switch(this).apply {
-            text = "Uhr-Timer als Benachrichtigung"
+        label = TextView(this).apply {
             textSize = 16f
+            setTextColor(PhoneUi.MUTED)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+        }
+        time = TextView(this).apply {
+            textSize = 64f
             setTextColor(PhoneUi.BRIGHT)
-            isChecked = prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, checked).apply()
-                WatchTimerNotification.update(this@MainActivity, prefs.getString("remote_state", null))
-            }
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            fontFeatureSettings = "tnum" // digits of equal width: the time does not jump
+            gravity = Gravity.CENTER
         }
-        settings.addView(mirrorSwitch)
-        settings.addView(TextView(this).apply {
-            text = "Ein Timer der Uhr erscheint hier als Benachrichtigung mit Pause, Fortsetzen und " +
-                "Abbrechen. Für die Now Bar braucht One UI eventuell die Entwickleroption " +
-                "„Live-Benachrichtigungen für alle Apps“."
-            textSize = 12f
+        stateLine = TextView(this).apply {
+            textSize = 15f
             setTextColor(PhoneUi.MUTED)
-            setPadding(0, dp(6), 0, 0)
-        })
-        settings.addView(actionButton("Entwickleroptionen öffnen") {
-            runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
-        })
-        root.addView(settings, matchWrap())
-
-        // Updates.
-        root.addView(sectionTitle("UPDATES"))
-        val updates = card()
-        updateStatus = TextView(this).apply {
-            text = "Version ${installedVersion()} · Updates werden nur auf Knopfdruck gesucht."
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        }
+        pauseResume = actionButton("Pause") { send(if (view.kind == TimerMirror.Kind.RUNNING) "pause" else "resume") }
+        controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // Same order as Samsung's timer: Abbrechen on the left, Pause/Fortsetzen on the right.
+            addView(actionButton("Abbrechen") { send("cancel") },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                })
+            addView(pauseResume, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        feedback = TextView(this).apply {
             textSize = 13f
-            setTextColor(PhoneUi.MUTED)
+            setTextColor(PhoneUi.WARNING)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
         }
-        updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            visibility = View.GONE
+        timerCard.addView(connection, matchWrap())
+        timerCard.addView(label, matchWrap())
+        timerCard.addView(time, matchWrap())
+        timerCard.addView(stateLine, matchWrap())
+        timerCard.addView(controls, matchWrap())
+        timerCard.addView(feedback, matchWrap())
+        root.addView(timerCard, matchWrap())
+
+        // Shown only while a permission is missing.
+        setupHint = card().apply {
+            addView(TextView(this@MainActivity).apply {
+                text = "Einrichtung unvollständig"
+                textSize = 16f
+                setTextColor(PhoneUi.WARNING)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Ohne die fehlende Berechtigung erscheint der Uhr-Timer nicht oder nicht als Benachrichtigung."
+                textSize = 13f
+                setTextColor(PhoneUi.MUTED)
+            })
+            addView(actionButton("Einstellungen öffnen") { openSettings() })
         }
-        updates.addView(updateStatus)
-        updates.addView(updateProgress)
-        updates.addView(actionButton("Nach Updates suchen") {
-            ReleaseUpdater.check(this, "phone", preferWifi = false, listener = updateListener)
-        })
-        root.addView(updates, matchWrap())
+        root.addView(setupHint, matchWrap())
 
-        root.addView(sectionTitle("FEHLERSUCHE"))
-        root.addView(Button(this).apply {
-            text = "Diagnose öffnen"
-            setOnClickListener { startActivity(Intent(this@MainActivity, DiagnosticsActivity::class.java)) }
-        }, matchWrap())
+        root.addView(View(this), LinearLayout.LayoutParams(1, dp(16)))
+        root.addView(actionButton("Einstellungen") { openSettings() }, matchWrap())
 
-        // Ask once on first start; later the permission row offers the way to the settings.
-        if (!hasNotificationPermission() && !hasAskedBefore()) requestNotificationPermission()
+        // Ask once on first start; later the settings offer the way to the system settings.
+        if (!PhonePermissions.canPostNotifications(this) && !PhonePermissions.hasAskedBefore(prefs)) {
+            PhonePermissions.requestNotifications(this, prefs)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
-        refreshPermissions()
-        refreshWatchConnection()
+        setupHint.visibility = if (PhonePermissions.setupComplete(this)) View.GONE else View.VISIBLE
+        refreshConnection()
         uiHandler.removeCallbacks(ticker)
         uiHandler.post(ticker)
     }
@@ -205,66 +154,64 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        refreshPermissions()
-        // Show a timer that is already running on the watch right away.
+        setupHint.visibility = if (PhonePermissions.setupComplete(this)) View.GONE else View.VISIBLE
         WatchTimerNotification.update(this, prefs.getString("remote_state", null))
     }
 
-    private fun refreshPermissions() {
-        listenerRow.show(
-            SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
-            "Benachrichtigungszugriff aktiv",
-            "Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht"
-        )
-        notificationRow.show(
-            hasNotificationPermission(),
-            "Erlaubt",
-            "Nicht erlaubt: der Uhr-Timer kann nicht als Benachrichtigung erscheinen"
-        )
+    private fun refreshTimer() {
+        val now = System.currentTimeMillis()
+        val state = prefs.getString("remote_state", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        view = TimerMirror.evaluate(state, now)
+        val active = view.kind == TimerMirror.Kind.RUNNING || view.kind == TimerMirror.Kind.PAUSED
+        label.text = view.label
+        label.visibility = if (active && view.label.isNotEmpty()) View.VISIBLE else View.GONE
+        when (view.kind) {
+            TimerMirror.Kind.RUNNING -> {
+                time.text = TimerStateLogic.formatDuration(view.remainingMs)
+                stateLine.text = "Läuft · endet um " +
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(view.endEpochMs))
+                pauseResume.text = "Pause"
+            }
+            TimerMirror.Kind.PAUSED -> {
+                time.text = TimerStateLogic.formatDuration(view.remainingMs)
+                stateLine.text = "Pausiert"
+                pauseResume.text = "Fortsetzen"
+            }
+            TimerMirror.Kind.UNCHANGED -> {
+                time.text = "00:00"
+                stateLine.text = "Timer erkannt, Restzeit unbekannt"
+                pauseResume.text = "Pause"
+            }
+            TimerMirror.Kind.GONE -> {
+                time.text = "00:00"
+                stateLine.text = "Kein Timer auf der Uhr.\nStarte einen in der Timer-App der Uhr."
+            }
+        }
+        time.setTextColor(if (active) PhoneUi.BRIGHT else PhoneUi.MUTED)
+        controls.visibility = if (view.kind == TimerMirror.Kind.GONE) View.GONE else View.VISIBLE
+        val message = TimerCommandSender.feedback(this, TimerCommandSender.Sender.PHONE, now)
+        feedback.text = message.orEmpty()
+        feedback.visibility = if (message == null) View.GONE else View.VISIBLE
     }
 
-    private fun refreshWatchConnection() {
+    private fun refreshConnection() {
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
-                watchConnection.text = if (nodes.isEmpty()) {
-                    "○  Keine Uhr verbunden"
-                } else {
-                    "●  Verbunden mit ${nodes.joinToString { it.displayName }}"
-                }
+                connection.text = if (nodes.isEmpty()) "○  Keine Uhr verbunden"
+                else "●  ${nodes.joinToString { it.displayName }}"
+                connection.setTextColor(if (nodes.isEmpty()) PhoneUi.WARNING else PhoneUi.GREEN)
             }
-            .addOnFailureListener { watchConnection.text = "○  Verbindung zur Uhr nicht prüfbar" }
+            .addOnFailureListener {
+                connection.text = "○  Verbindung zur Uhr nicht prüfbar"
+                connection.setTextColor(PhoneUi.WARNING)
+            }
     }
 
-    private fun refreshTimers() {
-        watchTimer.text = "Uhr: ${summary(prefs.getString("remote_state", null))}"
-        phoneTimer.text = "Handy: ${summary(prefs.getString("local_state", null))}"
+    private fun send(command: String) {
+        TimerCommandSender.send(this, TimerCommandSender.Sender.PHONE, command, "Handy-App") { refreshTimer() }
     }
 
-    private fun summary(raw: String?): String {
-        val state = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-        return TimerMirror.describe(TimerMirror.evaluate(state, System.currentTimeMillis()))
+    private fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
-
-    private fun hasNotificationPermission(): Boolean =
-        Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < 33) return
-        if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) || !hasAskedBefore()) {
-            prefs.edit().putBoolean("notification_permission_asked", true).apply()
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        } else {
-            // Android no longer shows the dialog after repeated denials: open the app's settings.
-            startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            )
-        }
-    }
-
-    private fun hasAskedBefore(): Boolean = prefs.getBoolean("notification_permission_asked", false)
-
-    private fun installedVersion(): String =
-        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
 }

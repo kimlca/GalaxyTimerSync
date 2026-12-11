@@ -4,6 +4,7 @@ import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.TimerStateLogic
 import de.timersync.common.SyncProtocol
+import de.timersync.common.TimerMirror
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -57,6 +58,8 @@ class TimerNotificationListener : NotificationListenerService() {
     private val remoteViewNotes = mutableListOf<String>()
     private var lastRemoteViewSummary = ""
     private var lastCaptureSummary = ""
+    /** Last timer view sent to the phone; unchanged states are not sent again. */
+    private var lastSentView: TimerMirror.View? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -170,17 +173,8 @@ class TimerNotificationListener : NotificationListenerService() {
                     finishPhoneTimerCommand(command, result, baselineRunning, message.sourceNodeId)
                     }
                 }
-                SyncProtocol.PATH_TIMER_STATE -> {
-                    val raw = String(message.data, Charsets.UTF_8)
-                    val prefs = getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
-                    val previousStatus = timerStateStatus(prefs.getString("remote_state", null))
-                    prefs.edit().putString("remote_state", raw).apply()
-                    // The phone sends a state for every Samsung notification update;
-                    // only status changes are worth a diagnostic event.
-                    val status = timerStateStatus(raw)
-                    if (status != previousStatus) recordEvent("Handy-Timer-Daten empfangen: Status=$status")
-                    PhoneTimerNotification.update(this, raw)
-                }
+                // PATH_TIMER_STATE is handled by WearableConnectionListenerService, which
+                // Play services starts even while this process is not running.
                 SyncProtocol.PATH_TIMER_COMMAND_RESULT -> {
                     val rawResult = String(message.data, Charsets.UTF_8)
                     val result = runCatching { JSONObject(rawResult) }.getOrNull()
@@ -279,8 +273,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val extras = n.extras
         val customDisplay = extras.get("customDisplayBundle") as? Bundle
         val nowBarData = customDisplay?.get("nowBarData") as? Bundle
-        val accessibilitySnapshot = getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
-            .getString("accessibility_last_snapshot", null)
+        val accessibilitySnapshot = SamsungTimerAccessibilityService.latestSnapshot(this)
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
         val accessibilityTimerUi = accessibilitySnapshot?.optJSONObject("timerUi")
         val accessibilityCapturedAt = accessibilityTimerUi?.optLong("capturedAtEpochMs", 0L) ?: 0L
@@ -421,12 +414,28 @@ class TimerNotificationListener : NotificationListenerService() {
             lastCaptureSummary = captureSummary
             recordEvent("Timer-Benachrichtigung erfasst; $captureSummary")
         }
-        sendToPhone(SyncProtocol.PATH_TIMER_STATE, compactTimerStateForTransport(data))
+        // Energy: only send when the phone's display would change.
+        val compact = compactTimerStateForTransport(data)
+        val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), System.currentTimeMillis())
+        if (TimerMirror.needsUpdate(lastSentView, view)) {
+            val previous = lastSentView
+            if (view.kind == TimerMirror.Kind.GONE && TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
+                TimerEndSignal.send(this, previous!!, "notification")
+            }
+            lastSentView = view
+            sendToPhone(SyncProtocol.PATH_TIMER_STATE, compact)
+        }
         Log.d(tag, "Samsung Timer notification captured: $captureSummary")
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
+        // Samsung ends the countdown notification when the timer runs out.
+        lastSentView?.let { previous ->
+            if (TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
+                TimerEndSignal.send(this, previous, "notification_removed")
+            }
+        }
         val remaining = activeNotifications.orEmpty()
             .filter { it.key != sbn.key && isTimerPackage(it.packageName) }
         if (remaining.isNotEmpty()) {
@@ -453,6 +462,7 @@ class TimerNotificationListener : NotificationListenerService() {
         lastCaptureSummary = ""
         lastRemoteViewSummary = ""
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
+        lastSentView = TimerMirror.View(TimerMirror.Kind.GONE)
         sendToPhone(SyncProtocol.PATH_TIMER_STATE, stopped)
     }
 
@@ -840,11 +850,6 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun isTimerPackage(name: String) = name in SyncProtocol.TIMER_PACKAGES
-
-    private fun timerStateStatus(raw: String?): String =
-        raw?.let { runCatching { JSONObject(it).optString("status") }.getOrNull() }
-            .orEmpty()
-            .ifBlank { "unbekannt" }
 
     private fun matches(command: String, label: String): Boolean =
         TimerStateLogic.matchesCommand(command, label)

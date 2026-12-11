@@ -10,7 +10,7 @@ pausieren, fortsetzen oder abbrechen.
 
 | | |
 |---|---|
-| **Version** | 0.1.11 (VersionCode 12), siehe [CHANGELOG](CHANGELOG.md) |
+| **Version** | 0.1.12 (VersionCode 13), siehe [CHANGELOG](CHANGELOG.md) |
 | **Status** | Entwicklungs-/Testversion. Grüne CI ersetzt keinen Test auf einer gekoppelten Samsung-Uhr. |
 | **Plattformen** | Smartphone ab Android 8.0 (API 26), Galaxy Watch mit Wear OS 3+ (API 30) |
 
@@ -23,7 +23,10 @@ pausieren, fortsetzen oder abbrechen.
 | Watch-Timer vom Handy pausieren / fortsetzen / abbrechen | umgesetzt, auf dem Gerät getestet (0.1.10) |
 | Handy-Timer von der Watch pausieren / fortsetzen / abbrechen | umgesetzt, auf dem Gerät getestet (0.1.10) |
 | Timer des anderen Geräts als eigene, live zählende Benachrichtigung mit Pause/Fortsetzen/Abbrechen (Handy: Android-16-Live-Update für die Now Bar; Watch: Ongoing Activity) | umgesetzt, Gerätetest ausstehend |
-| Hauptmenü mit Berechtigungsprüfung, Diagnose als eigenes Menü; Watch-App für runde Displays (Compose for Wear OS) | umgesetzt, Gerätetest ausstehend |
+| Meldung, wenn der Timer des anderen Geräts abläuft (ausgelöst vom echten Ende dort) | umgesetzt, Gerätetest ausstehend |
+| Mehrere gleichzeitige Timer auf dem Handy: einer wird gespiegelt, „+N weitere“, Ende jedes Timers gemeldet | umgesetzt, Gerätetest ausstehend |
+| Startseite wie die Timer-App (große Restzeit, Pause/Fortsetzen/Abbrechen), Einstellungen und Diagnose darunter; Watch-App für runde Displays | umgesetzt, Gerätetest ausstehend |
+| Sparsamer Betrieb: kein Polling, Senden nur bei Änderung, gedrosselte Accessibility-Auswertung | umgesetzt |
 | Gemeinsame Diagnoseaufzeichnung beider Geräte mit kompaktem Bericht | umgesetzt |
 | Updates aus GitHub Releases auf Knopfdruck | umgesetzt |
 | Timer auf dem anderen Gerät **erstellen oder starten** | nicht umgesetzt |

@@ -50,6 +50,16 @@ class WearableConnectionListenerService : WearableListenerService() {
         when (messageEvent.path) {
             SyncProtocol.PATH_DIAGNOSTIC_WATCH_FINAL -> receiveWatchFinalReport(messageEvent.sourceNodeId, raw)
             SyncProtocol.PATH_DIAGNOSTIC_WATCH_STATUS -> receiveWatchStatus(raw)
+            SyncProtocol.PATH_TIMER_STATE -> {
+                // Registered in the manifest, so a watch timer shows up as a notification
+                // right away, also when the app process had been stopped.
+                getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit().putString("remote_state", raw).apply()
+                WatchTimerNotification.update(this, raw)
+            }
+            SyncProtocol.PATH_TIMER_ENDED -> {
+                DiagnosticLog.record(this, "phone", "Watch meldet: Timer abgelaufen")
+                WatchTimerNotification.showEnded(this, raw)
+            }
         }
     }
 

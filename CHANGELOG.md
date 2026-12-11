@@ -10,6 +10,54 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.12] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.12 aktualisieren: Die Meldung bei Timerende und die Anzeige
+> mehrerer Timer brauchen die neue Version auf beiden Seiten (Protokolländerung).
+
+### Hinzugefügt
+
+- **Startseite wie die Samsung-Timer-App** auf Handy und Watch: der Timer des anderen Geräts mit
+  Name, großer Restzeit, Endzeit, Pause/Fortsetzen und Abbrechen. Ein Tipp auf die
+  Benachrichtigung bzw. den Now-Bar-Eintrag öffnet genau diese Ansicht. Berechtigungen,
+  Schalter, Updates und Diagnose liegen unter „Einstellungen“ ganz unten; fehlt eine
+  Berechtigung, erscheint auf der Startseite der Hinweis „Einrichtung unvollständig“.
+- Kurze Rückmeldung unter den Steuerknöpfen, wenn ein Befehl unterwegs ist oder nicht ankommt.
+- Die Spiegel-Benachrichtigung nennt die Endzeit („endet um 14:32“).
+- **Meldung bei Timerende:** Läuft ein Timer auf dem anderen Gerät ab, erscheint „Uhr-Timer
+  abgelaufen“ bzw. „Handy-Timer abgelaufen“ mit Ton (Handy) bzw. Vibration (Watch). Ausgelöst wird
+  sie vom echten Ende auf dem anderen Gerät, nicht von einer eigenen Rechnung. Abschaltbar unter
+  Einstellungen.
+- **Mehrere Handy-Timer:** Die Watch zeigt den zuletzt gestarteten (sonst den als Nächstes
+  endenden) und „+N weitere Timer“. Das Ende jedes Timers wird gemeldet.
+- **Samsung-Timerkarte (experimentell):** Schalter in den Handy-Einstellungen (nur auf
+  Samsung-Handys, Standard aus). Fragt One UI nach der Karte der Samsung-Uhr-App mit großer,
+  laufender Restzeit. Samsung zeigt sie eventuell nur für freigegebene Apps.
+
+### Geändert
+
+- Spiegel-Benachrichtigung und Handy-Startseite ordnen die Knöpfe wie Samsung an: Abbrechen
+  links, Pause/Fortsetzen rechts. Titel ist der Timername (sonst „Uhr-Timer“).
+- **Neues Symbol:** Sanduhr mit orangem Sand im bisherigen blauen Stil statt Stoppuhr; auch in
+  Statusleiste, Now Bar und als Designsymbol.
+- **Energie:** Handy und Watch senden den Timerzustand nur noch, wenn sich die Anzeige auf der
+  Gegenseite ändern würde, statt bei jeder Samsung-Aktualisierung. Der Accessibility-Dienst der
+  Watch wertet die sekündlichen Inhaltsänderungen der Timer-App höchstens alle 0,9 s aus, sendet
+  nicht mehr jede Sekunde ans Handy und schreibt seinen Schnappschuss nur bei Zustandsänderungen
+  oder alle 30 s asynchron. Die Watch-App prüft Berechtigungen nur beim Öffnen und bereitet
+  Diagnosedaten nur im Diagnose-Bildschirm auf.
+
+### Behoben
+
+- Wurde ein Handy-Timer in der Samsung-Uhr-App beendet, lief die Spiegelung auf der Watch weiter,
+  bis die Uhr-App erneut geöffnet wurde. Ursache: Eine übrig gebliebene Samsung-Benachrichtigung
+  ohne Timerdaten galt als „noch aktiver Timer“. Jetzt zählen nur Benachrichtigungen mit
+  Timerzustand; ist keine mehr da, meldet das Handy sofort „kein Timer“, auch beim Neustart des
+  Listeners.
+- Die Spiegel-Benachrichtigung erschien teils erst, nachdem die App geöffnet wurde. Der
+  Timerzustand des anderen Geräts kam nur bei laufendem App-Prozess an. Jetzt ist der Pfad im
+  Manifest angemeldet; Google Play Services startet die App dafür bei Bedarf.
+
 ## [0.1.11] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.11 aktualisieren: Die Spiegel-Benachrichtigung braucht die
@@ -138,7 +186,9 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
+[0.1.11]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.7...v0.1.8

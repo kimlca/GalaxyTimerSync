@@ -54,11 +54,14 @@ GalaxyTimerSync/
 |---|---|
 | `TimerNotificationListener` | Liest Samsung-Clock-Benachrichtigungen, leitet Restzeit und Laufstatus ab, sendet den Zustand an die Watch. Registriert außerdem den `MessageClient`-Listener für alle `/timer/...`-Nachrichten und führt Befehle der Watch aus. |
 | `WearableConnectionListenerService` | Empfängt Startbestätigung und Abschlussbericht der Watch-Diagnose (auch bei geschlossener App) und wiederholt offene Diagnosebefehle nach einer Wiederverbindung. |
-| `MainActivity` | Hauptmenü: Kurzstatus beider Timer, Berechtigungen (Benachrichtigungszugriff, Benachrichtigungen senden) mit Prüfung, Schalter für die Spiegel-Benachrichtigung, Updates, Einstieg in die Diagnose |
+| `MainActivity` | Startseite wie die Samsung-Timer-App: Watch-Timer mit Name, großer Restzeit, Endzeit, Pause/Fortsetzen und Abbrechen. Ziel beim Antippen der Benachrichtigung „Uhr-Timer“. Hinweis „Einrichtung unvollständig“ nur bei fehlender Berechtigung; „Einstellungen“ ganz unten. |
+| `SettingsActivity` | Einstellungen: Berechtigungen mit Prüfung, Schalter für die Spiegel-Benachrichtigung, Updates, Einstieg in die Diagnose |
 | `DiagnosticsActivity` | Diagnosemenü: Statuskarten beider Timer mit allen Rohdaten, Test-Steuerung des Watch-Timers, Diagnose starten/stoppen/kopieren |
-| `PhoneUi` | Gemeinsame Farben und Bausteine (Karten, Überschriften, Schaltflächen, Insets) beider Bildschirme |
+| `PhonePermissions` | Gemeinsame Berechtigungsprüfung und -abfrage von Startseite und Einstellungen |
+| `PhoneUi` | Gemeinsame Farben und Bausteine (Karten, Überschriften, Schaltflächen, Insets) der Bildschirme |
 | `DiagnosticReport` | Erstellt den kompakten gemeinsamen Diagnosebericht |
-| `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Android-16-Live-Update (Now Bar) |
+| `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Android-16-Live-Update (Now Bar), optional Samsungs Timerkarte |
+| `WearableConnectionListenerService` | Im Manifest angemeldet: empfängt `/timer/state` der Watch (auch bei beendetem App-Prozess) und Diagnoseberichte |
 
 ### `:wear` (`de.timersync.wear`)
 
@@ -67,8 +70,8 @@ GalaxyTimerSync/
 | `TimerNotificationListener` | Liest Samsung-Timer-Benachrichtigungen einschließlich Samsungs privatem `customDisplayBundle`/`nowBarData` und RemoteViews. Registriert den `MessageClient`-Listener für `/timer/...` und führt Befehle des Handys aus. |
 | `SamsungTimerAccessibilityService` | Beobachtet die Oberfläche der Samsung-Timer-App, liest Restzeit und Laufstatus und sendet sie live ans Handy. Klickt auf ausdrücklichen Befehl Pause/Fortsetzen/Abbrechen und öffnet dafür bei Bedarf die Samsung-Timer-App. |
 | `TimerAccessibilityParser` | Android-unabhängige Auswertung der Oberfläche: Countdown-Text, Ziffern-Views, Laufstatus, Zustandsschlüssel für die Diagnose |
-| `WearableConnectionListenerService` | Diagnosesitzung auf der Watch: Start bestätigen, Abschlussbericht bauen, senden und bis zur Bestätigung wiederholen |
-| `MainActivity` | Oberfläche in Compose for Wear OS (Material 3) für runde Displays: Hauptmenü mit Kurzstatus, Berechtigungen (Benachrichtigungszugriff mit ADB-Hilfe, Timer-Bedienung, Benachrichtigungen), Schalter „Handy-Timer anzeigen“ und Updates; Bildschirm „Diagnose“ mit Test-Steuerung des Handy-Timers, Samsung-Timer öffnen und allen Zustandsdetails |
+| `WearableConnectionListenerService` | Im Manifest angemeldet: empfängt `/timer/state` des Handys (auch bei beendetem App-Prozess). Diagnosesitzung auf der Watch: Start bestätigen, Abschlussbericht bauen, senden und bis zur Bestätigung wiederholen |
+| `MainActivity` | Oberfläche in Compose for Wear OS (Material 3) für runde Displays. Startseite wie die Samsung-Timer-App: Handy-Timer mit großer Restzeit, Pause/Fortsetzen, Abbrechen; Ziel beim Antippen der Benachrichtigung bzw. des Now-Bar-Eintrags. Darunter „Einstellungen“ (Berechtigungen mit ADB-Hilfe, Schalter „Handy-Timer anzeigen“, Updates) und von dort „Diagnose“ (Test-Steuerung, Samsung-Timer öffnen, Zustandsdetails). |
 | `PhoneTimerNotification` | Spiegel-Benachrichtigung des Handy-Timers mit Wear-OS-Ongoing-Activity (Zifferblatt, One UI Watch Now Bar) |
 
 ## 3. Datenflüsse
@@ -92,9 +95,12 @@ sequenceDiagram
 (`Notification.when` ist das Ziel als Wanduhrzeit) oder aus Samsungs Zusatztext
 `android.ongoingActivityNoti.secondaryInfo` (z. B. `24 Min. 47 Sek.`). Den Laufstatus leitet
 die App aus den angebotenen Aktionen ab: Pause vorhanden bedeutet „läuft“, Fortsetzen vorhanden
-bedeutet „pausiert“. Samsung Clock veröffentlicht zusätzlich eine Gruppenzusammenfassung
-(eigene ID, ohne Aktionen und ohne Restzeit). Sie wird ignoriert, damit sie den Zustand der
-eigentlichen Timer-Benachrichtigung nicht überschreibt.
+bedeutet „pausiert“. Samsung Clock veröffentlicht weitere Benachrichtigungen ohne Timerzustand
+(Gruppenzusammenfassung, Wecker, klingelnder Timer). Als Timer zählt nur eine Benachrichtigung,
+die Pause/Fortsetzen anbietet, einen Countdown-Chronometer hat oder eine lesbare Restzeit zeigt
+(`TimerStateLogic.carriesTimerState`). Ist keine solche mehr aktiv, meldet das Handy sofort
+„kein Timer“, auch wenn Samsung andere Benachrichtigungen stehen lässt. Bis 0.1.11 hielt eine
+übrig gebliebene Zusammenfassung die Spiegelung auf der Watch am Laufen.
 
 **Watch.** Die Benachrichtigung enthält in `customDisplayBundle/nowBarData` unter anderem
 `cardChronometerIsRunning` und einen RemoteViews-Chronometer, dessen Basis eine
@@ -145,13 +151,13 @@ Jeder empfangene `/timer/state` des anderen Geräts geht zusätzlich an `WatchTi
 
 | Ergebnis | Anzeige |
 |---|---|
-| läuft | Laufende Benachrichtigung mit Countdown-Chronometer (`setWhen` = Endzeit, `setChronometerCountDown`), Aktionen Pause und Abbrechen. Das System zählt selbst, die App muss nicht jede Sekunde posten. |
+| läuft | Laufende Benachrichtigung mit Countdown-Chronometer (`setWhen` = Endzeit, `setChronometerCountDown`), Aktionen Abbrechen und Pause (Reihenfolge wie bei Samsung). Das System zählt selbst, die App muss nicht jede Sekunde posten. |
 | pausiert | Stehende Restzeit im Text, Aktionen Fortsetzen und Abbrechen |
 | beendet/entfernt | Benachrichtigung wird entfernt |
 | unklar (keine Restzeit) | Anzeige bleibt unverändert |
 
-Weil das Handy bei jeder Samsung-Aktualisierung einen Zustand sendet, wird nur neu gepostet, wenn
-sich Status, Name oder Endzeit um mehr als 1,5 s ändern. Ein Sicherheits-Timeout entfernt eine
+Gesendet und neu gepostet wird nur, wenn sich Status, Name oder Endzeit um mehr als 1,5 s ändern
+(`TimerMirror.needsUpdate`, auf Sender- und Empfängerseite). Ein Sicherheits-Timeout entfernt eine
 laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr kommt.
 
 - **Handy:** Die Benachrichtigung trägt das Android-16-Extra `android.requestPromotedOngoing`
@@ -159,6 +165,16 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
   Live Update. Samsung zeigt Live Updates fremder Apps in der Now Bar; auf One UI ist dafür
   derzeit unter Umständen die Entwickleroption „Live-Benachrichtigungen für alle Apps“ nötig.
   `setLocalOnly(true)` verhindert, dass die Benachrichtigung zur Watch gespiegelt wird.
+- **Handy, Samsung-Timerkarte (experimentell, Standard aus):** Mit dem Schalter in den
+  Einstellungen trägt die Benachrichtigung zusätzlich Samsungs private Extras
+  `android.ongoingActivityNoti.*` (`style` = 1, `primaryInfo`/`secondaryInfo`,
+  `chipExpandedText`, Now-Bar-Varianten und `chronometerRemoteView`, ein RemoteViews-`Chronometer`
+  aus `layout/samsung_chronometer.xml` mit Tag `timersync_clock`). Sie fordern die Karte an, die
+  Samsungs eigener Timer nutzt: große, laufende Restzeit. One UI wertet sie eventuell nur für
+  von Samsung freigegebene Apps aus und nimmt die Benachrichtigung damit unter Umständen aus der
+  Now Bar; deshalb ist es ein Schalter und nur auf Samsung-Handys sichtbar. Ein normales
+  Live Update kann keine große tickende Zahl im Titel zeigen: eigene Layouts
+  (`setCustomContentView`) schließen die Hervorhebung als Live Update aus.
 - **Watch:** Die Benachrichtigung wird als Ongoing Activity (`androidx.wear:wear-ongoing`)
   veröffentlicht. Deren `Status.TimerPart` zählt auf der `elapsedRealtime`-Uhr; bei Pause wird
   der Zeitpunkt des Anhaltens mitgegeben.
@@ -167,13 +183,63 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
 - Beide Apps haben einen Schalter „… als Benachrichtigung / anzeigen“ (Preference
   `mirror_notification_enabled`, Standard an).
 
+### 3.5 Timerende und mehrere Timer
+
+**Timerende.** Das Gerät, auf dem der Samsung-Timer läuft, erkennt das Ende selbst und sendet
+`/timer/ended` (siehe [PROTOKOLL.md](PROTOKOLL.md)). Das andere Gerät rechnet das Ende nicht
+nach, sondern meldet es erst, wenn diese Nachricht kommt. So passt die Meldung zum echten
+Klingeln, auch nach Pause, „+1 min“ oder einem Abbruch kurz vor Schluss.
+
+| Absender | Auslöser |
+|---|---|
+| Handy | Die Benachrichtigung eines zuletzt laufenden Timers verschwindet oder verliert ihren Timerzustand (Klingel-Benachrichtigung), und seine Endzeit ist jetzt |
+| Watch | Die Samsung-Timer-App zeigt 00:00, oder die Timer-Benachrichtigung endet bzw. wird entfernt, und die Endzeit ist jetzt |
+
+Der Empfänger ersetzt die Spiegelung durch die Benachrichtigung „… abgelaufen“ (eigener Kanal
+mit hoher Wichtigkeit: Ton auf dem Handy, Vibration auf der Watch). Sie zählt ab dem Ende hoch
+und verschwindet beim Antippen, Wegwischen oder nach 5 min. Schalter „Bei Timerende
+benachrichtigen“ bzw. „Timerende melden“ (Preference `end_alert_enabled`, Standard an).
+Fehlt die Nachricht (keine Verbindung), gibt es keine Meldung; die Spiegelung verschwindet
+dann über ihr Sicherheits-Timeout.
+
+**Mehrere Timer.** Samsung Clock auf dem Handy kann mehrere Timer gleichzeitig laufen lassen,
+je mit eigener Benachrichtigung. Der Handy-Listener führt alle (`timers`, nach
+Benachrichtigungsschlüssel) und spiegelt einen Haupttimer: den zuletzt gestarteten, solange er
+existiert; sonst den laufenden mit dem frühesten Ende. Die Watch zeigt ihn mit dem Zusatz
+„+N weitere Timer“; Pause/Fortsetzen/Abbrechen wirken auf ihn. Das Ende wird für **jeden** Timer
+einzeln gemeldet, auch wenn er gerade nicht gespiegelt wird. Die Samsung-Timer-App der Watch
+zeigt einen Timer; sollte sie mehrere Benachrichtigungen haben, gilt die zuletzt gepostete.
+
+### 3.6 Energieverbrauch
+
+Die Watch darf durch die App möglichst keinen Mehrverbrauch haben. Deshalb gilt:
+
+- **Kein Polling.** Kein Dienst fragt periodisch ab; alles reagiert auf Ereignisse
+  (Benachrichtigungen, Accessibility-Ereignisse, Data-Layer-Nachrichten).
+- **Countdown zählt das System.** Spiegel-Benachrichtigung, Ongoing Activity und Now Bar nutzen
+  Chronometer bzw. `Status.TimerPart`; die App postet nicht jede Sekunde.
+- **Senden nur bei Änderung.** Handy und Watch senden `/timer/state` nur, wenn sich die Anzeige auf
+  der Gegenseite ändern würde (Status, Name, Endzeit > 1,5 s). Ein laufender Timer erzeugt
+  dadurch keine sekündlichen Bluetooth-Nachrichten.
+- **Accessibility gedrosselt.** Solange die Samsung-Timer-App offen ist, ändert sich ihr Inhalt
+  jede Sekunde. Inhaltsänderungen werden höchstens alle 0,9 s ausgewertet (Klicks und
+  Fensterwechsel sofort). Der letzte Schnappschuss liegt im Speicher; in die Preferences
+  (für den Diagnosebericht) wird er nur bei einer Zustandsänderung oder alle 30 s geschrieben,
+  asynchron mit `apply()`.
+- **Bildschirme ticken nur sichtbar.** Die Sekundenanzeige der Apps läuft nur zwischen
+  `onResume` und `onPause`; Berechtigungen werden nur beim Öffnen geprüft.
+- **WLAN nur für Updates.** Die Watch fordert WLAN ausschließlich während eines Update-Downloads an.
+
 ## 4. Lebenszyklus und Threads
 
 - **Notification Listener** laufen, solange der Benachrichtigungszugriff erteilt ist; Android
   bindet sie selbstständig. Sie registrieren in `onCreate` einen `MessageClient`-Listener für die
-  `/timer/...`-Pfade. Ohne Benachrichtigungszugriff werden daher auch keine Befehle empfangen.
+  Befehlspfade (`/timer/command...`). Ohne Benachrichtigungszugriff werden daher auch keine Befehle empfangen.
 - **WearableListenerService** werden von Google Play Services nur für die im Manifest
-  gefilterten Pfade gestartet (Diagnose und Capability-Änderungen), auch bei geschlossener App.
+  gefilterten Pfade gestartet (`/timer/state`, Diagnose und Capability-Änderungen), auch bei
+  beendetem App-Prozess. Deshalb läuft `/timer/state` über diesen Dienst und nicht über den
+  `MessageClient`-Listener des Notification Listeners: Dieser lebt nur im laufenden Prozess,
+  und der Spiegel erschiene sonst erst nach dem Öffnen der App.
 - `MessageClient`-Callbacks laufen auf dem Main-Thread. Der Accessibility-Klick wird auf dem
   Main-Thread des Dienstes ausgeführt; aus anderen Threads wird er dorthin übergeben.
 - `DiagnosticLog` ist synchronisiert und schreibt in eine SQLite-Datenbank pro App.
@@ -213,7 +279,7 @@ SQLite-Datenbank `timer_diagnostics.db`. Backups sind deaktiviert (`allowBackup=
 | Befehl und Bestätigung getrennt | Ein gesendeter PendingIntent oder ein angenommener Klick beweist noch keine Timeränderung. |
 | Diagnose protokolliert Zustandsänderungen, keine Ticks | Die Puffer sind bewusst klein (100/150 Ereignisse); sekündliche Ereignisse würden die relevanten verdrängen. |
 | Updater statt Play Store | Das Projekt wird nicht über einen Store verteilt. Die Installation bleibt eine vom Nutzer bestätigte Android-Installation. |
-| Keine AndroidX-/Compose-Abhängigkeiten | Kleine, schnell baubare Apps mit Plattform-Views; die einzige Bibliothek ist `play-services-wearable`. |
+| Handy mit Plattform-Views, Watch mit Compose for Wear OS | Das Handy kommt ohne AndroidX aus. Auf der Watch löst nur Compose for Wear OS (Material 3) das Abschneiden am runden Rand sauber; R8 hält die APK trotzdem bei rund 2,8 MB. |
 
 ## 7. Bekannte technische Risiken
 

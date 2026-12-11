@@ -30,6 +30,22 @@ object TimerStateLogic {
         isGroupSummary && actionCount == 0
 
     /**
+     * Whether a Samsung Clock notification on the phone describes a timer at all:
+     * it offers Pause or Resume, counts down with a chronometer, or shows a
+     * readable remaining time. Samsung Clock also posts other notifications (group
+     * summaries, alarms, a ringing timer); treating those as "timer still active"
+     * kept the watch mirror counting after the timer had been cancelled.
+     */
+    fun carriesTimerState(
+        actionLabels: Collection<String>,
+        countdownChronometer: Boolean,
+        readableRemainingMs: Long,
+    ): Boolean =
+        runningStateFromActionLabels(actionLabels) != null ||
+            countdownChronometer ||
+            readableRemainingMs >= 0L
+
+    /**
      * Infers whether the Samsung timer is running from its mutually exclusive
      * notification actions: a Pause action means running, a Resume action means
      * paused. Returns null if neither or both are present.

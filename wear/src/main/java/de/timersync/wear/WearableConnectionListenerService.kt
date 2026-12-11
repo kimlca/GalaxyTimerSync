@@ -58,8 +58,34 @@ class WearableConnectionListenerService : WearableListenerService() {
         when (messageEvent.path) {
             SyncProtocol.PATH_DIAGNOSTIC_CONTROL -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
             SyncProtocol.PATH_DIAGNOSTIC_WATCH_ACK -> receiveReportAck(raw)
+            SyncProtocol.PATH_TIMER_STATE -> receivePhoneTimerState(raw)
+            SyncProtocol.PATH_TIMER_ENDED -> {
+                DiagnosticLog.record(this, "watch", "Handy meldet: Timer abgelaufen")
+                PhoneTimerNotification.showEnded(this, raw)
+            }
         }
     }
+
+    /**
+     * Phone timer state. Registered in the manifest, so the mirror notification
+     * appears right away, also when the watch app process had been stopped.
+     */
+    private fun receivePhoneTimerState(raw: String) {
+        val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
+        val previousStatus = statusOf(prefs.getString("remote_state", null))
+        prefs.edit().putString("remote_state", raw).apply()
+        // Only status changes are worth a diagnostic event.
+        val status = statusOf(raw)
+        if (status != previousStatus) {
+            DiagnosticLog.record(this, "watch", "Handy-Timer-Daten empfangen: Status=$status")
+        }
+        PhoneTimerNotification.update(this, raw)
+    }
+
+    private fun statusOf(raw: String?): String =
+        raw?.let { runCatching { JSONObject(it).optString("status") }.getOrNull() }
+            .orEmpty()
+            .ifBlank { "unbekannt" }
 
     private fun handleDiagnosticControl(sourceNodeId: String, raw: String) {
         val command = runCatching { JSONObject(raw) }.getOrNull() ?: return
@@ -164,7 +190,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             .put("notificationListenerAccess", listenerEnabled)
             .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
             .put("accessibilityObserverSnapshot",
-                compactSnapshot(prefs.getString("accessibility_last_snapshot", null)) ?: JSONObject.NULL)
+                compactSnapshot(SamsungTimerAccessibilityService.latestSnapshot(this)) ?: JSONObject.NULL)
             .put("eventsDropped", DiagnosticLog.sessionDroppedCount(this))
             .put("watchSessionMatched", sessionMatched)
             .put("createdAtEpochMs", System.currentTimeMillis())

@@ -65,21 +65,29 @@ import java.util.Date
  */
 class MainActivity : ComponentActivity() {
 
-    /** Everything the screens show, read from prefs and system settings. */
-    private data class Snapshot(
+    /** Permission and setting state; read when the app comes to the front, not every second. */
+    private data class Setup(
         val listenerEnabled: Boolean = false,
         val accessibilityEnabled: Boolean = false,
         val notificationsAllowed: Boolean = true,
         val mirrorEnabled: Boolean = true,
-        val phoneTimer: String = "",
-        val watchTimer: String = "",
-        val accessibilityText: String = "",
-        val watchDetails: String = "",
-        val phoneDetails: String = "",
-        val commandStatus: String = "",
+        val endAlertEnabled: Boolean = true,
+    ) {
+        /** What the everyday features need: reading the timer and showing the mirror. */
+        val complete: Boolean get() = listenerEnabled && notificationsAllowed
+    }
+
+    /** Timer state, refreshed once per second while the app is visible. */
+    private data class Snapshot(
+        val nowEpochMs: Long = 0L,
+        val phoneView: TimerMirror.View = TimerMirror.View(TimerMirror.Kind.GONE),
+        val localRaw: String? = null,
+        val remoteRaw: String? = null,
+        val feedback: String? = null,
     )
 
     private lateinit var prefs: SharedPreferences
+    private var setup by mutableStateOf(Setup())
     private var snapshot by mutableStateOf(Snapshot())
     private var updateStatus by mutableStateOf("Updates werden nur auf Knopfdruck gesucht.")
     private var updateProgress by mutableStateOf<DownloadProgress?>(null)
@@ -109,12 +117,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == SyncProtocol.PREF_MIRROR_NOTIFICATION) refreshSetup() else refresh()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "watch")
+        refreshSetup()
         refresh()
         setContent { TimerSyncApp() }
         requestNotificationPermissionIfNeeded()
@@ -123,6 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
+        refreshSetup()
         uiHandler.removeCallbacks(refreshTicker)
         uiHandler.post(refreshTicker)
     }
@@ -141,8 +153,9 @@ class MainActivity : ComponentActivity() {
             AppScaffold {
                 val navController = rememberSwipeDismissableNavController()
                 SwipeDismissableNavHost(navController = navController, startDestination = "home") {
-                    composable("home") {
-                        HomeScreen(
+                    composable("home") { TimerScreen(onOpenSettings = { navController.navigate("settings") }) }
+                    composable("settings") {
+                        SettingsScreen(
                             onOpenDiagnostics = { navController.navigate("diagnose") },
                             onOpenListenerHelp = { navController.navigate("listener_help") },
                         )
@@ -154,22 +167,110 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * Start screen, like the Samsung timer app: the phone timer with its
+     * remaining time and Pause/Resume/Cancel. Tapping the "Handy-Timer"
+     * notification or its Now Bar entry opens this screen.
+     */
     @Composable
-    private fun HomeScreen(onOpenDiagnostics: () -> Unit, onOpenListenerHelp: () -> Unit) {
+    private fun TimerScreen(onOpenSettings: () -> Unit) {
         val s = snapshot
+        val view = s.phoneView
+        val active = view.kind == TimerMirror.Kind.RUNNING || view.kind == TimerMirror.Kind.PAUSED
         RoundList { spec ->
             item {
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                ) { Text("Timer Sync") }
+                ) { Text(if (active && view.label.isNotEmpty()) view.label else "Handy-Timer", maxLines = 1) }
+            }
+            item {
+                Text(
+                    if (active) TimerStateLogic.formatDuration(view.remainingMs) else "00:00",
+                    modifier = Modifier.fillMaxWidth().then(edgeTransformation(spec)),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.displayMedium,
+                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             item {
                 DetailText(
-                    "Handy: ${s.phoneTimer}\nUhr: ${s.watchTimer}",
+                    when (view.kind) {
+                        TimerMirror.Kind.RUNNING -> "endet um " +
+                            DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(view.endEpochMs))
+                        TimerMirror.Kind.PAUSED -> "Pausiert"
+                        TimerMirror.Kind.UNCHANGED -> "Restzeit unbekannt"
+                        TimerMirror.Kind.GONE -> "Kein Timer auf dem Handy"
+                    } + when (view.others) {
+                        0 -> ""
+                        1 -> "\n+1 weiterer Timer auf dem Handy"
+                        else -> "\n+${view.others} weitere Timer auf dem Handy"
+                    },
                     spec,
-                    color = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+            if (view.kind != TimerMirror.Kind.GONE) {
+                item {
+                    val running = view.kind != TimerMirror.Kind.PAUSED
+                    Button(
+                        onClick = { sendCommand(if (running) "pause" else "resume") },
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        label = { Text(if (running) "Pause" else "Fortsetzen", maxLines = 1) },
+                    )
+                }
+                item {
+                    Button(
+                        onClick = { sendCommand("cancel") },
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = ButtonDefaults.filledTonalButtonColors(),
+                        label = { Text("Abbrechen", maxLines = 1) },
+                    )
+                }
+            }
+            s.feedback?.let { message ->
+                item { DetailText(message, spec, color = MaterialTheme.colorScheme.tertiary) }
+            }
+            if (!setup.complete) {
+                item {
+                    Button(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiary,
+                            contentColor = MaterialTheme.colorScheme.onTertiary,
+                            secondaryContentColor = MaterialTheme.colorScheme.onTertiary,
+                        ),
+                        label = { Text("Einrichtung prüfen", maxLines = 1) },
+                        secondaryLabel = { Text("Berechtigung fehlt", maxLines = 1) },
+                    )
+                }
+            }
+            item {
+                Button(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                    border = ButtonDefaults.outlinedButtonBorder(enabled = true),
+                    label = { Text("Einstellungen", maxLines = 1) },
+                )
+            }
+        }
+    }
+
+    /** Permissions, the mirror switch, updates and the way into the diagnostics. */
+    @Composable
+    private fun SettingsScreen(onOpenDiagnostics: () -> Unit, onOpenListenerHelp: () -> Unit) {
+        val s = setup
+        RoundList { spec ->
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("Einstellungen") }
             }
             item { SectionHeader("Berechtigungen", spec) }
             item {
@@ -211,6 +312,16 @@ class MainActivity : ComponentActivity() {
                     transformation = SurfaceTransformation(spec),
                     label = { Text("Handy-Timer anzeigen", maxLines = 2) },
                     secondaryLabel = { Text("als Benachrichtigung", maxLines = 1) },
+                )
+            }
+            item {
+                SwitchButton(
+                    checked = s.endAlertEnabled,
+                    onCheckedChange = ::setEndAlertEnabled,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    label = { Text("Timerende melden", maxLines = 2) },
+                    secondaryLabel = { Text("vibriert bei Ablauf", maxLines = 1) },
                 )
             }
             item { SectionHeader("Updates", spec) }
@@ -257,6 +368,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun DiagnosticsScreen() {
         val s = snapshot
+        val accessibilityText = accessibilityStatusText(setup.accessibilityEnabled)
         RoundList { spec ->
             item {
                 ListHeader(
@@ -280,7 +392,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            item { DetailText(s.commandStatus, spec) }
+            item { DetailText(commandStatusText(), spec) }
             item { SectionHeader("Uhr-Timer", spec) }
             item {
                 Button(
@@ -292,10 +404,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
             timerUiMessage?.let { message -> item { DetailText(message, spec) } }
-            item { DetailText(s.accessibilityText, spec) }
-            item { DetailText(s.watchDetails, spec) }
+            item { DetailText(accessibilityText, spec) }
+            item { DetailText(formatState(s.localRaw, "Noch kein Timer erkannt."), spec) }
             item { SectionHeader("Handy-Timer", spec) }
-            item { DetailText(s.phoneDetails, spec) }
+            item { DetailText(formatState(s.remoteRaw, "Noch kein Handy-Timer empfangen."), spec) }
         }
     }
 
@@ -420,33 +532,40 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- state
 
+    /** Timer state only: cheap enough for the one-second tick while the app is visible. */
     private fun refresh() {
-        val local = prefs.getString("local_state", null)
-        val remote = prefs.getString("remote_state", null)
         val now = System.currentTimeMillis()
-        val accessibilityEnabled =
-            SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java)
-        val lastObservation = prefs.getLong("accessibility_last_snapshot_at", 0L)
+        val remote = prefs.getString("remote_state", null)
         snapshot = Snapshot(
+            nowEpochMs = now,
+            phoneView = TimerMirror.evaluate(parse(remote), now),
+            localRaw = prefs.getString("local_state", null),
+            remoteRaw = remote,
+            feedback = TimerCommandSender.feedback(this, TimerCommandSender.Sender.WATCH, now),
+        )
+    }
+
+    /** Permissions and settings: on start, when returning to the app and after changes. */
+    private fun refreshSetup() {
+        setup = Setup(
             listenerEnabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
-            accessibilityEnabled = accessibilityEnabled,
+            accessibilityEnabled =
+                SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java),
             notificationsAllowed = notificationsAllowed(),
             mirrorEnabled = prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true),
-            phoneTimer = TimerMirror.describe(TimerMirror.evaluate(parse(remote), now)),
-            watchTimer = TimerMirror.describe(TimerMirror.evaluate(parse(local), now)),
-            accessibilityText = when {
-                accessibilityEnabled && lastObservation > 0L ->
-                    "Timer-Oberfläche: beobachtet · zuletzt " +
-                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastObservation))
-                accessibilityEnabled ->
-                    "Timer-Oberfläche: wartet auf geöffnete Samsung-Timer-App"
-                else ->
-                    "Timer-Oberfläche: Bedienungshilfe nicht aktiviert"
-            },
-            watchDetails = formatState(local, "Noch kein Timer erkannt."),
-            phoneDetails = formatState(remote, "Noch kein Handy-Timer empfangen."),
-            commandStatus = commandStatusText(),
+            endAlertEnabled = prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true),
         )
+    }
+
+    private fun accessibilityStatusText(enabled: Boolean): String {
+        val lastObservation = prefs.getLong("accessibility_last_snapshot_at", 0L)
+        return when {
+            enabled && lastObservation > 0L ->
+                "Timer-Oberfläche: beobachtet · zuletzt " +
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastObservation))
+            enabled -> "Timer-Oberfläche: wartet auf geöffnete Samsung-Timer-App"
+            else -> "Timer-Oberfläche: Bedienungshilfe nicht aktiviert"
+        }
     }
 
     private fun parse(raw: String?): JSONObject? =
@@ -554,7 +673,12 @@ class MainActivity : ComponentActivity() {
     private fun setMirrorEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, enabled).apply()
         PhoneTimerNotification.update(this, prefs.getString("remote_state", null))
-        refresh()
+        refreshSetup()
+    }
+
+    private fun setEndAlertEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(SyncProtocol.PREF_END_ALERT, enabled).apply()
+        refreshSetup()
     }
 
     private fun sendCommand(command: String) {
@@ -605,7 +729,7 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        refresh()
+        refreshSetup()
         // The mirror may have been suppressed for lack of permission: show it now.
         PhoneTimerNotification.update(this, prefs.getString("remote_state", null))
     }

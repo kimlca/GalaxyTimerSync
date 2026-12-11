@@ -2,6 +2,7 @@ package de.timersync.wear
 
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.SyncProtocol
+import de.timersync.common.TimerMirror
 import android.accessibilityservice.AccessibilityService
 import android.app.PendingIntent
 import android.content.Intent
@@ -26,6 +27,21 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile
         private var activeService: SamsungTimerAccessibilityService? = null
+
+        /** Latest UI snapshot, kept in memory; the preferences get it only now and then. */
+        @Volatile
+        private var latestSnapshot: String? = null
+
+        /** Most recent snapshot of the Samsung timer UI: memory first, else the stored one. */
+        fun latestSnapshot(context: android.content.Context): String? =
+            latestSnapshot ?: context.getSharedPreferences(SyncProtocol.PREFS, android.content.Context.MODE_PRIVATE)
+                .getString("accessibility_last_snapshot", null)
+
+        /** Content changes closer together than this are skipped (the countdown ticks every second). */
+        private const val CONTENT_EVENT_INTERVAL_MS = 900L
+
+        /** The snapshot in the preferences (for the diagnostic report) is refreshed at most this often. */
+        private const val SNAPSHOT_PERSIST_INTERVAL_MS = 30_000L
 
         fun performTimerControl(command: String): JSONObject {
             val service = activeService
@@ -88,9 +104,11 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
     private val controlHandler = Handler(Looper.getMainLooper())
     private var pendingControlRunnable: Runnable? = null
     private var lastFingerprint = ""
-    private var lastRecordedAt = 0L
     private var lastLoggedUiStateKey = ""
     private var lastStateSkipReason = ""
+    private var lastProcessedAt = 0L
+    private var lastPersistedAt = 0L
+    private var lastSentView: TimerMirror.View? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -109,6 +127,15 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         if (event == null || event.packageName?.toString() != targetPackage) return
 
         val now = System.currentTimeMillis()
+        // Energy: the countdown changes the window content every second. Reading the
+        // whole view tree for each tick is the costliest work of the watch app, so
+        // content changes are handled at most once per interval. Clicks and window
+        // changes (pause, resume, opening the app) are always handled at once.
+        val isClickEvent = event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+            now - lastProcessedAt in 0L until CONTENT_EVENT_INTERVAL_MS
+        ) return
+        lastProcessedAt = now
         val activeRoot = runCatching { rootInActiveWindow }.getOrNull()
         val root = activeRoot?.takeIf { it.packageName?.toString() == targetPackage }
             ?: runCatching {
@@ -140,17 +167,11 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         }
         val fingerprint = structuralSnapshot.toString().hashCode().toString()
         val changed = fingerprint != lastFingerprint
-        val isClickEvent = event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
         if (!changed && !isClickEvent) return
-        if (!isClickEvent && now - lastRecordedAt < 900L) return
 
         val serialized = snapshot.toString()
         lastFingerprint = fingerprint
-        lastRecordedAt = now
-        getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
-            .putString("accessibility_last_snapshot", serialized)
-            .putLong("accessibility_last_snapshot_at", now)
-            .commit()
+        latestSnapshot = serialized
 
         // The full snapshot is kept in the preferences above and goes into the
         // Watch report. The diagnostic log only gets an event when the visible
@@ -166,7 +187,15 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             root != null, timerUi.optString("timerStatus"), runningState,
             timerUi.optString("timerName"), controlIds
         )
-        if (isClickEvent || uiStateKey != lastLoggedUiStateKey) {
+        val uiStateChanged = uiStateKey != lastLoggedUiStateKey
+        if (uiStateChanged || now - lastPersistedAt >= SNAPSHOT_PERSIST_INTERVAL_MS) {
+            lastPersistedAt = now
+            getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
+                .putString("accessibility_last_snapshot", serialized)
+                .putLong("accessibility_last_snapshot_at", now)
+                .apply()
+        }
+        if (isClickEvent || uiStateChanged) {
             lastLoggedUiStateKey = uiStateKey
             val controlNames = controlIds.map { it.substringAfterLast('/') }
                 .filter { it.isNotBlank() }.distinct().sorted().joinToString(",")
@@ -662,10 +691,21 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
             .put("capturedAtEpochMs", capturedAt)
             .put("remainingSource", "accessibility_running_timer_layout")
             .put("accessibilityTimerUi", timerUi)
+        // Energy: the phone counts down by itself. Only send (and store) when the
+        // phone's display would change: running/paused, name, or an end time that
+        // moved by more than the tolerance (e.g. +1 min, or a pause/resume).
+        val view = TimerMirror.evaluate(state, capturedAt)
+        if (!TimerMirror.needsUpdate(lastSentView, view)) return
+        // The timer screen shows 00:00: the timer ran out right now.
+        val previous = lastSentView
+        if (view.kind == TimerMirror.Kind.GONE && TimerMirror.endedNaturally(previous, capturedAt)) {
+            TimerEndSignal.send(this, previous!!, "timer_screen")
+        }
+        lastSentView = view
         val serialized = state.toString()
         getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
             .putString("local_state", serialized)
-            .commit()
+            .apply()
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
                 nodes.forEach { node ->
