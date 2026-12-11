@@ -10,6 +10,11 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.12] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.12 aktualisieren: Die Meldung bei Timerende und die Anzeige
+> mehrerer Timer brauchen die neue Version auf beiden Seiten (Protokolländerung).
+
 ### Hinzugefügt
 
 - **Startseite wie die Samsung-Timer-App** auf Handy und Watch: der Timer des anderen Geräts mit
@@ -181,7 +186,9 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
+[0.1.11]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.7...v0.1.8
