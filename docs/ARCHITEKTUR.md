@@ -255,11 +255,28 @@ Die Watch darf durch die App möglichst keinen Mehrverbrauch haben. Deshalb gilt
 - **Bildschirme ticken nur sichtbar.** Die Sekundenanzeige der Apps läuft nur zwischen
   `onResume` und `onPause`; Berechtigungen werden nur beim Öffnen geprüft.
 - **WLAN nur für Updates.** Die Watch fordert WLAN ausschließlich während eines Update-Downloads an.
+- **Leerlauf:** Ohne laufenden Timer arbeitet die App nur, wenn Android sie für eine
+  Benachrichtigung aufruft (fremde Pakete werden sofort verworfen) oder eine Nachricht des
+  anderen Geräts kommt. Keine Wakelocks, Alarme, Jobs oder Vordergrunddienste.
+
+**Offener Punkt (bewusst zurückgestellt):** Bei laufendem Timer verarbeitet die Watch jede
+Aktualisierung der Samsung-Timer-Benachrichtigung vollständig: RemoteViews werden nachgebaut,
+Diagnosedaten per Reflection erfasst, ein großes JSON in `local_state` geschrieben. Wie oft
+Samsung die Benachrichtigung aktualisiert, ist nicht gemessen; vermutlich nur bei Änderungen, da
+der Chronometer selbst zählt. Falls nötig: Diagnosedaten nur bei geändertem Inhalt oder laufender
+Diagnose erfassen und `local_state` nur dann schreiben; auf dem Handy die Chronometer-Suche in
+Samsungs RemoteViews nur bei Start bzw. Fortsetzen. Ein Zähler „Samsung-Aktualisierungen pro
+Minute“ im Diagnosebericht würde die Frage klären. Der Leerlauf ist davon nicht betroffen.
 
 ## 4. Lebenszyklus und Threads
 
 - **Notification Listener** laufen, solange der Benachrichtigungszugriff erteilt ist; Android
-  bindet sie selbstständig. Sie registrieren in `onCreate` einen `MessageClient`-Listener für die
+  bindet sie selbstständig. Trennt Android die Bindung (Update, Absturz, Akkuverwaltung des
+  Herstellers), fordert `BackgroundHealth` sofort `requestRebind` an, und erneut bei jedem
+  späteren Ereignis: Nachricht oder Verbindungsänderung im `WearableListenerService`, Öffnen der
+  App (höchstens einmal pro Minute, kein Polling). In einem gerade gestarteten Prozess wird 10 s
+  gewartet, weil Android den Listener dann meist ohnehin gerade bindet. Diagnose, Startseite
+  und Einstellungen zeigen „erteilt, aber nicht verbunden“. Sie registrieren in `onCreate` einen `MessageClient`-Listener für die
   Befehlspfade (`/timer/command...`). Ohne Benachrichtigungszugriff werden daher auch keine Befehle empfangen.
 - **WearableListenerService** werden von Google Play Services nur für die im Manifest
   gefilterten Pfade gestartet (`/timer/state`, Diagnose und Capability-Änderungen), auch bei

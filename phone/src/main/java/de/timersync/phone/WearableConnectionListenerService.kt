@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.SyncProtocol
 import android.os.SystemClock
@@ -27,6 +28,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
         super.onCapabilityChanged(capabilityInfo)
+        BackgroundHealth.ensureListenerBound(this, TimerNotificationListener::class.java, "phone", "Verbindung geändert")
         if (capabilityInfo.name == DiagnosticLog.CAPABILITY_NAME) {
             retryPendingControls(capabilityInfo.nodes.toList())
         }
@@ -46,6 +48,8 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         super.onMessageReceived(messageEvent)
+        // Self-healing on events, no polling: is the notification listener still bound?
+        BackgroundHealth.ensureListenerBound(this, TimerNotificationListener::class.java, "phone", "Nachricht empfangen")
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
             SyncProtocol.PATH_DIAGNOSTIC_WATCH_FINAL -> receiveWatchFinalReport(messageEvent.sourceNodeId, raw)

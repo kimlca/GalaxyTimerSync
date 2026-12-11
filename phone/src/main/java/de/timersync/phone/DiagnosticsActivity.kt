@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.TimerCommandSender
@@ -331,6 +332,8 @@ class DiagnosticsActivity : Activity() {
                 phoneAndroid = "${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT}",
                 phoneAppVersion = "${packageInfo.versionName} ($versionCode)",
                 phoneNotificationAccess = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
+                phoneListenerBinding = bindingText(BackgroundHealth.listenerState(this, TimerNotificationListener::class.java)),
+                phoneBackground = BackgroundHealth.describe(this),
                 phoneEventsDropped = DiagnosticLog.sessionDroppedCount(this),
                 phoneTimerState = prefs.getString("local_state", null),
                 watchTimerState = prefs.getString("remote_state", null),
@@ -496,5 +499,11 @@ class DiagnosticsActivity : Activity() {
         TimerCommandSender.send(this, TimerCommandSender.Sender.PHONE, command, "Handy-App") {
             refreshControlStatus()
         }
+    }
+
+    private fun bindingText(state: BackgroundHealth.ListenerState): String = when (state) {
+        BackgroundHealth.ListenerState.CONNECTED -> "connected"
+        BackgroundHealth.ListenerState.NOT_CONNECTED -> "not connected"
+        BackgroundHealth.ListenerState.MISSING -> ""
     }
 }

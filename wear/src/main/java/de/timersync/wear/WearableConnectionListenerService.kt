@@ -1,5 +1,6 @@
 package de.timersync.wear
 
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.SyncProtocol
@@ -35,6 +36,7 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onCapabilityChanged(capabilityInfo: CapabilityInfo) {
         super.onCapabilityChanged(capabilityInfo)
+        BackgroundHealth.ensureListenerBound(this, TimerNotificationListener::class.java, "watch", "Verbindung geändert")
         if (capabilityInfo.name == DiagnosticLog.CAPABILITY_NAME) {
             resendUnacknowledgedReport(capabilityInfo.nodes.toList())
         }
@@ -54,6 +56,8 @@ class WearableConnectionListenerService : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         super.onMessageReceived(messageEvent)
+        // Self-healing on events, no polling: is the notification listener still bound?
+        BackgroundHealth.ensureListenerBound(this, TimerNotificationListener::class.java, "watch", "Nachricht empfangen")
         val raw = String(messageEvent.data, Charsets.UTF_8)
         when (messageEvent.path) {
             SyncProtocol.PATH_DIAGNOSTIC_CONTROL -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
@@ -188,6 +192,15 @@ class WearableConnectionListenerService : WearableListenerService() {
             .put("appVersion", packageInfo.versionName ?: "unbekannt")
             .put("appVersionCode", appVersionCode)
             .put("notificationListenerAccess", listenerEnabled)
+            .put(
+                "notificationListenerBinding",
+                when (BackgroundHealth.listenerState(this, TimerNotificationListener::class.java)) {
+                    BackgroundHealth.ListenerState.CONNECTED -> "connected"
+                    BackgroundHealth.ListenerState.NOT_CONNECTED -> "not connected"
+                    BackgroundHealth.ListenerState.MISSING -> ""
+                }
+            )
+            .put("background", BackgroundHealth.describe(this))
             .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
             .put("accessibilityObserverSnapshot",
                 compactSnapshot(SamsungTimerAccessibilityService.latestSnapshot(this)) ?: JSONObject.NULL)

@@ -117,7 +117,9 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H15 | Wie H14, aber in der offenen Uhr-App abbrechen | Watch-Spiegelung verschwindet, keine Ablauf-Meldung |
 | H16 | Wie H14, Timer bei offener Uhr-App ablaufen lassen | Watch meldet „Handy-Timer abgelaufen“ |
 | H17 | Uhr-App offen, auf der Watch Pause drücken | Handy-Timer pausiert (Tippen in der App) |
-| H18 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+| H18 | Beide Apps: *Hintergrund* zeigt Akku „nicht eingeschränkt“ und „Pausieren, wenn ungenutzt: aus“ (bzw. Zeile fehlt) | Startseite ohne „Einrichtung unvollständig“ / „Hintergrund absichern“ |
+| H19 | Beide Apps 3 Tage nicht öffnen, dann einen Timer auf dem Handy und einen auf der Watch starten | Spiegelung erscheint jeweils, ohne eine App zu öffnen; Diagnosebericht zeigt `connected` |
+| H20 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 

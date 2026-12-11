@@ -109,6 +109,25 @@ Version abweichen.
 **Uhr:** Dort erscheint der Handy-Timer als laufende Aktivität (Ongoing Activity). Ob One UI
 Watch sie in der Now Bar am unteren Rand zeigt, hängt von der Watch-Software ab.
 
+### Beide: Hintergrund absichern (empfohlen)
+
+Die App muss nie geöffnet werden: Android bindet den Benachrichtigungszugriff selbst, und
+Nachrichten des anderen Geräts wecken sie. One UI legt Apps, die man länger nicht öffnet, aber
+automatisch schlafen („Inaktive Apps“, „Apps im Tiefschlaf“); der Benachrichtigungszugriff zählt
+dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App gespiegelt wird:
+
+- **Akku „Nicht eingeschränkt“:** In beiden Apps unter *Einstellungen → Hintergrund* bzw.
+  *Hintergrund → Akku* antippen und bestätigen. Alternativ *Einstellungen → Apps → Galaxy Timer
+  Sync → Akku → Nicht eingeschränkt*.
+- **Handy zusätzlich:** *Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → Apps, die nie
+  in den Standby-Modus versetzt werden* → Galaxy Timer Sync hinzufügen. Diese Liste kann die App
+  nicht selbst prüfen.
+- **„App-Aktivität pausieren, wenn nicht verwendet“ aus:** Android pausiert sonst Apps, die
+  Monate nicht geöffnet wurden. Die Zeile „Nicht pausieren, wenn ungenutzt“ bzw. „Pausieren, wenn
+  ungenutzt“ führt in die Einstellung.
+
+Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. „Hintergrund absichern“.
+
 ## 3. Erster Funktionstest
 
 1. Auf dem Handy einen Samsung-Timer starten: Die Watch-App zeigt ihn unter „HANDY-TIMER“.

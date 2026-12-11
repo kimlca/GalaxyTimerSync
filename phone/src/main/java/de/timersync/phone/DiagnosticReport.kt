@@ -39,7 +39,11 @@ object DiagnosticReport {
         val clockSync: ClockSync,
         val nowEpochMs: Long,
         /** Formats an epoch timestamp as wall-clock time, e.g. "14:03:27". */
-        val formatTime: (Long) -> String
+        val formatTime: (Long) -> String,
+        /** e.g. `connected`, `not connected`; empty if unknown. */
+        val phoneListenerBinding: String = "",
+        /** BackgroundHealth.describe(), e.g. `battery=unrestricted, pauseIfUnused=off`. */
+        val phoneBackground: String = ""
     )
 
     private val FAILURE_RESULTS = setOf(
@@ -62,7 +66,11 @@ object DiagnosticReport {
             appendLine("GALAXY TIMER SYNC | DIAGNOSE KOMPAKT v2")
             appendLine("Session: ${input.sessionId.ifBlank { "?" }} | Events: H${input.phoneEvents.length()}/W${watchEvents.length()}")
             appendLine("Phone: ${input.phoneDevice} | Android ${input.phoneAndroid} | App ${input.phoneAppVersion}")
-            appendLine("Phone notification access: ${okOrMissing(input.phoneNotificationAccess)}")
+            appendLine(
+                "Phone notification access: ${okOrMissing(input.phoneNotificationAccess)}" +
+                    (if (input.phoneListenerBinding.isNotBlank()) " (${input.phoneListenerBinding})" else "")
+            )
+            if (input.phoneBackground.isNotBlank()) appendLine("Phone background: ${input.phoneBackground}")
             appendLine("Watch report: ${if (watchReport != null) "OK" else "MISSING"} | Session match: ${watchReport?.optBoolean("watchSessionMatched", false) ?: false}")
             appendLine(
                 "Watch: ${watchReport?.optString("device", "?") ?: "?"} | " +
@@ -71,8 +79,13 @@ object DiagnosticReport {
             )
             appendLine(
                 "Watch permissions: notification=${okOrMissing(watchReport?.optBoolean("notificationListenerAccess") == true)}, " +
-                    "accessibility=${okOrMissing(watchReport?.optBoolean("accessibilityObserverEnabled") == true)}"
+                    "accessibility=${okOrMissing(watchReport?.optBoolean("accessibilityObserverEnabled") == true)}" +
+                    watchReport?.optString("notificationListenerBinding").orEmpty()
+                        .takeIf { it.isNotBlank() }?.let { " (listener $it)" }.orEmpty()
             )
+            watchReport?.optString("background").orEmpty().takeIf { it.isNotBlank() }?.let {
+                appendLine("Watch background: $it")
+            }
             appendLine("Clock sync: ${if (clock.uncertaintyMs >= 0L) "${clock.offsetPhoneMinusWatchMs}ms +/- ${clock.uncertaintyMs}ms" else "unavailable"}")
             // Dropped = lost because the session buffer overflowed. Events the watch left
             // out of the size-limited report are not lost and are listed separately.

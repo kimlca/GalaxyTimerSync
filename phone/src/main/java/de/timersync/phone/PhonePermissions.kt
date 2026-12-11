@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.SystemSettings
 
 /** Permission checks shared by the timer overview and the settings screen. */
@@ -23,6 +24,31 @@ object PhonePermissions {
 
     /** Everything the everyday features need is granted. */
     fun setupComplete(context: Context): Boolean = canReadTimers(context) && canPostNotifications(context)
+
+    fun listenerState(context: Context): BackgroundHealth.ListenerState =
+        BackgroundHealth.listenerState(context, TimerNotificationListener::class.java)
+
+    /**
+     * What keeps the timer from reaching the watch, most important first; empty
+     * when everything is set up. Shown on the start page.
+     */
+    fun problems(context: Context): List<String> = buildList {
+        when (listenerState(context)) {
+            BackgroundHealth.ListenerState.MISSING ->
+                add("Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht.")
+            BackgroundHealth.ListenerState.NOT_CONNECTED ->
+                add("Benachrichtigungszugriff ist erteilt, aber Android hat ihn nicht verbunden. Neu angefordert; " +
+                    "hilft das nicht, den Zugriff einmal aus- und wieder einschalten.")
+            BackgroundHealth.ListenerState.CONNECTED -> Unit
+        }
+        if (!canPostNotifications(context)) add("Benachrichtigungen sind nicht erlaubt: der Uhr-Timer erscheint nicht.")
+        if (!BackgroundHealth.isBatteryUnrestricted(context)) {
+            add("Akku ist eingeschränkt: nach Tagen ohne Nutzung kann One UI die App schlafen legen.")
+        }
+        if (BackgroundHealth.isExemptFromPausing(context) == false) {
+            add("Android darf die App pausieren, wenn sie länger nicht geöffnet wird.")
+        }
+    }
 
     fun hasAskedBefore(prefs: SharedPreferences): Boolean = prefs.getBoolean(PREF_ASKED, false)
 

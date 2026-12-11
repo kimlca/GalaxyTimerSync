@@ -1,5 +1,6 @@
 package de.timersync.wear
 
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.TimerStateLogic
@@ -250,8 +251,16 @@ class TimerNotificationListener : NotificationListenerService() {
         super.onDestroy()
     }
 
+    override fun onListenerDisconnected() {
+        recordEvent("Benachrichtigungszugriff getrennt")
+        // Android unbound the listener: ask to be bound again right away.
+        BackgroundHealth.onListenerDisconnected(this, TimerNotificationListener::class.java, "watch")
+        super.onListenerDisconnected()
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
+        BackgroundHealth.onListenerConnected()
         val active = activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         // Re-read notifications that are already active when the listener reconnects.

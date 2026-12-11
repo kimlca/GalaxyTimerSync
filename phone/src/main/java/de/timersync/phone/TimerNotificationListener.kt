@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.BackgroundHealth
 import de.timersync.common.ClockScreenParser
 import de.timersync.common.PhoneRemainingTracker
 import android.widget.RemoteViews
@@ -212,6 +213,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        BackgroundHealth.onListenerConnected()
         val active = activeTimerNotifications()
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         timers.clear()
@@ -226,6 +228,8 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        // Android unbound the listener: ask to be bound again right away.
+        BackgroundHealth.onListenerDisconnected(this, TimerNotificationListener::class.java, "phone")
         recordEvent("Benachrichtigungszugriff getrennt")
         super.onListenerDisconnected()
     }

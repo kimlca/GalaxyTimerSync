@@ -12,6 +12,13 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ### Hinzugefügt
 
+- **Hintergrund absichern:** Beide Apps prüfen, ob der Akku „Nicht eingeschränkt“ ist und
+  Android die App bei Nichtnutzung pausieren darf, und führen direkt in die Einstellung. Die
+  Startseite weist darauf hin. So reagiert die App auch nach Tagen ohne Öffnen.
+- **Selbstheilung des Benachrichtigungszugriffs:** Trennt Android ihn, fordert die App ihn sofort
+  neu an, und erneut bei jeder Nachricht des anderen Geräts oder beim Öffnen der App. Diagnose,
+  Startseite und Einstellungen zeigen „erteilt, aber nicht verbunden“.
+
 - **Restzeit groß in Now Bar und Statusleiste (Android 17):** Die Spiegel-Benachrichtigung des
   Handys nutzt Androids Timer-Vorlage `MetricStyle`. Das System zeigt die Restzeit tickend in
   Benachrichtigung, Statusleisten-Chip, Sperrbildschirm und Now Bar.
