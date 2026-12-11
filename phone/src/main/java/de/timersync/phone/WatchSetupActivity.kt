@@ -335,7 +335,13 @@ class WatchSetupActivity : Activity() {
 
     private fun deviceName(): String = "$PAIRING_NAME@${Build.MODEL.replace(' ', '_')}"
 
-    private fun describe(error: Exception): String = error.message ?: error.javaClass.simpleName
+    private fun describe(error: Exception): String = when (error) {
+        // Seen right after switching on Wireless debugging: the watch's Wi-Fi or
+        // screen was still asleep. A second try usually works.
+        is java.net.SocketTimeoutException, is java.net.ConnectException, is java.net.NoRouteToHostException ->
+            "Die Uhr antwortet nicht. Bildschirm der Uhr anlassen, kurz warten und erneut versuchen."
+        else -> error.message ?: error.javaClass.simpleName
+    }
 
     private fun text(value: String, color: Int, size: Float = 14f) = TextView(this).apply {
         text = value

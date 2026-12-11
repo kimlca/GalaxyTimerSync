@@ -16,6 +16,12 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   Timer-Benachrichtigungen und die der App nebeneinander, mit Symbolen, Farbe, Aktionen und allen
   Extras. Grundlage, um Now Bar und Statusleisten-Chip an die Samsung-Uhr-App anzugleichen.
 
+### Geändert
+
+- *Uhr per WLAN einrichten:* Antwortet die Uhr nicht (Zeitüberschreitung, oft direkt nach dem
+  Einschalten von „Debugging über WLAN“), steht statt „SocketTimeoutException“ ein Hinweis, den
+  Bildschirm der Uhr anzulassen und es erneut zu versuchen.
+
 ## [0.1.14] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.14 aktualisieren. Die Watch geht jetzt auch ohne Computer:
