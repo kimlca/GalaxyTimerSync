@@ -10,6 +10,11 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.14] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.14 aktualisieren. Die Watch geht jetzt auch ohne Computer:
+> Handy-App → *Einstellungen → Uhr per WLAN einrichten*.
+
 ### Hinzugefügt
 
 - **Uhr per WLAN einrichten, ohne Computer:** *Einstellungen → Uhr-App*. Die Handy-App findet
@@ -250,7 +255,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...HEAD
+[0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.10...v0.1.11

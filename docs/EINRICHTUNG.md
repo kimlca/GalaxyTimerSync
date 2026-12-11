@@ -55,7 +55,7 @@ nutzt `adb pair` bzw. `adb mdns services` auf dem Computer (siehe
 ```bash
 adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
 adb connect <IP>:<Port>
-adb install watch-0.1.13.apk
+adb install watch-0.1.14.apk
 ```
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android

@@ -98,8 +98,8 @@ hochgeladen.
 Die Version beider Apps steht **nur** in `gradle.properties`:
 
 ```properties
-timersync.versionCode=14
-timersync.versionName=0.1.13
+timersync.versionCode=15
+timersync.versionName=0.1.14
 ```
 
 - `versionCode` bei jedem Release um 1 erhöhen; der Updater installiert nur höhere Codes.
