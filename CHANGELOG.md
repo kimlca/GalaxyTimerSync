@@ -21,6 +21,17 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - *Uhr per WLAN einrichten:* Antwortet die Uhr nicht (Zeitüberschreitung, oft direkt nach dem
   Einschalten von „Debugging über WLAN“), steht statt „SocketTimeoutException“ ein Hinweis, den
   Bildschirm der Uhr anzulassen und es erneut zu versuchen.
+- *Uhr per WLAN einrichten:* Gekoppelt wird nur noch mit der Schaltfläche „Koppeln“, nicht mehr
+  automatisch nach der sechsten Ziffer.
+- *Uhr per WLAN einrichten:* Neue Verbindungsanzeige oben: grün „Verbunden“ mit Modell und
+  Adresse, sobald eine kurze Testverbindung zur Uhr klappt; sonst „Nicht gekoppelt“, „Uhr
+  antwortet nicht“ oder „Keine Verbindung“. Antippen prüft erneut.
+
+### Behoben
+
+- *Uhr per WLAN einrichten:* Der Hinweis im Codefeld war abgeschnitten und weit gesperrt. Er heißt
+  jetzt kurz „6 Ziffern“ mit eigener Beschriftung darüber; die weite Sperrung gilt nur noch für
+  die eingegebenen Ziffern.
 
 ## [0.1.14] – 2026-12-11
 

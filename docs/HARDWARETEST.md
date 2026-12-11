@@ -128,12 +128,13 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | # | Schritt | Erwartung |
 |---|---|---|
 | I1 | Uhr: Debugging über WLAN an, „Neues Gerät koppeln“ offen. Handy: *Einstellungen → Uhr per WLAN einrichten* | Innerhalb weniger Sekunden „Kopplungsmodus gefunden: <IP>:<Port>“, ohne Eingabe von IP oder Port |
-| I2 | Code von der Uhr eingeben | Nach der sechsten Ziffer „Gekoppelt“; die Uhr listet „GalaxyTimerSync@…“ unter den gekoppelten Geräten |
+| I2 | Code von der Uhr eingeben, „Koppeln“ tippen | Nach sechs Ziffern passiert noch nichts; erst „Koppeln“ koppelt. „Gekoppelt“, die Uhr listet „GalaxyTimerSync@…“ unter den gekoppelten Geräten, die Anzeige oben wird grün „Verbunden · <Modell> · <IP>:<Port>“ |
 | I3 | Falschen Code eingeben | „Code falsch oder abgelaufen“, keine Kopplung |
 | I4 | Alles einrichten | Download mit Fortschritt, „✓ Watch-App … installiert“ (bzw. „schon aktuell“), drei ✓ für die Berechtigungen; Watch-App zeigt danach alle Berechtigungen grün |
 | I5 | Später erneut: nur Debugging über WLAN an, Alles einrichten | Verbindet ohne Code |
 | I6 | Kopplung auf der Uhr entfernen, Alles einrichten | „Die Uhr kennt dieses Handy noch nicht …“ |
 | I7 | Handy hat selbst Debugging über WLAN an | Das Handy erscheint nicht als Ziel |
+| I8 | Gekoppelte Uhr, „Debugging über WLAN“ aus- und wieder einschalten | Anzeige wechselt auf grau „Keine Verbindung“, danach über „Prüfe Verbindung …“ wieder auf grün „Verbunden“ |
 
 ## Ergebnis festhalten
 

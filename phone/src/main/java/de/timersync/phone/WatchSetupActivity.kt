@@ -1,6 +1,7 @@
 package de.timersync.phone
 
 import android.app.Activity
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -8,6 +9,7 @@ import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -48,6 +50,13 @@ class WatchSetupActivity : Activity() {
     private var selectedHost: String? = null
     private var busy = false
 
+    /** Address of the connect port that was last checked, so each one is checked once. */
+    private var checkedAddress: String? = null
+    /** Bumped whenever a running check's answer would be outdated. */
+    private var checkGeneration = 0
+
+    private lateinit var linkDot: View
+    private lateinit var linkText: TextView
     private lateinit var foundText: TextView
     private lateinit var choices: LinearLayout
     private lateinit var codeInput: EditText
@@ -75,6 +84,21 @@ class WatchSetupActivity : Activity() {
         }
         selectedHost = prefs.getString(PREF_HOST, null)
 
+        root.addView(card().apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            linkDot = View(this@WatchSetupActivity)
+            addView(linkDot, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(12) })
+            linkText = text("", PhoneUi.BRIGHT)
+            addView(linkText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            // Tap to check the connection again, e.g. after switching on Wireless debugging.
+            setOnClickListener {
+                checkedAddress = null
+                showEndpoints()
+            }
+        }, matchWrap())
+        showLink(Link.SEARCHING)
+
         root.addView(sectionTitle("1 · AUF DER UHR"))
         root.addView(card().apply {
             addView(text(
@@ -95,25 +119,29 @@ class WatchSetupActivity : Activity() {
             addView(foundText)
             choices = LinearLayout(this@WatchSetupActivity).apply { orientation = LinearLayout.VERTICAL }
             addView(choices)
+            addView(text("Kopplungscode von der Uhr", PhoneUi.MUTED, size = 12f).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
             codeInput = EditText(this@WatchSetupActivity).apply {
-                hint = "Kopplungscode (6 Ziffern)"
+                hint = "6 Ziffern"
                 inputType = InputType.TYPE_CLASS_NUMBER
                 filters = arrayOf(InputFilter.LengthFilter(6))
                 textSize = 22f
-                letterSpacing = 0.2f
+                isSingleLine = true
                 setTextColor(PhoneUi.BRIGHT)
                 setHintTextColor(PhoneUi.MUTED)
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                     override fun afterTextChanged(s: Editable?) {
+                        // Wide spacing reads well for digits, but stretched the hint text.
+                        letterSpacing = if (s.isNullOrEmpty()) 0f else 0.2f
+                        // Pairing starts only with the button, never by itself.
                         updateButtons()
-                        // Six digits: pair right away, no extra tap.
-                        if (s?.length == 6 && pairingEndpoint() != null && !busy) pair()
                     }
                 })
             }
-            addView(codeInput)
+            addView(codeInput, matchWrap())
             pairButton = actionButton("Koppeln") { pair() }
             addView(pairButton)
         }, matchWrap())
@@ -166,6 +194,9 @@ class WatchSetupActivity : Activity() {
     override fun onPause() {
         // mDNS discovery only while this screen is visible.
         if (::discovery.isInitialized) discovery.stop()
+        // Check the connection again when the screen comes back.
+        checkedAddress = null
+        checkGeneration++
         super.onPause()
     }
 
@@ -198,6 +229,14 @@ class WatchSetupActivity : Activity() {
             connect != null -> "Uhr gefunden: ${connect.address}\nBereits gekoppelt? Dann direkt „Alles einrichten“. " +
                 "Sonst auf der Uhr „Neues Gerät koppeln“ öffnen."
             else -> "Mehrere Geräte gefunden – bitte die Uhr auswählen."
+        }
+        when {
+            connect == null -> {
+                checkedAddress = null
+                checkGeneration++
+                showLink(if (pairing != null) Link.PAIRING else Link.SEARCHING)
+            }
+            connect.address != checkedAddress && !busy -> checkConnection(connect)
         }
         choices.removeAllViews()
         if (hosts.size > 1) {
@@ -241,6 +280,8 @@ class WatchSetupActivity : Activity() {
                     append("Gekoppelt. Die Uhr zeigt „$PAIRING_NAME“ unter den gekoppelten Geräten.")
                     record("ADB-Kopplung erfolgreich")
                     if (connectEndpoint() == null) append("Warte auf den Verbindungsport der Uhr …")
+                    // Check the connection right away with the new pairing.
+                    checkedAddress = null
                 }
             } catch (error: AdbPairing.WrongCodeException) {
                 ui { append("Code falsch oder abgelaufen. Auf der Uhr erneut „Neues Gerät koppeln“ öffnen.") }
@@ -248,7 +289,10 @@ class WatchSetupActivity : Activity() {
                 ui { append("Koppeln fehlgeschlagen: ${describe(error)}") }
                 record("ADB-Kopplung fehlgeschlagen: ${error.javaClass.simpleName}")
             } finally {
-                ui { setBusy(false) }
+                ui {
+                    setBusy(false)
+                    showEndpoints()
+                }
             }
         }
     }
@@ -256,11 +300,15 @@ class WatchSetupActivity : Activity() {
     private fun runSetup(install: Boolean, permissions: Boolean) {
         val endpoint = connectEndpoint() ?: return
         setBusy(true)
+        checkGeneration++
         append("Verbinde mit ${endpoint.address} …")
         worker.execute {
             try {
                 AdbClient.connect(endpoint.host, endpoint.port, identity).use { adb ->
-                    ui { append("Verbunden mit ${adb.model ?: "der Uhr"}.") }
+                    ui {
+                        append("Verbunden mit ${adb.model ?: "der Uhr"}.")
+                        connected(endpoint, adb.model)
+                    }
                     if (install) installWatchApp(adb)
                     if (permissions) {
                         for (step in WatchSetupCommands.permissionSteps()) {
@@ -272,14 +320,23 @@ class WatchSetupActivity : Activity() {
                 ui { append("Fertig. Auf der Uhr „Debugging über WLAN“ jetzt wieder ausschalten.") }
                 record("ADB-Einrichtung der Uhr abgeschlossen (install=$install, permissions=$permissions)")
             } catch (error: AdbClient.NotPairedException) {
-                ui { append("Die Uhr kennt dieses Handy noch nicht. Auf der Uhr „Neues Gerät koppeln“ öffnen und den Code eingeben.") }
+                ui {
+                    append("Die Uhr kennt dieses Handy noch nicht. Auf der Uhr „Neues Gerät koppeln“ öffnen und den Code eingeben.")
+                    checkedAddress = endpoint.address
+                    showLink(Link.NOT_PAIRED, endpoint.address)
+                }
             } catch (error: Exception) {
-                ui { append("Fehlgeschlagen: ${describe(error)}") }
+                ui {
+                    append("Fehlgeschlagen: ${describe(error)}")
+                    // Check again whether the connection itself still works.
+                    checkedAddress = null
+                }
                 record("ADB-Einrichtung fehlgeschlagen: ${error.javaClass.simpleName}")
             } finally {
                 ui {
                     progress.visibility = View.GONE
                     setBusy(false)
+                    showEndpoints()
                 }
             }
         }
@@ -318,6 +375,53 @@ class WatchSetupActivity : Activity() {
         }
     }
 
+    // ------------------------------------------------------------------ connection
+
+    private enum class Link { SEARCHING, PAIRING, CHECKING, CONNECTED, NOT_PAIRED, UNREACHABLE }
+
+    /**
+     * Opens a short ADB connection to [endpoint] and closes it again, to show whether
+     * the paired connection works. Runs once per connect port, after pairing and on tap.
+     */
+    private fun checkConnection(endpoint: AdbDiscovery.Endpoint) {
+        checkedAddress = endpoint.address
+        val generation = ++checkGeneration
+        showLink(Link.CHECKING, endpoint.address)
+        worker.execute {
+            val (state, model) = try {
+                AdbClient.connect(endpoint.host, endpoint.port, identity, readTimeoutMs = CHECK_TIMEOUT_MS)
+                    .use { adb -> Link.CONNECTED to adb.model }
+            } catch (error: AdbClient.NotPairedException) {
+                Link.NOT_PAIRED to null
+            } catch (error: Exception) {
+                Link.UNREACHABLE to null
+            }
+            ui {
+                if (generation != checkGeneration) return@ui
+                if (state == Link.CONNECTED) connected(endpoint, model) else showLink(state, endpoint.address)
+            }
+        }
+    }
+
+    private fun connected(endpoint: AdbDiscovery.Endpoint, model: String?) {
+        checkedAddress = endpoint.address
+        checkGeneration++
+        showLink(Link.CONNECTED, "${model ?: "Uhr"} · ${endpoint.address}")
+    }
+
+    private fun showLink(state: Link, detail: String? = null) {
+        val (color, message) = when (state) {
+            Link.SEARCHING -> PhoneUi.MUTED to "Keine Verbindung\nUhr nicht im WLAN gefunden"
+            Link.PAIRING -> PhoneUi.WARNING to "Nicht verbunden\nKopplungsmodus offen – Code eingeben und „Koppeln“ tippen"
+            Link.CHECKING -> PhoneUi.ACCENT to "Prüfe Verbindung …\n$detail"
+            Link.CONNECTED -> PhoneUi.GREEN to "Verbunden\n$detail"
+            Link.NOT_PAIRED -> PhoneUi.WARNING to "Nicht gekoppelt\nUhr gefunden ($detail) – bitte zuerst koppeln"
+            Link.UNREACHABLE -> ERROR to "Keine Verbindung\nUhr antwortet nicht ($detail) – zum erneuten Prüfen tippen"
+        }
+        linkDot.background = rounded(color, 6)
+        linkText.text = message
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private fun setBusy(value: Boolean) {
@@ -353,5 +457,7 @@ class WatchSetupActivity : Activity() {
         private const val PREFS = "watch_setup"
         private const val PREF_HOST = "paired_host"
         private const val PAIRING_NAME = "GalaxyTimerSync"
+        private const val CHECK_TIMEOUT_MS = 8_000
+        private val ERROR = Color.rgb(255, 112, 112)
     }
 }
