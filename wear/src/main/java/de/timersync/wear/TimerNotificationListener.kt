@@ -173,17 +173,8 @@ class TimerNotificationListener : NotificationListenerService() {
                     finishPhoneTimerCommand(command, result, baselineRunning, message.sourceNodeId)
                     }
                 }
-                SyncProtocol.PATH_TIMER_STATE -> {
-                    val raw = String(message.data, Charsets.UTF_8)
-                    val prefs = getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
-                    val previousStatus = timerStateStatus(prefs.getString("remote_state", null))
-                    prefs.edit().putString("remote_state", raw).apply()
-                    // The phone sends a state for every Samsung notification update;
-                    // only status changes are worth a diagnostic event.
-                    val status = timerStateStatus(raw)
-                    if (status != previousStatus) recordEvent("Handy-Timer-Daten empfangen: Status=$status")
-                    PhoneTimerNotification.update(this, raw)
-                }
+                // PATH_TIMER_STATE is handled by WearableConnectionListenerService, which
+                // Play services starts even while this process is not running.
                 SyncProtocol.PATH_TIMER_COMMAND_RESULT -> {
                     val rawResult = String(message.data, Charsets.UTF_8)
                     val result = runCatching { JSONObject(rawResult) }.getOrNull()
@@ -849,11 +840,6 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun isTimerPackage(name: String) = name in SyncProtocol.TIMER_PACKAGES
-
-    private fun timerStateStatus(raw: String?): String =
-        raw?.let { runCatching { JSONObject(it).optString("status") }.getOrNull() }
-            .orEmpty()
-            .ifBlank { "unbekannt" }
 
     private fun matches(command: String, label: String): Boolean =
         TimerStateLogic.matchesCommand(command, label)

@@ -52,6 +52,14 @@
                     android:pathPrefix="/diagnostics/watch"
                     android:scheme="wear" />
             </intent-filter>
+            <!-- Timer state of the other device: delivered even while the app process is not running. -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/timer/state"
+                    android:scheme="wear" />
+            </intent-filter>
         </service>
 
         <!-- Reads Samsung Clock timer notifications; also hosts the timer message listener. -->

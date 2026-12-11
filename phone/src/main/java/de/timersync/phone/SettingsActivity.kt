@@ -102,6 +102,27 @@ class SettingsActivity : Activity() {
             }
         }
         settings.addView(mirrorSwitch)
+        if (WatchTimerNotification.isSamsung()) {
+            settings.addView(Switch(this).apply {
+                text = "Samsung-Timerkarte (experimentell)"
+                textSize = 16f
+                setTextColor(PhoneUi.BRIGHT)
+                setPadding(0, dp(12), 0, 0)
+                isChecked = prefs.getBoolean(WatchTimerNotification.PREF_SAMSUNG_CARD, false)
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean(WatchTimerNotification.PREF_SAMSUNG_CARD, checked).apply()
+                    WatchTimerNotification.refresh(this@SettingsActivity)
+                }
+            })
+            settings.addView(TextView(this).apply {
+                text = "Fragt One UI nach der Karte der Samsung-Uhr-App mit großer, laufender Restzeit. " +
+                    "Samsung zeigt sie eventuell nur für freigegebene Apps. Verschwindet der Timer " +
+                    "dadurch aus der Now Bar, schalte das wieder aus."
+                textSize = 12f
+                setTextColor(PhoneUi.MUTED)
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
         settings.addView(TextView(this).apply {
             text = "Ein Timer der Uhr erscheint hier als Benachrichtigung mit Pause, Fortsetzen und " +
                 "Abbrechen. Für die Now Bar braucht One UI eventuell die Entwickleroption " +

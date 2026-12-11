@@ -19,9 +19,14 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   Berechtigung, erscheint auf der Startseite der Hinweis „Einrichtung unvollständig“.
 - Kurze Rückmeldung unter den Steuerknöpfen, wenn ein Befehl unterwegs ist oder nicht ankommt.
 - Die Spiegel-Benachrichtigung nennt die Endzeit („endet um 14:32“).
+- **Samsung-Timerkarte (experimentell):** Schalter in den Handy-Einstellungen (nur auf
+  Samsung-Handys, Standard aus). Fragt One UI nach der Karte der Samsung-Uhr-App mit großer,
+  laufender Restzeit. Samsung zeigt sie eventuell nur für freigegebene Apps.
 
 ### Geändert
 
+- Spiegel-Benachrichtigung und Handy-Startseite ordnen die Knöpfe wie Samsung an: Abbrechen
+  links, Pause/Fortsetzen rechts. Titel ist der Timername (sonst „Uhr-Timer“).
 - **Neues Symbol:** Sanduhr mit orangem Sand im bisherigen blauen Stil statt Stoppuhr; auch in
   Statusleiste, Now Bar und als Designsymbol.
 - **Energie:** Handy und Watch senden den Timerzustand nur noch, wenn sich die Anzeige auf der
@@ -38,6 +43,9 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   ohne Timerdaten galt als „noch aktiver Timer“. Jetzt zählen nur Benachrichtigungen mit
   Timerzustand; ist keine mehr da, meldet das Handy sofort „kein Timer“, auch beim Neustart des
   Listeners.
+- Die Spiegel-Benachrichtigung erschien teils erst, nachdem die App geöffnet wurde. Der
+  Timerzustand des anderen Geräts kam nur bei laufendem App-Prozess an. Jetzt ist der Pfad im
+  Manifest angemeldet; Google Play Services startet die App dafür bei Bedarf.
 
 ## [0.1.11] – 2026-12-11
 

@@ -114,12 +114,8 @@ class TimerNotificationListener : NotificationListenerService() {
                     }
                     sendCommandReply(message.sourceNodeId, SyncProtocol.PATH_TIMER_COMMAND_RESULT, result)
                 }
-                SyncProtocol.PATH_TIMER_STATE -> {
-                    val raw = String(message.data, Charsets.UTF_8)
-                    getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
-                        .putString("remote_state", raw).apply()
-                    WatchTimerNotification.update(this, raw)
-                }
+                // PATH_TIMER_STATE is handled by WearableConnectionListenerService, which
+                // Play services starts even while this process is not running.
                 SyncProtocol.PATH_TIMER_COMMAND_STATE -> {
                     val result = String(message.data, Charsets.UTF_8)
                     val parsed = runCatching { JSONObject(result) }.getOrNull()

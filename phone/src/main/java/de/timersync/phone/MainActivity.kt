@@ -91,11 +91,12 @@ class MainActivity : Activity() {
         pauseResume = actionButton("Pause") { send(if (view.kind == TimerMirror.Kind.RUNNING) "pause" else "resume") }
         controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(pauseResume, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
-            })
+            // Same order as Samsung's timer: Abbrechen on the left, Pause/Fortsetzen on the right.
             addView(actionButton("Abbrechen") { send("cancel") },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                })
+            addView(pauseResume, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         feedback = TextView(this).apply {
             textSize = 13f

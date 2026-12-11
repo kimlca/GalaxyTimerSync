@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ticking clock for Samsung's "Live Notification" timer card (WatchTimerNotification.samsungCard).
+     Sent only with the experimental setting "Samsung-Timerkarte" on. The tag must match
+     android.ongoingActivityNoti.chronometerRemoteViewTag; the text takes the system's
+     notification title style, as in Samsung's own timer card. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content">
+
+    <Chronometer
+        android:id="@+id/samsungClock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:tag="timersync_clock"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+</FrameLayout>

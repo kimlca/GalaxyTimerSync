@@ -10,6 +10,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
+import android.widget.RemoteViews
 import de.timersync.common.SyncProtocol
 import de.timersync.common.TimerCommandReceiver
 import de.timersync.common.TimerCommandSender
@@ -26,6 +30,12 @@ import de.timersync.common.R as CommonR
  * as an Android 16 "Live Update", which is what Samsung's Now Bar shows for
  * third-party apps (on One UI possibly only with the developer option
  * "Live notifications for all apps").
+ *
+ * Optionally (setting "Samsung-Timerkarte", off by default) the notification also
+ * carries Samsung's private "Live Notification" extras. They ask One UI for the
+ * card Samsung's own timer uses, with a large ticking clock. One UI may honour
+ * them only for apps Samsung approved, and they may take the notification out of
+ * the Now Bar, which is why they are opt-in.
  */
 object WatchTimerNotification {
     private const val CHANNEL_ID = "watch_timer"
@@ -34,9 +44,26 @@ object WatchTimerNotification {
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
+    /** Setting for Samsung's timer card, phone-only and off by default. */
+    const val PREF_SAMSUNG_CARD = "samsung_timer_card"
+
+    private const val SAMSUNG = "android.ongoingActivityNoti."
+    private const val SAMSUNG_CLOCK_TAG = "timersync_clock"
+    private const val TAG = "WatchTimerNotification"
+
+    /** Whether the phone runs One UI, the only system that reads Samsung's card extras. */
+    fun isSamsung(): Boolean = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+
     /** What is currently shown; the listener service lives as long as the process. */
     @Volatile
     private var shown: TimerMirror.View? = null
+
+    /** Rebuilds the notification after a setting changed, even if the timer did not. */
+    fun refresh(context: Context) {
+        shown = null
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        update(context, prefs.getString("remote_state", null))
+    }
 
     /** Updates the notification from a watch timer state; `null` removes it. */
     fun update(context: Context, rawState: String?) {
@@ -84,7 +111,10 @@ object WatchTimerNotification {
 
     private fun build(context: Context, view: TimerMirror.View): Notification {
         val running = view.kind == TimerMirror.Kind.RUNNING
-        val title = if (view.label.isNotEmpty()) "Uhr-Timer · ${view.label}" else "Uhr-Timer"
+        val title = if (view.label.isNotEmpty()) view.label else "Uhr-Timer"
+        val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
+        val text = if (running) "Galaxy Watch · endet um $end"
+        else "Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}"
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -99,13 +129,13 @@ object WatchTimerNotification {
             .setLocalOnly(true) // never bridge this back to the watch
             .setCategory(Notification.CATEGORY_STOPWATCH)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .addAction(action(context, if (running) "pause" else "resume", if (running) "Pause" else "Fortsetzen"))
+            // Same order as Samsung's own timer notification: Abbrechen, then Pause/Fortsetzen.
             .addAction(action(context, "cancel", "Abbrechen"))
+            .addAction(action(context, if (running) "pause" else "resume", if (running) "Pause" else "Fortsetzen"))
+            .setContentText(text)
 
         if (running) {
-            val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
-            builder.setContentText("Galaxy Watch · endet um $end")
-                .setWhen(view.endEpochMs)
+            builder.setWhen(view.endEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
@@ -113,17 +143,49 @@ object WatchTimerNotification {
                 // notification shortly after the timer should have ended.
                 .setTimeoutAfter(view.remainingMs + 5_000L)
         } else {
-            builder.setContentText("Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}")
-                .setShowWhen(false)
+            builder.setShowWhen(false)
         }
 
-        val extras = android.os.Bundle().apply {
+        val extras = Bundle().apply {
             putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
             if (!running) putCharSequence(EXTRA_SHORT_CRITICAL_TEXT, TimerStateLogic.formatDuration(view.remainingMs))
         }
         builder.addExtras(extras)
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        if (isSamsung() && prefs.getBoolean(PREF_SAMSUNG_CARD, false)) {
+            samsungCard(context, view, title, text, end)?.let { builder.addExtras(it) }
+        }
         return builder.build()
     }
+
+    /**
+     * Samsung's "Live Notification" card: title and text lines plus a ticking clock
+     * (a RemoteViews Chronometer, so One UI updates it without the app). An
+     * experiment: if it cannot be built, the notification goes without it.
+     */
+    private fun samsungCard(context: Context, view: TimerMirror.View, title: String, text: String, end: String): Bundle? =
+        try {
+            val running = view.kind == TimerMirror.Kind.RUNNING
+            Bundle().apply {
+                putInt("${SAMSUNG}style", 1)
+                putString("${SAMSUNG}primaryInfo", title)
+                putString("${SAMSUNG}secondaryInfo", text)
+                putString("${SAMSUNG}chipExpandedText", if (running) end else "Pausiert")
+                putString("${SAMSUNG}nowbarPrimaryInfo", title)
+                putString("${SAMSUNG}nowbarSecondaryInfo", text)
+                putInt("${SAMSUNG}chronometerRemoteViewPosition", 1)
+                putString("${SAMSUNG}chronometerRemoteViewTag", SAMSUNG_CLOCK_TAG)
+                putInt("${SAMSUNG}nowbarChronometerPosition", 1)
+                val clock = RemoteViews(context.packageName, R.layout.samsung_chronometer)
+                // A paused clock is stopped at the remaining time.
+                clock.setChronometer(R.id.samsungClock, SystemClock.elapsedRealtime() + view.remainingMs, null, running)
+                clock.setChronometerCountDown(R.id.samsungClock, true)
+                putParcelable("${SAMSUNG}chronometerRemoteView", clock)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Samsung-Timerkarte nicht erstellt", e)
+            null
+        }
 
     private fun action(context: Context, command: String, label: String): Notification.Action =
         Notification.Action.Builder(

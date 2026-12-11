@@ -104,7 +104,9 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H2 | Handy-Timer starten, über die Samsung-Benachrichtigung des Handys abbrechen | wie H1 |
 | H3 | Handy-Timer bis zum Ende laufen lassen | Spiegelung verschwindet spätestens beim Klingeln |
 | H4 | Watch: Samsung-Timer-App 5 min offen lassen, Timer läuft | Handy zeigt durchgehend die richtige Restzeit; im Diagnosebericht keine sekündlichen Ereignisse |
-| H5 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+| H5 | App auf Handy und Watch in den App-Infos „Stopp erzwingen“, dann einen Timer auf dem anderen Gerät starten | Spiegel-Benachrichtigung erscheint, ohne eine App zu öffnen |
+| H6 | Handy: *Einstellungen* → „Samsung-Timerkarte (experimentell)“ an, Watch-Timer starten | Ausgeklappte Benachrichtigung bzw. Now Bar zeigt große, laufende Restzeit wie Samsungs Timer, oder unverändert. Verschwindet der Eintrag aus der Now Bar: notieren und wieder ausschalten |
+| H7 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 
