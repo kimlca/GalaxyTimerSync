@@ -10,6 +10,12 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.11] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.11 aktualisieren: Die Spiegel-Benachrichtigung braucht die
+> neue Version auf beiden Seiten. Nach dem Update fragen beide Apps einmal nach der
+> Berechtigung für Benachrichtigungen.
+
 ### Hinzugefügt
 
 - Fortschrittsanzeige beim Update-Download auf Handy und Watch (Balken, Prozent und MB).
