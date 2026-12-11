@@ -35,6 +35,7 @@ class SettingsActivity : Activity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var listenerRow: PermissionRow
     private lateinit var notificationRow: PermissionRow
+    private lateinit var clockRow: PermissionRow
     private lateinit var mirrorSwitch: Switch
     private lateinit var updateStatus: TextView
     private lateinit var updateProgress: ProgressBar
@@ -87,6 +88,20 @@ class SettingsActivity : Activity() {
         root.addView(listenerRow.view, matchWrap())
         notificationRow = PermissionRow("Benachrichtigungen senden", "Erlauben") { requestNotificationPermission() }
         root.addView(notificationRow.view, matchWrap())
+        clockRow = PermissionRow("Samsung-Uhr-App lesen (optional)", "Bedienungshilfen öffnen") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        clockRow.view.addView(TextView(this).apply {
+            text = "Ist die Samsung-Uhr-App offen, blendet Samsung seine Timer-Benachrichtigung aus. " +
+                "Mit dieser Bedienungshilfe liest die App die Restzeit dann direkt aus der Uhr-App, " +
+                "und die Watch verliert den Timer nicht. Unter „Installierte Apps“ → " +
+                "„Galaxy Timer Sync – Samsung-Uhr lesen“ einschalten. Ist der Schalter gesperrt: " +
+                "App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“."
+            textSize = 12f
+            setTextColor(PhoneUi.MUTED)
+            setPadding(0, dp(6), 0, 0)
+        })
+        root.addView(clockRow.view, matchWrap())
 
         // Settings.
         root.addView(sectionTitle("EINSTELLUNGEN"))
@@ -201,6 +216,11 @@ class SettingsActivity : Activity() {
             hasNotificationPermission(),
             "Erlaubt",
             "Nicht erlaubt: der Uhr-Timer kann nicht als Benachrichtigung erscheinen"
+        )
+        clockRow.show(
+            SystemSettings.isAccessibilityServiceEnabled(this, ClockAccessibilityService::class.java),
+            "Aktiv",
+            "Aus: bei geöffneter Samsung-Uhr-App verliert die Watch den Handy-Timer"
         )
     }
 

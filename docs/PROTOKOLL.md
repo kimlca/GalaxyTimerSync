@@ -78,6 +78,7 @@ auf dem anderen Gerät auf wenige Sekunden genau.
 | `paused_unchanged` | Phone | Weiter pausiert: gemerkte Restzeit |
 | `resumed_after_pause` | Phone | Fortgesetzt: Zeitpunkt des Fortsetzens plus gemerkte Restzeit |
 | `samsung_end_time` | Phone | Endzeit aus Samsungs Text (`… / 16:22`), ±30 s |
+| `clock_app_accessibility` | Phone | Geöffnete Samsung-Uhr-App, per Bedienungshilfe gelesen |
 | `samsung_remoteviews_chronometer` | Watch | Basis des RemoteViews-Chronometers in `nowBarData` |
 | `accessibility_running_timer_layout` | Watch | Sichtbare Samsung-Timer-Oberfläche |
 | `unavailable` | beide | Keine Restzeit lesbar |

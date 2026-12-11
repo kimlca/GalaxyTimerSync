@@ -10,6 +10,16 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- **Restzeit groß in Now Bar und Statusleiste (Android 17):** Die Spiegel-Benachrichtigung des
+  Handys nutzt Androids Timer-Vorlage `MetricStyle`. Das System zeigt die Restzeit tickend in
+  Benachrichtigung, Statusleisten-Chip, Sperrbildschirm und Now Bar.
+- **Samsung-Uhr-App geöffnet:** Optionale Bedienungshilfe „Samsung-Uhr lesen“ auf dem Handy.
+  Solange die Uhr-App offen ist (Samsung blendet dann seine Timer-Benachrichtigung aus), liest
+  sie die Restzeit aus der App; die Watch verliert den Timer nicht mehr, und Pause, Fortsetzen
+  und Abbrechen der Watch werden in der offenen App getippt.
+
 ### Behoben
 
 - Nach Pause auf der Watch zeigte sie für einen Handy-Timer immer wieder die eingestellte Dauer

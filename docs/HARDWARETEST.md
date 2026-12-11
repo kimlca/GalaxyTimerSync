@@ -112,7 +112,12 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H10 | Handy: zwei Timer starten (2 min und 1 min) | Watch zeigt den zuletzt gestarteten mit „+1 weiterer Timer“; Pause wirkt auf ihn; beim Ablauf jedes Timers eine Meldung auf der Watch |
 | H11 | Schalter „Bei Timerende benachrichtigen“ / „Timerende melden“ aus | Keine Ablauf-Meldung auf diesem Gerät |
 | H12 | Handy-Timer starten, nach 30 s auf der Watch pausieren, fortsetzen, nach weiteren 30 s erneut pausieren | Watch zeigt bei jeder Pause dieselbe Restzeit wie das Handy (±1 s), nicht die eingestellte Dauer |
-| H13 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+| H13 | Watch-Timer läuft: Handy-Sperrbildschirm und Startbildschirm ansehen | Now Bar bzw. Statusleisten-Chip zeigen die tickende Restzeit, nicht nur den Namen |
+| H14 | Handy: Bedienungshilfe „Samsung-Uhr lesen“ an. Handy-Timer starten, Samsung-Uhr-App öffnen, 1 min warten, darin pausieren, fortsetzen, App schließen | Watch-Spiegelung bleibt die ganze Zeit, folgt Pause und Fortsetzen; nach dem Schließen gleiche Restzeit wie das Handy |
+| H15 | Wie H14, aber in der offenen Uhr-App abbrechen | Watch-Spiegelung verschwindet, keine Ablauf-Meldung |
+| H16 | Wie H14, Timer bei offener Uhr-App ablaufen lassen | Watch meldet „Handy-Timer abgelaufen“ |
+| H17 | Uhr-App offen, auf der Watch Pause drücken | Handy-Timer pausiert (Tippen in der App) |
+| H18 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 

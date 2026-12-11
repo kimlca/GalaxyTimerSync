@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.ClockScreenParser
 import de.timersync.common.PhoneRemainingTracker
 import android.widget.RemoteViews
 import android.widget.FrameLayout
@@ -59,10 +60,22 @@ class TimerNotificationListener : NotificationListenerService() {
      */
     private val timers = LinkedHashMap<String, Captured>()
     private val remainingTracker = PhoneRemainingTracker()
+
+    /**
+     * Timers whose notification Samsung hid because Samsung Clock is in front.
+     * They stay mirrored; ClockAccessibilityService reports their state meanwhile.
+     */
+    private val hiddenKeys = mutableSetOf<String>()
+    private val pendingRemovals = mutableMapOf<String, String>()
+    private val clockHandler = Handler(Looper.getMainLooper())
+    private val checkRemovals = Runnable { resolvePendingRemovals() }
+    private val checkHidden = Runnable { checkHiddenTimers() }
+    private val finishHidden = Runnable { finishHiddenTimers() }
     private var primaryKey: String? = null
 
     override fun onCreate() {
         super.onCreate()
+        ClockAccessibilityService.onScreen = { screen -> onClockScreen(screen) }
         recordEvent("Listener-Service erstellt")
         DiagnosticLog.advertiseCapability(this, "phone")
         val listener = MessageClient.OnMessageReceivedListener { message ->
@@ -84,9 +97,19 @@ class TimerNotificationListener : NotificationListenerService() {
                         actionsUpdatedAtEpochMs = 0L
                     }
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    // Samsung Clock is open: its notification is hidden and its actions are
+                    // outdated, so tap the visible button instead.
+                    val clickInApp = hiddenKeys.isNotEmpty() && command in TimerStateLogic.SUPPORTED_COMMANDS
                     val result = when {
                         command !in TimerStateLogic.SUPPORTED_COMMANDS ->
                             commandResult(command, "invalid_command", detail = "Unbekannter Steuerbefehl")
+                        clickInApp && ClockAccessibilityService.click(command) -> {
+                            recordAction("Befehl in der geöffneten Samsung-Uhr-App getippt: $command", command, "accessibility_clicked")
+                            commandResult(
+                                command, "pending_intent_sent", "Samsung-Uhr-App",
+                                "Schaltfläche in der geöffneten Samsung-Uhr-App per Bedienungshilfe angetippt; Timerzustand wird separat geprüft."
+                            ).put("method", "accessibility_click")
+                        }
                         match == null -> {
                             recordAction("Kein passender aktueller Samsung-Timer-Button für Befehl: $command", command, "no_action")
                             Log.w(tag, "No matching fresh Samsung Timer action for $command")
@@ -178,6 +201,8 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        ClockAccessibilityService.onScreen = null
+        clockHandler.removeCallbacksAndMessages(null)
         messageListener?.let { Wearable.getMessageClient(this).removeListener(it) }
         messageListener = null
         pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
@@ -191,6 +216,8 @@ class TimerNotificationListener : NotificationListenerService() {
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         timers.clear()
         remainingTracker.clear()
+        hiddenKeys.clear()
+        pendingRemovals.clear()
         primaryKey = null
         // Re-read notifications that are already active when the listener reconnects;
         // without any, clear a mirror the watch may still show from before.
@@ -214,6 +241,8 @@ class TimerNotificationListener : NotificationListenerService() {
         }
         // Group summaries, alarms or a ringing timer carry no timer state. If no
         // timer notification is left, the timer has ended: tell the watch.
+        hiddenKeys.remove(sbn.key)
+        pendingRemovals.remove(sbn.key)
         if (!isTimerNotification(sbn)) {
             forgetTimer(sbn.key, "Keine Timer-Benachrichtigung mehr aktiv (ID=${sbn.id})")
             return
@@ -319,7 +348,96 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
-        forgetTimer(sbn.key, "Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
+        val reason = "Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}"
+        // Samsung hides its timer notifications while Clock is in front. With the
+        // accessibility service, check that before treating the timer as gone.
+        if (timers.containsKey(sbn.key) && ClockAccessibilityService.isConnected) {
+            pendingRemovals[sbn.key] = reason
+            clockHandler.removeCallbacks(checkRemovals)
+            clockHandler.postDelayed(checkRemovals, 1_500L)
+            return
+        }
+        forgetTimer(sbn.key, reason)
+    }
+
+    private fun resolvePendingRemovals() {
+        val removed = pendingRemovals.toMap()
+        pendingRemovals.clear()
+        if (removed.isEmpty()) return
+        if (ClockAccessibilityService.clockInFront() == true) {
+            hiddenKeys += removed.keys.filter { timers.containsKey(it) }
+            recordEvent("Samsung-Uhr-App im Vordergrund: Timer-Benachrichtigung ausgeblendet, Timer bleibt gespiegelt")
+            clockHandler.removeCallbacks(checkHidden)
+            clockHandler.postDelayed(checkHidden, 5_000L)
+        } else {
+            removed.forEach { (key, reason) -> forgetTimer(key, reason) }
+        }
+    }
+
+    /** While timers are hidden: is Clock still in front? Checked every 5 s, only then. */
+    private fun checkHiddenTimers() {
+        if (hiddenKeys.isEmpty()) return
+        if (ClockAccessibilityService.clockInFront() == true) {
+            clockHandler.postDelayed(checkHidden, 5_000L)
+        } else {
+            // Clock was left: Samsung shows the notifications of remaining timers again.
+            clockHandler.removeCallbacks(finishHidden)
+            clockHandler.postDelayed(finishHidden, 3_000L)
+        }
+    }
+
+    /** Timers whose notification did not come back after Clock was left are gone. */
+    private fun finishHiddenTimers() {
+        hiddenKeys.toList().forEach { key ->
+            hiddenKeys.remove(key)
+            forgetTimer(key, "Timer nach Schließen der Samsung-Uhr-App nicht wieder erschienen")
+        }
+    }
+
+    /**
+     * Samsung Clock's timer screen, read while its notification is hidden. With one
+     * hidden timer the screen updates it; with several only their end or an empty
+     * timer tab is taken over, since the screen cannot be matched to one of them.
+     */
+    private fun onClockScreen(screen: ClockScreenParser.Screen) {
+        if (hiddenKeys.isEmpty()) return
+        when (screen.kind) {
+            ClockScreenParser.Kind.RUNNING, ClockScreenParser.Kind.PAUSED -> {
+                val key = hiddenKeys.singleOrNull() ?: return
+                val running = screen.kind == ClockScreenParser.Kind.RUNNING
+                if (running && screen.remainingMs == 0L) {
+                    hiddenKeys.remove(key)
+                    forgetTimer(key, "Timer in der Samsung-Uhr-App abgelaufen")
+                    return
+                }
+                applyClockScreen(key, running, screen.remainingMs)
+            }
+            ClockScreenParser.Kind.IDLE -> hiddenKeys.toList().forEach { key ->
+                hiddenKeys.remove(key)
+                forgetTimer(key, "Samsung-Uhr-App zeigt keinen laufenden Timer mehr")
+            }
+            ClockScreenParser.Kind.SEVERAL, ClockScreenParser.Kind.OTHER -> Unit
+        }
+    }
+
+    private fun applyClockScreen(key: String, running: Boolean, remainingMs: Long) {
+        val captured = timers[key] ?: return
+        val now = System.currentTimeMillis()
+        // No end-time check here: Samsung's text in the hidden notification is outdated.
+        val estimate = remainingTracker.estimate(key, running, now, now, "", remainingMs)
+        val data = runCatching { JSONObject(captured.data) }.getOrNull() ?: return
+        data.put("status", if (running) "running" else "paused")
+            .put("timerChronometerRunning", running)
+            .put("runningStateSource", "clock_app_accessibility")
+            .put("remainingAtCaptureMs", estimate.remainingMs)
+            .put("remainingSource", "clock_app_accessibility")
+            .put("capturedAtEpochMs", now)
+            .put("actions", if (running) "Abbrechen | Pause" else "Abbrechen | Fortsetzen")
+            .put("postedAt", now)
+        val view = TimerMirror.evaluate(data, now)
+        val summary = "Samsung-Uhr-App; Status=${data.optString("status")}; Restzeitquelle=clock_app_accessibility"
+        timers[key] = Captured(data.toString(), view, captured.actions, summary)
+        publishPrimary()
     }
 
     /**

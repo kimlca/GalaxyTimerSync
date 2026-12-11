@@ -34,6 +34,20 @@
             android:label="Diagnose"
             android:parentActivityName=".SettingsActivity" />
 
+        <!-- Optional: reads Samsung Clock's timer screen while Clock is open (no notification then). -->
+        <service
+            android:name=".ClockAccessibilityService"
+            android:exported="false"
+            android:label="@string/clock_accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/clock_accessibility_service" />
+        </service>
+
         <!-- Receives the Watch's diagnostic report/status even while the app is closed. -->
         <service
             android:name=".WearableConnectionListenerService"

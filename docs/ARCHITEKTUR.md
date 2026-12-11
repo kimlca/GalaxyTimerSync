@@ -60,7 +60,8 @@ GalaxyTimerSync/
 | `PhonePermissions` | Gemeinsame Berechtigungsprüfung und -abfrage von Startseite und Einstellungen |
 | `PhoneUi` | Gemeinsame Farben und Bausteine (Karten, Überschriften, Schaltflächen, Insets) der Bildschirme |
 | `DiagnosticReport` | Erstellt den kompakten gemeinsamen Diagnosebericht |
-| `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Android-16-Live-Update (Now Bar), optional Samsungs Timerkarte |
+| `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Live Update (Now Bar), ab Android 17 `MetricStyle`, optional Samsungs Timerkarte |
+| `ClockAccessibilityService` | Optionale Bedienungshilfe: liest den Timer-Bildschirm der Samsung-Uhr-App, solange diese offen ist (dann gibt es keine Samsung-Benachrichtigung), und tippt dort auf Befehl der Watch auf Pause/Fortsetzen/Abbrechen |
 | `WearableConnectionListenerService` | Im Manifest angemeldet: empfängt `/timer/state` der Watch (auch bei beendetem App-Prozess) und Diagnoseberichte |
 
 ### `:wear` (`de.timersync.wear`)
@@ -170,6 +171,12 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
   Live Update. Samsung zeigt Live Updates fremder Apps in der Now Bar; auf One UI ist dafür
   derzeit unter Umständen die Entwickleroption „Live-Benachrichtigungen für alle Apps“ nötig.
   `setLocalOnly(true)` verhindert, dass die Benachrichtigung zur Watch gespiegelt wird.
+- **Handy, Android 17:** Zusätzlich `Notification.MetricStyle` (API 37, per Reflection, da gegen
+  API 35 kompiliert wird). Kritische Metrik ist die Restzeit (`TimeDifference.forTimer` bzw.
+  `forPausedTimer`), die das System groß und tickend in Benachrichtigung, Statusleisten-Chip,
+  Sperrbildschirm und Now Bar zeigt; dazu „Ende“ als fester Text. Mit `MetricStyle` entfällt
+  der kurze Text für den Chip, weil er sonst statt der Uhr erschiene. Schlägt die Reflection
+  fehl, bleibt die Benachrichtigung wie unter Android 16.
 - **Handy, Samsung-Timerkarte (experimentell, Standard aus):** Mit dem Schalter in den
   Einstellungen trägt die Benachrichtigung zusätzlich Samsungs private Extras
   `android.ongoingActivityNoti.*` (`style` = 1, `primaryInfo`/`secondaryInfo`,
@@ -187,6 +194,20 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
   `/timer/command` wie die Schaltflächen der App.
 - Beide Apps haben einen Schalter „… als Benachrichtigung / anzeigen“ (Preference
   `mirror_notification_enabled`, Standard an).
+
+**Smartphone, Samsung-Uhr-App geöffnet.** Solange die Uhr-App im Vordergrund ist, entfernt
+Samsung seine Timer-Benachrichtigungen. Ist die optionale Bedienungshilfe
+`ClockAccessibilityService` aktiv, wertet der Listener das Entfernen erst nach 1,5 s aus: Ist
+dann die Uhr-App vorn (`rootInActiveWindow`, nur auf Anfrage), gilt der Timer als
+„ausgeblendet“ und bleibt gespiegelt. Die Bedienungshilfe liest den Timer-Bildschirm
+(`ClockScreenParser`: größte Zeitanzeige, Pause/Fortsetzen, gewählter Reiter, keine
+Stoppuhr-Tasten) und meldet jede Änderung; bei genau einem ausgeblendeten Timer übernimmt der
+Listener Restzeit und Status (`remainingSource` = `clock_app_accessibility`). 00:00 gilt als Ende,
+ein leerer Timer-Reiter als Abbruch. Befehle der Watch werden dann als Tippen auf die sichtbare
+Schaltfläche ausgeführt. Ob die Uhr-App noch vorn ist, prüft der Listener nur, solange ein
+Timer ausgeblendet ist, alle 5 s; danach erscheinen Samsungs Benachrichtigungen wieder, und
+Timer ohne neue Benachrichtigung gelten nach 3 s als beendet. Ohne Bedienungshilfe gilt das
+Entfernen sofort als Ende (Verhalten bis 0.1.12).
 
 ### 3.5 Timerende und mehrere Timer
 

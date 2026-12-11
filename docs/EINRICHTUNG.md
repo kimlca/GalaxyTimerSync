@@ -48,6 +48,17 @@ Unter *Einstellungen* (ganz unten auf der Startseite) steht bei „Samsung-Timer
 grünes „Benachrichtigungszugriff aktiv“. Fehlt eine Berechtigung, zeigt die Startseite den Hinweis
 „Einrichtung unvollständig“.
 
+### Handy: Bedienungshilfe „Samsung-Uhr lesen“ (optional)
+
+Solange die Samsung-Uhr-App auf dem Handy offen ist, blendet Samsung seine
+Timer-Benachrichtigung aus. Ohne diese Bedienungshilfe verschwindet der Handy-Timer dann von der
+Watch. Mit ihr liest die App die Restzeit direkt aus der geöffneten Uhr-App.
+
+*Einstellungen* der App → „Samsung-Uhr-App lesen (optional)“ → *Bedienungshilfen öffnen* →
+*Installierte Apps* → „Galaxy Timer Sync – Samsung-Uhr lesen“ einschalten. Ist der Schalter
+ausgegraut: *App-Info* von Galaxy Timer Sync → Menü ⋮ → „Eingeschränkte Einstellungen
+zulassen“, dann erneut versuchen. Der Dienst erhält nur Ereignisse der Samsung-Uhr-App.
+
 ### Watch: Benachrichtigungszugriff (erforderlich)
 
 Wear OS bietet dafür oft keinen Einstellungsdialog. Per ADB:
