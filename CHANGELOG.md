@@ -27,6 +27,12 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   Adresse, sobald eine kurze Testverbindung zur Uhr klappt; sonst „Nicht gekoppelt“, „Uhr
   antwortet nicht“ oder „Keine Verbindung“. Antippen prüft erneut.
 
+- *Samsung-Timerkarte (experimentell):* Der Statusleisten-Chip bekommt einen einfarbigen grauen
+  Grund mit weißer Sanduhr statt durchsichtig. Die Now Bar zeigt die weiße Sanduhr statt des
+  bunten App-Symbols und die Aktionen als Symbol-Knöpfe (Pause/Fortsetzen), damit der Inhalt
+  nicht mehr links in einer halb leeren Leiste klebt. Die Aktionen der Benachrichtigung haben
+  eigene Symbole (Pause, Fortsetzen, Abbrechen).
+
 ### Behoben
 
 - *Uhr per WLAN einrichten:* Der Hinweis im Codefeld war abgeschnitten und weit gesperrt. Er heißt

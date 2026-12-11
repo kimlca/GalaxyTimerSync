@@ -186,7 +186,11 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
   Einstellungen trägt die Benachrichtigung zusätzlich Samsungs private Extras
   `android.ongoingActivityNoti.*` (`style` = 1, `primaryInfo`/`secondaryInfo`,
   `chipExpandedText`, Now-Bar-Varianten und `chronometerRemoteView`, ein RemoteViews-`Chronometer`
-  aus `layout/samsung_chronometer.xml` mit Tag `timersync_clock`). Sie fordern die Karte an, die
+  aus `layout/samsung_chronometer.xml` mit Tag `timersync_clock`; dazu `chipIcon` und
+  `chipBgColor` für einen einfarbigen Statusleisten-Chip, `nowbarIcon` für die weiße Sanduhr statt
+  des bunten App-Symbols und `actionType` = 0 / `actionPrimarySet` = 1 für Symbol-Knöpfe in der
+  Now Bar; im Manifest `com.samsung.android.support.ongoing_activity`). Die Schlüssel stammen aus
+  zurückentwickelten Samsung-Apps (Uhr, Health), nicht aus einer Samsung-Dokumentation. Sie fordern die Karte an, die
   Samsungs eigener Timer nutzt: große, laufende Restzeit. One UI wertet sie eventuell nur für
   von Samsung freigegebene Apps aus und nimmt die Benachrichtigung damit unter Umständen aus der
   Now Bar; deshalb ist es ein Schalter und nur auf Samsung-Handys sichtbar. Ein normales
