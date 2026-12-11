@@ -12,7 +12,7 @@ Erkennung, Steuerung oder Übertragung ändert, vollständig durchführen.
 - [ ] Watch: Benachrichtigungszugriff aktiv, Accessibility-Dienst aktiv
 - [ ] Geräte verbunden, Watch entsperrt
 - [ ] Alle Samsung-Timer beendet
-- [ ] Diagnose auf dem Handy gestartet (*Diagnose öffnen* → „Diagnose starten“); Status „Aufzeichnung läuft auf Handy und Watch“
+- [ ] Diagnose auf dem Handy gestartet (*Einstellungen* → *Diagnose öffnen* → „Diagnose starten“); Status „Aufzeichnung läuft auf Handy und Watch“
 
 Gerätemodelle, Android-/Wear-OS-Versionen und Versionen der Samsung-Apps notieren.
 
@@ -83,17 +83,28 @@ Benachrichtigungen sind in beiden Apps erlaubt, die Schalter stehen auf „an“
 Für den Bericht: Ob der Uhr-Timer in der Now Bar des Handys erschien, mit oder ohne
 Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 
-## G. Menüs und runder Bildschirm
+## G. Startseiten, Menüs und runder Bildschirm
 
 | Schritt | Aktion | Erwartet |
 |---|---|---|
-| G1 | Handy-App öffnen | Hauptmenü: Timer-Kurzstatus, *Berechtigungen* mit grünem Status für beide Einträge, Schalter, Updates, „Diagnose öffnen“; keine Rohdaten |
-| G2 | Handy: Benachrichtigungszugriff testweise entziehen, App wieder öffnen | „Samsung-Timer lesen“ zeigt den fehlenden Zugriff und führt per Tipp in die Einstellung |
-| G3 | Handy: „Diagnose öffnen“ | Statuskarten mit allen Details, Test-Steuerung, Diagnoseaufzeichnung; Zurück führt ins Hauptmenü |
-| G4 | Watch-App öffnen | Überschrift „Timer Sync“ vollständig lesbar, nichts am oberen oder unteren Rand abgeschnitten |
-| G5 | Watch: Liste mit Finger bzw. Lünette scrollen | Einträge werden am Rand kleiner statt abgeschnitten; Scroll-Anzeige am rechten Rand |
-| G6 | Watch: „Diagnose“ öffnen, nach rechts wischen | Diagnosebildschirm erscheint; Wischen führt zurück ins Hauptmenü |
-| G7 | Watch: Schalter „Handy-Timer anzeigen“ umschalten | Zustand bleibt nach erneutem Öffnen der App erhalten |
+| G1 | Watch-Timer läuft, Handy-App öffnen | Startseite wie die Timer-App: Name, große Restzeit, „Läuft · endet um …“, Pause und Abbrechen; „Einstellungen“ ganz unten |
+| G2 | Handy-Startseite: Pause, Fortsetzen, Abbrechen | Watch-Timer folgt; Knopf wechselt zwischen Pause und Fortsetzen; nach Abbrechen „Kein Timer auf der Uhr“ |
+| G3 | Handy: Benachrichtigungszugriff testweise entziehen, App öffnen | Startseite zeigt „Einrichtung unvollständig“; *Einstellungen* zeigt den fehlenden Zugriff und führt in die Einstellung |
+| G4 | Handy: *Einstellungen* → „Diagnose öffnen“ | Statuskarten, Test-Steuerung, Diagnoseaufzeichnung; Zurück führt in die Einstellungen |
+| G5 | Handy-Timer läuft: auf der Watch die Benachrichtigung bzw. den Now-Bar-Eintrag antippen | Watch-App öffnet die Timer-Übersicht mit großer Restzeit, Pause und Abbrechen |
+| G6 | Watch: Liste mit Finger bzw. Lünette scrollen | Nichts am Rand abgeschnitten; ganz unten „Einstellungen“ |
+| G7 | Watch: *Einstellungen* → „Diagnose“, zweimal nach rechts wischen | Diagnose erscheint; Wischen führt zurück in die Einstellungen und zur Timer-Übersicht |
+| G8 | Watch: Schalter „Handy-Timer anzeigen“ umschalten | Zustand bleibt nach erneutem Öffnen der App erhalten |
+
+## H. Timerende und Energie
+
+| Schritt | Aktion | Erwartet |
+|---|---|---|
+| H1 | Handy-Timer starten, dann **in der Samsung-Uhr-App des Handys** abbrechen | Spiegelung auf der Watch verschwindet innerhalb weniger Sekunden, ohne die Uhr-App erneut zu öffnen |
+| H2 | Handy-Timer starten, über die Samsung-Benachrichtigung des Handys abbrechen | wie H1 |
+| H3 | Handy-Timer bis zum Ende laufen lassen | Spiegelung verschwindet spätestens beim Klingeln |
+| H4 | Watch: Samsung-Timer-App 5 min offen lassen, Timer läuft | Handy zeigt durchgehend die richtige Restzeit; im Diagnosebericht keine sekündlichen Ereignisse |
+| H5 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 

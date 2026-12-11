@@ -164,7 +164,7 @@ class WearableConnectionListenerService : WearableListenerService() {
             .put("notificationListenerAccess", listenerEnabled)
             .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
             .put("accessibilityObserverSnapshot",
-                compactSnapshot(prefs.getString("accessibility_last_snapshot", null)) ?: JSONObject.NULL)
+                compactSnapshot(SamsungTimerAccessibilityService.latestSnapshot(this)) ?: JSONObject.NULL)
             .put("eventsDropped", DiagnosticLog.sessionDroppedCount(this))
             .put("watchSessionMatched", sessionMatched)
             .put("createdAtEpochMs", System.currentTimeMillis())

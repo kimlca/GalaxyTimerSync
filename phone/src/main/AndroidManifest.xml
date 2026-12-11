@@ -24,10 +24,15 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Einstellungen"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".DiagnosticsActivity"
             android:exported="false"
             android:label="Diagnose"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".SettingsActivity" />
 
         <!-- Receives the Watch's diagnostic report/status even while the app is closed. -->
         <service

@@ -103,4 +103,32 @@ object TimerCommandSender {
                 )
             }
     }
+
+    /** Feedback for a command shown at most this long after it was sent. */
+    private const val FEEDBACK_WINDOW_MS = 15_000L
+
+    /**
+     * Short line under the timer controls about the last command, or `null`
+     * when there is nothing to say. Success needs no text: the timer display
+     * itself changes. Only "on its way" and problems are reported.
+     */
+    fun feedback(context: Context, sender: Sender, nowEpochMs: Long): String? {
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        val sent = prefs.getString(sender.statusKey, null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        if (nowEpochMs - sent.optLong("time", 0L) !in 0L..FEEDBACK_WINDOW_MS) return null
+        val results = sender.resultKeys.mapNotNull { key ->
+            prefs.getString(key, null)?.let { runCatching { JSONObject(it).optString("status") }.getOrNull() }
+        }
+        return feedbackText(sent.optString("status"), results, sender)
+    }
+
+    /** Pure part of [feedback], unit-tested. */
+    fun feedbackText(sendStatus: String, resultStatuses: List<String>, sender: Sender): String? = when {
+        "no_state_change_observed" in resultStatuses -> "Keine Reaktion erkannt – bitte erneut versuchen"
+        sendStatus == "sending" -> "Wird gesendet …"
+        sendStatus == sender.noTargetStatus -> "${sender.target} nicht verbunden"
+        sendStatus == "send_failed" || sendStatus == "connection_lookup_failed" -> "Senden fehlgeschlagen"
+        else -> null
+    }
 }

@@ -4,6 +4,7 @@ import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.TimerStateLogic
 import de.timersync.common.SyncProtocol
+import de.timersync.common.TimerMirror
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -57,6 +58,8 @@ class TimerNotificationListener : NotificationListenerService() {
     private val remoteViewNotes = mutableListOf<String>()
     private var lastRemoteViewSummary = ""
     private var lastCaptureSummary = ""
+    /** Last timer view sent to the phone; unchanged states are not sent again. */
+    private var lastSentView: TimerMirror.View? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -279,8 +282,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val extras = n.extras
         val customDisplay = extras.get("customDisplayBundle") as? Bundle
         val nowBarData = customDisplay?.get("nowBarData") as? Bundle
-        val accessibilitySnapshot = getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
-            .getString("accessibility_last_snapshot", null)
+        val accessibilitySnapshot = SamsungTimerAccessibilityService.latestSnapshot(this)
             ?.let { runCatching { JSONObject(it) }.getOrNull() }
         val accessibilityTimerUi = accessibilitySnapshot?.optJSONObject("timerUi")
         val accessibilityCapturedAt = accessibilityTimerUi?.optLong("capturedAtEpochMs", 0L) ?: 0L
@@ -421,7 +423,13 @@ class TimerNotificationListener : NotificationListenerService() {
             lastCaptureSummary = captureSummary
             recordEvent("Timer-Benachrichtigung erfasst; $captureSummary")
         }
-        sendToPhone(SyncProtocol.PATH_TIMER_STATE, compactTimerStateForTransport(data))
+        // Energy: only send when the phone's display would change.
+        val compact = compactTimerStateForTransport(data)
+        val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), System.currentTimeMillis())
+        if (TimerMirror.needsUpdate(lastSentView, view)) {
+            lastSentView = view
+            sendToPhone(SyncProtocol.PATH_TIMER_STATE, compact)
+        }
         Log.d(tag, "Samsung Timer notification captured: $captureSummary")
     }
 
@@ -453,6 +461,7 @@ class TimerNotificationListener : NotificationListenerService() {
         lastCaptureSummary = ""
         lastRemoteViewSummary = ""
         recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
+        lastSentView = TimerMirror.View(TimerMirror.Kind.GONE)
         sendToPhone(SyncProtocol.PATH_TIMER_STATE, stopped)
     }
 

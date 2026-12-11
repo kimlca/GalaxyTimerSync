@@ -103,7 +103,8 @@ object WatchTimerNotification {
             .addAction(action(context, "cancel", "Abbrechen"))
 
         if (running) {
-            builder.setContentText("Läuft auf der Galaxy Watch")
+            val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
+            builder.setContentText("Galaxy Watch · endet um $end")
                 .setWhen(view.endEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)

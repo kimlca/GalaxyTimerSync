@@ -85,7 +85,8 @@ object PhoneTimerNotification {
         val nowElapsed = SystemClock.elapsedRealtime()
         val endElapsed = nowElapsed + view.remainingMs
         val timerPart = if (running) {
-            builder.setContentText("Läuft auf dem Handy")
+            val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
+            builder.setContentText("Handy · endet um $end")
                 .setWhen(view.endEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)

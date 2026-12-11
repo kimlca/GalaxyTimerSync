@@ -10,6 +10,35 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- **Startseite wie die Samsung-Timer-App** auf Handy und Watch: der Timer des anderen Geräts mit
+  Name, großer Restzeit, Endzeit, Pause/Fortsetzen und Abbrechen. Ein Tipp auf die
+  Benachrichtigung bzw. den Now-Bar-Eintrag öffnet genau diese Ansicht. Berechtigungen,
+  Schalter, Updates und Diagnose liegen unter „Einstellungen“ ganz unten; fehlt eine
+  Berechtigung, erscheint auf der Startseite der Hinweis „Einrichtung unvollständig“.
+- Kurze Rückmeldung unter den Steuerknöpfen, wenn ein Befehl unterwegs ist oder nicht ankommt.
+- Die Spiegel-Benachrichtigung nennt die Endzeit („endet um 14:32“).
+
+### Geändert
+
+- **Neues Symbol:** Sanduhr mit orangem Sand im bisherigen blauen Stil statt Stoppuhr; auch in
+  Statusleiste, Now Bar und als Designsymbol.
+- **Energie:** Handy und Watch senden den Timerzustand nur noch, wenn sich die Anzeige auf der
+  Gegenseite ändern würde, statt bei jeder Samsung-Aktualisierung. Der Accessibility-Dienst der
+  Watch wertet die sekündlichen Inhaltsänderungen der Timer-App höchstens alle 0,9 s aus, sendet
+  nicht mehr jede Sekunde ans Handy und schreibt seinen Schnappschuss nur bei Zustandsänderungen
+  oder alle 30 s asynchron. Die Watch-App prüft Berechtigungen nur beim Öffnen und bereitet
+  Diagnosedaten nur im Diagnose-Bildschirm auf.
+
+### Behoben
+
+- Wurde ein Handy-Timer in der Samsung-Uhr-App beendet, lief die Spiegelung auf der Watch weiter,
+  bis die Uhr-App erneut geöffnet wurde. Ursache: Eine übrig gebliebene Samsung-Benachrichtigung
+  ohne Timerdaten galt als „noch aktiver Timer“. Jetzt zählen nur Benachrichtigungen mit
+  Timerzustand; ist keine mehr da, meldet das Handy sofort „kein Timer“, auch beim Neustart des
+  Listeners.
+
 ## [0.1.11] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.11 aktualisieren: Die Spiegel-Benachrichtigung braucht die

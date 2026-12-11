@@ -1,6 +1,7 @@
 package de.timersync.phone
 
 import de.timersync.common.DiagnosticLog
+import de.timersync.common.TimerMirror
 import de.timersync.common.TimerStateLogic
 import de.timersync.common.SyncProtocol
 import android.app.Notification
@@ -32,6 +33,10 @@ class TimerNotificationListener : NotificationListenerService() {
     private var lastReportedWatchNodeIds: String? = null
     // Samsung updates its timer notification frequently; only log changes.
     private var lastCaptureSummary = ""
+    // Last timer view sent to the watch. Samsung reposts its notification often;
+    // states that would not change the watch display are not sent again, which
+    // saves the watch from waking up for every update.
+    private var lastSentView: TimerMirror.View? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -163,9 +168,11 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        val active = activeNotifications.orEmpty().filter { isTimerNotification(it) }
+        val active = activeTimerNotifications()
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
-        // Re-read notifications that are already active when the listener reconnects.
+        // Re-read notifications that are already active when the listener reconnects;
+        // without any, clear a mirror the watch may still show from before.
+        if (active.isEmpty()) publishNoTimer("Kein Handy-Timer aktiv beim Verbinden")
         active.forEach { onNotificationPosted(it) }
     }
 
@@ -183,8 +190,12 @@ class TimerNotificationListener : NotificationListenerService() {
             if (candidate) recordEvent("Uhr-/Timer-Benachrichtigung aus unbekanntem Paket: ${sbn.packageName}, ID=${sbn.id}")
             return
         }
-        // The group summary next to the timer notification carries no timer state.
-        if (!isTimerNotification(sbn)) return
+        // Group summaries, alarms or a ringing timer carry no timer state. If no
+        // timer notification is left, the timer has ended: tell the watch.
+        if (!isTimerNotification(sbn)) {
+            if (activeTimerNotifications().isEmpty()) publishNoTimer("Keine Timer-Benachrichtigung mehr aktiv (ID=${sbn.id})")
+            return
+        }
         val n = sbn.notification ?: return
         val actionLabels = mutableListOf<String>()
         val newActions = mutableMapOf<String, PendingIntent>()
@@ -277,7 +288,12 @@ class TimerNotificationListener : NotificationListenerService() {
         }.toString()
         getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
         verifyPendingCommandState(data)
-        sendToWatch(SyncProtocol.PATH_TIMER_STATE, compactTimerStateForTransport(data))
+        val compact = compactTimerStateForTransport(data)
+        val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), capturedAt)
+        if (TimerMirror.needsUpdate(lastSentView, view)) {
+            lastSentView = view
+            sendToWatch(SyncProtocol.PATH_TIMER_STATE, compact)
+        }
         val captureSummary = "ID=${sbn.id}; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
             "Status=$timerStatus; Restzeitquelle=$remainingSource"
         if (captureSummary != lastCaptureSummary) {
@@ -288,14 +304,23 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (!isTimerNotification(sbn)) return
-        recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
-        val remaining = activeNotifications.orEmpty()
-            .filter { it.key != sbn.key && isTimerNotification(it) }
+        if (!isTimerPackage(sbn.packageName)) return
+        val remaining = activeTimerNotifications().filter { it.key != sbn.key }
         if (remaining.isNotEmpty()) {
-            remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
+            if (isTimerNotification(sbn)) remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
             return
         }
+        publishNoTimer("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
+    }
+
+    private fun activeTimerNotifications(): List<StatusBarNotification> =
+        runCatching { activeNotifications.orEmpty().filter { isTimerNotification(it) } }.getOrDefault(emptyList())
+
+    /** No timer notification is left on the phone: remove the watch mirror (once). */
+    private fun publishNoTimer(reason: String) {
+        if (lastSentView?.kind == TimerMirror.Kind.GONE) return
+        lastSentView = TimerMirror.View(TimerMirror.Kind.GONE)
+        recordEvent(reason)
         actions.clear()
         actionsUpdatedAtEpochMs = 0L
         lastCaptureSummary = ""
@@ -518,9 +543,19 @@ class TimerNotificationListener : NotificationListenerService() {
     private fun isTimerNotification(sbn: StatusBarNotification): Boolean {
         if (!isTimerPackage(sbn.packageName)) return false
         val n = sbn.notification ?: return false
-        return !TimerStateLogic.isEmptyGroupSummary(
-            isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
-            actionCount = n.actions?.size ?: 0
+        if (TimerStateLogic.isEmptyGroupSummary(
+                isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0,
+                actionCount = n.actions?.size ?: 0
+            )
+        ) return false
+        val extras = n.extras ?: return false
+        val countdown = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) &&
+            extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false) && n.`when` > 0L
+        val secondaryInfo = extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty()
+        return TimerStateLogic.carriesTimerState(
+            actionLabels = n.actions?.mapNotNull { it.title?.toString() }.orEmpty(),
+            countdownChronometer = countdown,
+            readableRemainingMs = TimerStateLogic.parseRemainingDurationMs(secondaryInfo),
         )
     }
     private fun matches(command: String, label: String): Boolean =

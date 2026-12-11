@@ -44,7 +44,9 @@ Handyverbindung; das dauert spürbar länger.
 ### Handy: Benachrichtigungszugriff (erforderlich)
 
 App öffnen → „Benachrichtigungszugriff verwalten“ → **Galaxy Timer Sync** einschalten.
-Im Hauptmenü steht unter *Berechtigungen* danach bei „Samsung-Timer lesen“ ein grünes „Benachrichtigungszugriff aktiv“.
+Unter *Einstellungen* (ganz unten auf der Startseite) steht bei „Samsung-Timer lesen“ danach ein
+grünes „Benachrichtigungszugriff aktiv“. Fehlt eine Berechtigung, zeigt die Startseite den Hinweis
+„Einrichtung unvollständig“.
 
 ### Watch: Benachrichtigungszugriff (erforderlich)
 
@@ -55,7 +57,7 @@ adb shell cmd notification allow_listener de.timersync.phone/de.timersync.wear.T
 ```
 
 Der Paketname ist auf beiden Geräten `de.timersync.phone`; das ist Absicht (siehe
-[ARCHITEKTUR.md](ARCHITEKTUR.md#6-designentscheidungen)). Im Hauptmenü der Watch-App
+[ARCHITEKTUR.md](ARCHITEKTUR.md#6-designentscheidungen)). In den *Einstellungen* der Watch-App
 steht danach bei „Samsung-Timer lesen“ „✓ aktiv“. Solange die Freigabe fehlt, zeigt ein Tipp auf
 diesen Eintrag den Befehl direkt auf der Uhr an.
 
@@ -64,7 +66,7 @@ diesen Eintrag den Befehl direkt auf der Uhr an.
 Ohne ihn gibt es auf dem Handy keine verlässliche Watch-Restzeit, und Befehle an die Watch
 funktionieren nur, wenn Samsung passende Benachrichtigungsaktionen anbietet.
 
-In der Watch-App im Hauptmenü „Timer-Bedienung“ antippen und unter *Bedienungshilfen*
+In der Watch-App unter *Einstellungen* „Timer-Bedienung“ antippen und unter *Bedienungshilfen*
 **Galaxy Timer Sync – Samsung-Timer steuern** einschalten. Falls die Einstellung auf der Uhr fehlt:
 
 ```bash
