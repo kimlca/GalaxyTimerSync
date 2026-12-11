@@ -1,5 +1,12 @@
 package de.timersync.phone
 
+import de.timersync.common.PhoneRemainingTracker
+import android.widget.RemoteViews
+import android.widget.FrameLayout
+import android.widget.Chronometer
+import android.view.ViewGroup
+import android.view.View
+import android.os.SystemClock
 import de.timersync.common.DiagnosticLog
 import de.timersync.common.TimerMirror
 import de.timersync.common.TimerStateLogic
@@ -51,6 +58,7 @@ class TimerNotificationListener : NotificationListenerService() {
      * can run several timers at once; the watch shows one of them (the primary).
      */
     private val timers = LinkedHashMap<String, Captured>()
+    private val remainingTracker = PhoneRemainingTracker()
     private var primaryKey: String? = null
 
     override fun onCreate() {
@@ -182,6 +190,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val active = activeTimerNotifications()
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
         timers.clear()
+        remainingTracker.clear()
         primaryKey = null
         // Re-read notifications that are already active when the listener reconnects;
         // without any, clear a mirror the watch may still show from before.
@@ -227,18 +236,25 @@ class TimerNotificationListener : NotificationListenerService() {
         val capturedAt = System.currentTimeMillis()
         val secondaryInfo = extras.getCharSequence("android.ongoingActivityNoti.secondaryInfo")?.toString().orEmpty()
         val chronometerCountdownAvailable = showChronometer && countDown && chronometerBase > 0L
-        val remainingAtCapture = if (chronometerCountdownAvailable) {
-            TimerStateLogic.chronometerRemainingMs(chronometerBase, capturedAt)
-        } else {
-            TimerStateLogic.parseRemainingDurationMs(secondaryInfo)
-        }
-        val remainingSource = when {
-            chronometerCountdownAvailable -> "notification_chronometer"
-            remainingAtCapture >= 0L -> "samsung_secondary_info"
-            else -> "unavailable"
-        }
         // Samsung offers either Pause (timer running) or Resume (timer paused).
         val timerRunning = TimerStateLogic.runningStateFromActionLabels(actionLabels)
+        // Samsung's text "21 min, 10 s / 16:22" is the set duration and the end time,
+        // not the remaining time; PhoneRemainingTracker works it out (see there).
+        val chronometerRemaining = when {
+            chronometerCountdownAvailable -> TimerStateLogic.chronometerRemainingMs(chronometerBase, capturedAt)
+            timerRunning == true -> samsungChronometerRemainingMs(extras)
+            else -> -1L
+        }
+        val estimate = remainingTracker.estimate(
+            key = sbn.key,
+            running = timerRunning,
+            postTimeEpochMs = sbn.postTime,
+            nowEpochMs = capturedAt,
+            secondaryInfo = secondaryInfo,
+            chronometerRemainingMs = chronometerRemaining
+        )
+        val remainingAtCapture = estimate.remainingMs
+        val remainingSource = estimate.source
         val timerStatus = when (timerRunning) {
             true -> "running"
             false -> "paused"
@@ -313,6 +329,7 @@ class TimerNotificationListener : NotificationListenerService() {
      */
     private fun forgetTimer(key: String, reason: String) {
         val gone = timers.remove(key)
+        remainingTracker.forget(key)
         val now = System.currentTimeMillis()
         if (gone != null && TimerMirror.endedNaturally(gone.view, now)) {
             val label = gone.view.label.ifBlank { "ohne Namen" }
@@ -597,6 +614,50 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun isTimerPackage(name: String) = name in SyncProtocol.TIMER_PACKAGES
+
+    /**
+     * Remaining time of a running timer from a count-down Chronometer in Samsung's
+     * RemoteViews extras (e.g. `android.ongoingActivityNoti.chronometerRemoteView`),
+     * -1 if there is none. The result is checked against Samsung's end time by
+     * PhoneRemainingTracker, so a misread chronometer is not used.
+     */
+    private fun samsungChronometerRemainingMs(extras: Bundle): Long {
+        val views = mutableListOf<RemoteViews>()
+        fun collect(bundle: Bundle, depth: Int) {
+            for (key in bundle.keySet()) {
+                when (val value = runCatching { bundle.get(key) }.getOrNull()) {
+                    is RemoteViews -> views += value
+                    is Bundle -> if (depth < 2) collect(value, depth + 1)
+                }
+            }
+        }
+        collect(extras, 0)
+        for (remoteViews in views) {
+            val remaining = runCatching {
+                val root = remoteViews.apply(this, FrameLayout(this))
+                countdownRemainingMs(root)
+            }.getOrDefault(-1L)
+            if (remaining >= 0L) return remaining
+        }
+        return -1L
+    }
+
+    private fun countdownRemainingMs(view: View): Long {
+        if (view is Chronometer) {
+            val base = view.base
+            val countDown = android.os.Build.VERSION.SDK_INT >= 24 && view.isCountDown
+            view.stop()
+            val now = SystemClock.elapsedRealtime()
+            return if (countDown && base > now) base - now else -1L
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                val remaining = countdownRemainingMs(view.getChildAt(index))
+                if (remaining >= 0L) return remaining
+            }
+        }
+        return -1L
+    }
 
     private fun isTimerNotification(sbn: StatusBarNotification): Boolean {
         if (!isTimerPackage(sbn.packageName)) return false

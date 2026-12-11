@@ -91,9 +91,14 @@ sequenceDiagram
     O->>O: remote_state speichern, Anzeige aktualisieren
 ```
 
-**Smartphone.** Die Restzeit stammt aus einem Countdown-Chronometer der Benachrichtigung
-(`Notification.when` ist das Ziel als Wanduhrzeit) oder aus Samsungs Zusatztext
-`android.ongoingActivityNoti.secondaryInfo` (z. B. `24 Min. 47 Sek.`). Den Laufstatus leitet
+**Smartphone.** Samsungs Zusatztext `android.ongoingActivityNoti.secondaryInfo`
+(z. B. `21 min, 10 s / 16:22`) nennt die **eingestellte Dauer** und die Endzeit auf die Minute,
+nicht die Restzeit. `PhoneRemainingTracker` ermittelt die Restzeit deshalb in dieser Reihenfolge:
+aus einem Countdown-Chronometer (Standard-Chronometer der Benachrichtigung oder `Chronometer` in
+Samsungs RemoteViews), sonst aus dem Verlauf des Timers (Start mit voller Dauer; Pause:
+Endzeit minus Zeitpunkt der Pause; Fortsetzen: Zeitpunkt plus gemerkte Restzeit; Zeitpunkt ist
+jeweils `StatusBarNotification.postTime`). Läuft der Timer, wird das Ergebnis mit der Endzeit
+im Text verglichen; passt es nicht in diese Minute, gilt die Endzeit plus 30 s. Den Laufstatus leitet
 die App aus den angebotenen Aktionen ab: Pause vorhanden bedeutet „läuft“, Fortsetzen vorhanden
 bedeutet „pausiert“. Samsung Clock veröffentlicht weitere Benachrichtigungen ohne Timerzustand
 (Gruppenzusammenfassung, Wecker, klingelnder Timer). Als Timer zählt nur eine Benachrichtigung,

@@ -75,9 +75,10 @@ object TimerStateLogic {
         if (whenEpochMs <= 0L) -1L else (whenEpochMs - nowEpochMs).coerceAtLeast(0L)
 
     /**
-     * Parses Samsung's secondary info such as "24 Min. 47 Sek." or
-     * "1 Std. 5 Min. / 2 Std.". Only the part before a slash is used.
-     * Returns -1 when no positive duration can be read.
+     * Parses the duration in Samsung's secondary info such as "24 Min. 47 Sek." or
+     * "21 min, 10 s / 16:22". Only the part before a slash is used. On current
+     * One UI this is the timer's set duration, not its remaining time; see
+     * PhoneRemainingTracker. Returns -1 when no positive duration can be read.
      */
     fun parseRemainingDurationMs(value: String): Long {
         val durationText = value.substringBefore('/').trim()

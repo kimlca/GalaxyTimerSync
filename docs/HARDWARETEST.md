@@ -111,7 +111,8 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H9 | Handy-Timer 10 s vor dem Ende abbrechen | Keine Ablauf-Meldung auf der Watch |
 | H10 | Handy: zwei Timer starten (2 min und 1 min) | Watch zeigt den zuletzt gestarteten mit „+1 weiterer Timer“; Pause wirkt auf ihn; beim Ablauf jedes Timers eine Meldung auf der Watch |
 | H11 | Schalter „Bei Timerende benachrichtigen“ / „Timerende melden“ aus | Keine Ablauf-Meldung auf diesem Gerät |
-| H12 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+| H12 | Handy-Timer starten, nach 30 s auf der Watch pausieren, fortsetzen, nach weiteren 30 s erneut pausieren | Watch zeigt bei jeder Pause dieselbe Restzeit wie das Handy (±1 s), nicht die eingestellte Dauer |
+| H13 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 

@@ -10,6 +10,13 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Nach Pause auf der Watch zeigte sie für einen Handy-Timer immer wieder die eingestellte Dauer
+  (z. B. 21:10) statt der Restzeit. Ursache: Samsungs Text „21 min, 10 s / 16:22“ ist Dauer und
+  Endzeit, nicht die Restzeit. Das Handy berechnet die Restzeit jetzt aus Start, Pause und
+  Fortsetzen und prüft sie gegen die angezeigte Endzeit.
+
 ## [0.1.12] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.12 aktualisieren: Die Meldung bei Timerende und die Anzeige

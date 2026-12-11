@@ -72,7 +72,12 @@ auf dem anderen Gerät auf wenige Sekunden genau.
 | Wert | Gerät | Quelle |
 |---|---|---|
 | `notification_chronometer` | Phone | `Notification.when` eines Countdown-Chronometers |
-| `samsung_secondary_info` | Phone | Samsung-Text `android.ongoingActivityNoti.secondaryInfo` |
+| `started_with_duration` | Phone | Neuer Timer: eingestellte Dauer aus Samsungs Text ab dem ersten Posten |
+| `running_since_last_update` | Phone | Läuft weiter: bisherige Endzeit (plus hinzugefügte Zeit) |
+| `paused_from_running` | Phone | Pausiert: bisherige Endzeit minus Zeitpunkt der Pause |
+| `paused_unchanged` | Phone | Weiter pausiert: gemerkte Restzeit |
+| `resumed_after_pause` | Phone | Fortgesetzt: Zeitpunkt des Fortsetzens plus gemerkte Restzeit |
+| `samsung_end_time` | Phone | Endzeit aus Samsungs Text (`… / 16:22`), ±30 s |
 | `samsung_remoteviews_chronometer` | Watch | Basis des RemoteViews-Chronometers in `nowBarData` |
 | `accessibility_running_timer_layout` | Watch | Sichtbare Samsung-Timer-Oberfläche |
 | `unavailable` | beide | Keine Restzeit lesbar |
