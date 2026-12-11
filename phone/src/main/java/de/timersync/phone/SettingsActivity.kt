@@ -102,6 +102,23 @@ class SettingsActivity : Activity() {
             }
         }
         settings.addView(mirrorSwitch)
+        settings.addView(Switch(this).apply {
+            text = "Bei Timerende benachrichtigen"
+            textSize = 16f
+            setTextColor(PhoneUi.BRIGHT)
+            setPadding(0, dp(12), 0, 0)
+            isChecked = prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(SyncProtocol.PREF_END_ALERT, checked).apply()
+            }
+        })
+        settings.addView(TextView(this).apply {
+            text = "Meldet mit Ton, wenn ein Timer der Uhr abgelaufen ist. Ausgelöst wird das vom " +
+                "tatsächlichen Ende auf der Uhr, nicht von einer Rechnung auf dem Handy."
+            textSize = 12f
+            setTextColor(PhoneUi.MUTED)
+            setPadding(0, dp(6), 0, 0)
+        })
         if (WatchTimerNotification.isSamsung()) {
             settings.addView(Switch(this).apply {
                 text = "Samsung-Timerkarte (experimentell)"

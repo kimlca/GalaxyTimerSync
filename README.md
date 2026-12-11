@@ -23,6 +23,8 @@ pausieren, fortsetzen oder abbrechen.
 | Watch-Timer vom Handy pausieren / fortsetzen / abbrechen | umgesetzt, auf dem Gerät getestet (0.1.10) |
 | Handy-Timer von der Watch pausieren / fortsetzen / abbrechen | umgesetzt, auf dem Gerät getestet (0.1.10) |
 | Timer des anderen Geräts als eigene, live zählende Benachrichtigung mit Pause/Fortsetzen/Abbrechen (Handy: Android-16-Live-Update für die Now Bar; Watch: Ongoing Activity) | umgesetzt, Gerätetest ausstehend |
+| Meldung, wenn der Timer des anderen Geräts abläuft (ausgelöst vom echten Ende dort) | umgesetzt, Gerätetest ausstehend |
+| Mehrere gleichzeitige Timer auf dem Handy: einer wird gespiegelt, „+N weitere“, Ende jedes Timers gemeldet | umgesetzt, Gerätetest ausstehend |
 | Startseite wie die Timer-App (große Restzeit, Pause/Fortsetzen/Abbrechen), Einstellungen und Diagnose darunter; Watch-App für runde Displays | umgesetzt, Gerätetest ausstehend |
 | Sparsamer Betrieb: kein Polling, Senden nur bei Änderung, gedrosselte Accessibility-Auswertung | umgesetzt |
 | Gemeinsame Diagnoseaufzeichnung beider Geräte mit kompaktem Bericht | umgesetzt |

@@ -26,6 +26,9 @@ object SyncProtocol {
     const val PATH_TIMER_COMMAND_RESULT = "/timer/command/result"
     const val PATH_TIMER_COMMAND_STATE = "/timer/command/state"
 
+    /** A timer on the sending device reached zero (sent once, at the real end). */
+    const val PATH_TIMER_ENDED = "/timer/ended"
+
     // Joint diagnostic session.
     const val PATH_DIAGNOSTIC_CONTROL = "/diagnostics/control"
     const val PATH_DIAGNOSTIC_WATCH_STATUS = "/diagnostics/watch/status"
@@ -35,8 +38,14 @@ object SyncProtocol {
     /** Preference: show the other device's timer as a notification (default on). */
     const val PREF_MIRROR_NOTIFICATION = "mirror_notification_enabled"
 
+    /** Preference: alert when a timer of the other device has ended (default on). */
+    const val PREF_END_ALERT = "end_alert_enabled"
+
     /** Notification ID of the mirror notification (one timer at a time). */
     const val MIRROR_NOTIFICATION_ID = 2001
+
+    /** Notification ID of the "timer ended" alert. */
+    const val END_NOTIFICATION_ID = 2002
 
         /** GitHub releases queried by the in-app updater. */
     const val RELEASES_URL = "https://api.github.com/repos/kimlca/GalaxyTimerSync/releases?per_page=30"

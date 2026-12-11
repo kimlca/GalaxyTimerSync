@@ -183,7 +183,34 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
 - Beide Apps haben einen Schalter „… als Benachrichtigung / anzeigen“ (Preference
   `mirror_notification_enabled`, Standard an).
 
-### 3.5 Energieverbrauch
+### 3.5 Timerende und mehrere Timer
+
+**Timerende.** Das Gerät, auf dem der Samsung-Timer läuft, erkennt das Ende selbst und sendet
+`/timer/ended` (siehe [PROTOKOLL.md](PROTOKOLL.md)). Das andere Gerät rechnet das Ende nicht
+nach, sondern meldet es erst, wenn diese Nachricht kommt. So passt die Meldung zum echten
+Klingeln, auch nach Pause, „+1 min“ oder einem Abbruch kurz vor Schluss.
+
+| Absender | Auslöser |
+|---|---|
+| Handy | Die Benachrichtigung eines zuletzt laufenden Timers verschwindet oder verliert ihren Timerzustand (Klingel-Benachrichtigung), und seine Endzeit ist jetzt |
+| Watch | Die Samsung-Timer-App zeigt 00:00, oder die Timer-Benachrichtigung endet bzw. wird entfernt, und die Endzeit ist jetzt |
+
+Der Empfänger ersetzt die Spiegelung durch die Benachrichtigung „… abgelaufen“ (eigener Kanal
+mit hoher Wichtigkeit: Ton auf dem Handy, Vibration auf der Watch). Sie zählt ab dem Ende hoch
+und verschwindet beim Antippen, Wegwischen oder nach 5 min. Schalter „Bei Timerende
+benachrichtigen“ bzw. „Timerende melden“ (Preference `end_alert_enabled`, Standard an).
+Fehlt die Nachricht (keine Verbindung), gibt es keine Meldung; die Spiegelung verschwindet
+dann über ihr Sicherheits-Timeout.
+
+**Mehrere Timer.** Samsung Clock auf dem Handy kann mehrere Timer gleichzeitig laufen lassen,
+je mit eigener Benachrichtigung. Der Handy-Listener führt alle (`timers`, nach
+Benachrichtigungsschlüssel) und spiegelt einen Haupttimer: den zuletzt gestarteten, solange er
+existiert; sonst den laufenden mit dem frühesten Ende. Die Watch zeigt ihn mit dem Zusatz
+„+N weitere Timer“; Pause/Fortsetzen/Abbrechen wirken auf ihn. Das Ende wird für **jeden** Timer
+einzeln gemeldet, auch wenn er gerade nicht gespiegelt wird. Die Samsung-Timer-App der Watch
+zeigt einen Timer; sollte sie mehrere Benachrichtigungen haben, gilt die zuletzt gepostete.
+
+### 3.6 Energieverbrauch
 
 Die Watch darf durch die App möglichst keinen Mehrverbrauch haben. Deshalb gilt:
 

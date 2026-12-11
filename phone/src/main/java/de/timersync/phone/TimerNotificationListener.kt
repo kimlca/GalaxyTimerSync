@@ -38,6 +38,21 @@ class TimerNotificationListener : NotificationListenerService() {
     // saves the watch from waking up for every update.
     private var lastSentView: TimerMirror.View? = null
 
+    /** One Samsung Clock timer, as last read from its notification. */
+    private class Captured(
+        val data: String,
+        val view: TimerMirror.View,
+        val actions: Map<String, PendingIntent>,
+        val summary: String
+    )
+
+    /**
+     * Every timer notification currently shown, by notification key. Samsung Clock
+     * can run several timers at once; the watch shows one of them (the primary).
+     */
+    private val timers = LinkedHashMap<String, Captured>()
+    private var primaryKey: String? = null
+
     override fun onCreate() {
         super.onCreate()
         recordEvent("Listener-Service erstellt")
@@ -166,6 +181,8 @@ class TimerNotificationListener : NotificationListenerService() {
         super.onListenerConnected()
         val active = activeTimerNotifications()
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
+        timers.clear()
+        primaryKey = null
         // Re-read notifications that are already active when the listener reconnects;
         // without any, clear a mirror the watch may still show from before.
         if (active.isEmpty()) publishNoTimer("Kein Handy-Timer aktiv beim Verbinden")
@@ -189,7 +206,7 @@ class TimerNotificationListener : NotificationListenerService() {
         // Group summaries, alarms or a ringing timer carry no timer state. If no
         // timer notification is left, the timer has ended: tell the watch.
         if (!isTimerNotification(sbn)) {
-            if (activeTimerNotifications().isEmpty()) publishNoTimer("Keine Timer-Benachrichtigung mehr aktiv (ID=${sbn.id})")
+            forgetTimer(sbn.key, "Keine Timer-Benachrichtigung mehr aktiv (ID=${sbn.id})")
             return
         }
         val n = sbn.notification ?: return
@@ -201,14 +218,6 @@ class TimerNotificationListener : NotificationListenerService() {
                 newActions[label] = action.actionIntent
                 actionLabels += label
             }
-        }
-        if (newActions.isNotEmpty()) {
-            actions.clear()
-            actions.putAll(newActions)
-            actionsUpdatedAtEpochMs = System.currentTimeMillis()
-        } else if (System.currentTimeMillis() - actionsUpdatedAtEpochMs > 10 * 60 * 1000L) {
-            actions.clear()
-            actionsUpdatedAtEpochMs = 0L
         }
         val extras = n.extras
         val showChronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
@@ -282,31 +291,84 @@ class TimerNotificationListener : NotificationListenerService() {
             put("customDisplayBundle", customBundle?.let { bundleToJson(it) } ?: JSONObject())
             put("postedAt", System.currentTimeMillis())
         }.toString()
-        getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
-        verifyPendingCommandState(data)
-        val compact = compactTimerStateForTransport(data)
-        val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), capturedAt)
-        if (TimerMirror.needsUpdate(lastSentView, view)) {
-            lastSentView = view
-            sendToWatch(SyncProtocol.PATH_TIMER_STATE, compact)
-        }
         val captureSummary = "ID=${sbn.id}; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
             "Status=$timerStatus; Restzeitquelle=$remainingSource"
-        if (captureSummary != lastCaptureSummary) {
-            lastCaptureSummary = captureSummary
-            recordEvent("Timer-Benachrichtigung erfasst: $captureSummary")
-        }
         Log.d(tag, "Samsung Timer notification captured: $captureSummary")
+        val view = TimerMirror.evaluate(JSONObject(data), capturedAt)
+        // A timer not seen before was just started: show it on the watch.
+        if (!timers.containsKey(sbn.key)) primaryKey = sbn.key
+        timers[sbn.key] = Captured(data, view, newActions, captureSummary)
+        publishPrimary()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
-        val remaining = activeTimerNotifications().filter { it.key != sbn.key }
-        if (remaining.isNotEmpty()) {
-            if (isTimerNotification(sbn)) remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
+        forgetTimer(sbn.key, "Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
+    }
+
+    /**
+     * A timer notification is gone, or turned into one without timer state (e.g.
+     * Samsung's ringing notification). If the timer was running and its end time is
+     * now, it ran out: tell the watch, so it can alert at the real end.
+     */
+    private fun forgetTimer(key: String, reason: String) {
+        val gone = timers.remove(key)
+        val now = System.currentTimeMillis()
+        if (gone != null && TimerMirror.endedNaturally(gone.view, now)) {
+            val label = gone.view.label.ifBlank { "ohne Namen" }
+            recordEvent("Handy-Timer abgelaufen ($label): Ende an die Watch gemeldet")
+            sendToWatch(SyncProtocol.PATH_TIMER_ENDED, TimerMirror.endedPayload(gone.view, "phone", now))
+        }
+        if (key == primaryKey) primaryKey = null
+        if (timers.isNotEmpty()) {
+            publishPrimary()
             return
         }
-        publishNoTimer("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}, Key=${sbn.key}")
+        // Nothing tracked: re-read timers that may have been missed, otherwise no timer is left.
+        val active = activeTimerNotifications().filter { it.key != key }
+        if (active.isEmpty()) publishNoTimer(reason) else active.forEach { onNotificationPosted(it) }
+    }
+
+    /**
+     * Sends the primary timer to the watch: the one the user started last, as long as
+     * it exists (so pausing it does not switch the watch to another timer); otherwise
+     * the running one that ends first. The count of further timers goes along.
+     */
+    private fun publishPrimary() {
+        if (timers.isEmpty()) return
+        val key = primaryKey?.takeIf { timers.containsKey(it) }
+            ?: run {
+                val keys = timers.keys.toList()
+                val index = TimerMirror.primaryIndex(keys.map { timers.getValue(it).view })
+                if (index >= 0) keys[index] else keys.last()
+            }
+        primaryKey = key
+        val primary = timers.getValue(key)
+        val now = System.currentTimeMillis()
+        if (primary.actions.isNotEmpty()) {
+            actions.clear()
+            actions.putAll(primary.actions)
+            actionsUpdatedAtEpochMs = now
+        } else if (now - actionsUpdatedAtEpochMs > 10 * 60 * 1000L) {
+            actions.clear()
+            actionsUpdatedAtEpochMs = 0L
+        }
+        getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", primary.data).apply()
+        verifyPendingCommandState(primary.data)
+        val others = timers.size - 1
+        val compact = runCatching {
+            JSONObject(compactTimerStateForTransport(primary.data)).put("otherTimers", others).toString()
+        }.getOrElse { compactTimerStateForTransport(primary.data) }
+        val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), now)
+        if (TimerMirror.needsUpdate(lastSentView, view)) {
+            lastSentView = view
+            sendToWatch(SyncProtocol.PATH_TIMER_STATE, compact)
+        }
+        val summary = primary.summary + if (others > 0) "; weitere Timer=$others" else ""
+        if (summary != lastCaptureSummary) {
+            lastCaptureSummary = summary
+            recordEvent("Timer-Benachrichtigung erfasst: $summary")
+        }
     }
 
     private fun activeTimerNotifications(): List<StatusBarNotification> =

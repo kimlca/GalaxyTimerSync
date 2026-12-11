@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         val accessibilityEnabled: Boolean = false,
         val notificationsAllowed: Boolean = true,
         val mirrorEnabled: Boolean = true,
+        val endAlertEnabled: Boolean = true,
     ) {
         /** What the everyday features need: reading the timer and showing the mirror. */
         val complete: Boolean get() = listenerEnabled && notificationsAllowed
@@ -200,6 +201,10 @@ class MainActivity : ComponentActivity() {
                         TimerMirror.Kind.PAUSED -> "Pausiert"
                         TimerMirror.Kind.UNCHANGED -> "Restzeit unbekannt"
                         TimerMirror.Kind.GONE -> "Kein Timer auf dem Handy"
+                    } + when (view.others) {
+                        0 -> ""
+                        1 -> "\n+1 weiterer Timer auf dem Handy"
+                        else -> "\n+${view.others} weitere Timer auf dem Handy"
                     },
                     spec,
                 )
@@ -307,6 +312,16 @@ class MainActivity : ComponentActivity() {
                     transformation = SurfaceTransformation(spec),
                     label = { Text("Handy-Timer anzeigen", maxLines = 2) },
                     secondaryLabel = { Text("als Benachrichtigung", maxLines = 1) },
+                )
+            }
+            item {
+                SwitchButton(
+                    checked = s.endAlertEnabled,
+                    onCheckedChange = ::setEndAlertEnabled,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    label = { Text("Timerende melden", maxLines = 2) },
+                    secondaryLabel = { Text("vibriert bei Ablauf", maxLines = 1) },
                 )
             }
             item { SectionHeader("Updates", spec) }
@@ -538,6 +553,7 @@ class MainActivity : ComponentActivity() {
                 SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java),
             notificationsAllowed = notificationsAllowed(),
             mirrorEnabled = prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true),
+            endAlertEnabled = prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true),
         )
     }
 
@@ -657,6 +673,11 @@ class MainActivity : ComponentActivity() {
     private fun setMirrorEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, enabled).apply()
         PhoneTimerNotification.update(this, prefs.getString("remote_state", null))
+        refreshSetup()
+    }
+
+    private fun setEndAlertEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(SyncProtocol.PREF_END_ALERT, enabled).apply()
         refreshSetup()
     }
 

@@ -39,6 +39,8 @@ import de.timersync.common.R as CommonR
  */
 object WatchTimerNotification {
     private const val CHANNEL_ID = "watch_timer"
+    private const val END_CHANNEL_ID = "watch_timer_end"
+    private const val LAST_ENDED = "last_timer_ended"
 
     // Android 16 (API 36) extras, set directly because the app compiles against API 35.
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
@@ -90,6 +92,58 @@ object WatchTimerNotification {
                 shown = view
             }
         }
+    }
+
+
+    /**
+     * Alert that the watch's timer ran out. Sent by the watch when its Samsung timer
+     * actually ends, not computed here, so the alert matches the real end. Shown
+     * once per end; it goes away when tapped, swiped, or after five minutes.
+     */
+    fun showEnded(context: Context, rawEnded: String) {
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true)) return
+        if (TimerMirror.isSameEnd(prefs.getString(LAST_ENDED, null), rawEnded)) return
+        prefs.edit().putString(LAST_ENDED, rawEnded).apply()
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!canNotify(context)) return
+        val ended = runCatching { JSONObject(rawEnded) }.getOrNull() ?: return
+        val label = ended.optString("label")
+        val end = ended.optLong("endEpochMs", System.currentTimeMillis())
+        ensureEndChannel(manager)
+        // The countdown is over; the alert replaces it.
+        manager.cancel(SyncProtocol.MIRROR_NOTIFICATION_ID)
+        shown = null
+        val open = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(context, END_CHANNEL_ID)
+            .setSmallIcon(CommonR.drawable.ic_stat_timer)
+            .setContentTitle("Uhr-Timer abgelaufen")
+            .setContentText(if (label.isNotEmpty()) "$label · Galaxy Watch" else "Galaxy Watch")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setLocalOnly(true) // the watch rings itself
+            .setCategory(Notification.CATEGORY_REMINDER)
+            // Counts up from the end, like Samsung's ringing timer.
+            .setWhen(end)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setTimeoutAfter(5 * 60_000L)
+            .build()
+        manager.notify(SyncProtocol.END_NOTIFICATION_ID, notification)
+    }
+
+    private fun ensureEndChannel(manager: NotificationManager) {
+        if (manager.getNotificationChannel(END_CHANNEL_ID) != null) return
+        val channel = NotificationChannel(END_CHANNEL_ID, "Uhr-Timer abgelaufen", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Meldet, wenn ein Samsung-Timer der Galaxy Watch abgelaufen ist."
+            enableVibration(true)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
     }
 
     private fun canNotify(context: Context): Boolean =

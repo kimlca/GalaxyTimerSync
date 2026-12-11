@@ -19,6 +19,12 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   Berechtigung, erscheint auf der Startseite der Hinweis „Einrichtung unvollständig“.
 - Kurze Rückmeldung unter den Steuerknöpfen, wenn ein Befehl unterwegs ist oder nicht ankommt.
 - Die Spiegel-Benachrichtigung nennt die Endzeit („endet um 14:32“).
+- **Meldung bei Timerende:** Läuft ein Timer auf dem anderen Gerät ab, erscheint „Uhr-Timer
+  abgelaufen“ bzw. „Handy-Timer abgelaufen“ mit Ton (Handy) bzw. Vibration (Watch). Ausgelöst wird
+  sie vom echten Ende auf dem anderen Gerät, nicht von einer eigenen Rechnung. Abschaltbar unter
+  Einstellungen.
+- **Mehrere Handy-Timer:** Die Watch zeigt den zuletzt gestarteten (sonst den als Nächstes
+  endenden) und „+N weitere Timer“. Das Ende jedes Timers wird gemeldet.
 - **Samsung-Timerkarte (experimentell):** Schalter in den Handy-Einstellungen (nur auf
   Samsung-Handys, Standard aus). Fragt One UI nach der Karte der Samsung-Uhr-App mit großer,
   laufender Restzeit. Samsung zeigt sie eventuell nur für freigegebene Apps.

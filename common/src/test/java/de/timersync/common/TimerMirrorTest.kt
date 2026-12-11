@@ -2,6 +2,8 @@ package de.timersync.common
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimerMirrorTest {
@@ -87,5 +89,52 @@ class TimerMirrorTest {
         val watchUi = state("running", 10_000L)
             .put("accessibilityTimerUi", JSONObject().put("timerName", "Tee"))
         assertEquals("Tee", TimerMirror.evaluate(watchUi, now).label)
+    }
+
+    private fun running(endIn: Long, label: String = "") =
+        TimerMirror.View(TimerMirror.Kind.RUNNING, remainingMs = endIn, computedAtEpochMs = now, label = label)
+
+    @Test
+    fun timerGoneAtItsEndHasRunOut() {
+        val view = running(60_000L)
+        assertTrue(TimerMirror.endedNaturally(view, now + 60_000L))
+        assertTrue(TimerMirror.endedNaturally(view, now + 57_000L))
+        assertTrue(TimerMirror.endedNaturally(view, now + 90_000L))
+    }
+
+    @Test
+    fun timerGoneEarlyOrPausedWasCancelled() {
+        assertFalse(TimerMirror.endedNaturally(running(60_000L), now + 30_000L))
+        assertFalse(TimerMirror.endedNaturally(running(60_000L), now + 60_000L + 10 * 60_000L))
+        val paused = TimerMirror.View(TimerMirror.Kind.PAUSED, 60_000L, now)
+        assertFalse(TimerMirror.endedNaturally(paused, now + 60_000L))
+        assertFalse(TimerMirror.endedNaturally(null, now))
+    }
+
+    @Test
+    fun primaryTimerIsTheRunningOneEndingFirst() {
+        val paused = TimerMirror.View(TimerMirror.Kind.PAUSED, 5_000L, now)
+        val views = listOf(paused, running(120_000L), running(30_000L))
+        assertEquals(2, TimerMirror.primaryIndex(views))
+        assertEquals(0, TimerMirror.primaryIndex(listOf(paused)))
+        assertEquals(-1, TimerMirror.primaryIndex(listOf(TimerMirror.View(TimerMirror.Kind.GONE))))
+    }
+
+    @Test
+    fun countOfOtherTimersIsPartOfTheView() {
+        val state = state("running", 60_000L, running = true).put("otherTimers", 2)
+        val view = TimerMirror.evaluate(state, now)
+        assertEquals(2, view.others)
+        assertTrue(TimerMirror.needsUpdate(view.copy(others = 1), view))
+    }
+
+    @Test
+    fun repeatedEndIsRecognised() {
+        val first = TimerMirror.endedPayload(running(0L, "Pizza"), "watch", now)
+        val again = TimerMirror.endedPayload(running(2_000L, "Pizza"), "watch", now + 2_000L)
+        val other = TimerMirror.endedPayload(running(0L, "Tee"), "watch", now)
+        assertTrue(TimerMirror.isSameEnd(first, again))
+        assertFalse(TimerMirror.isSameEnd(first, other))
+        assertFalse(TimerMirror.isSameEnd(null, first))
     }
 }

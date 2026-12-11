@@ -29,7 +29,9 @@ object TimerMirror {
         val remainingMs: Long = -1L,
         val computedAtEpochMs: Long = 0L,
         /** Timer name from Samsung, empty if none is known. */
-        val label: String = ""
+        val label: String = "",
+        /** Further timers running or paused on the same device besides this one. */
+        val others: Int = 0
     ) {
         /** Wall-clock time at which a running timer reaches zero. */
         val endEpochMs: Long get() = computedAtEpochMs + remainingMs
@@ -59,8 +61,56 @@ object TimerMirror {
             kind = if (paused) Kind.PAUSED else Kind.RUNNING,
             remainingMs = remaining,
             computedAtEpochMs = nowEpochMs,
-            label = labelOf(state)
+            label = labelOf(state),
+            others = state.optInt("otherTimers", 0).coerceAtLeast(0)
         )
+    }
+
+    /**
+     * Which of several timers of one device to show: the running one that ends
+     * first, like Samsung's own Now Bar; without a running one, the first paused.
+     * Returns -1 if none of [views] is running or paused.
+     */
+    fun primaryIndex(views: List<View>): Int {
+        val running = views.withIndex().filter { it.value.kind == Kind.RUNNING }
+        if (running.isNotEmpty()) return running.minByOrNull { it.value.endEpochMs }!!.index
+        return views.indexOfFirst { it.kind == Kind.PAUSED }
+    }
+
+    /**
+     * Whether a timer last seen as [previous] and now gone has run out, rather
+     * than been cancelled: it was running and its end time is (about) now. The
+     * sending device decides this from its own clock, at the moment Samsung's
+     * countdown notification or screen ends, so the alert follows the real end.
+     */
+    fun endedNaturally(
+        previous: View?,
+        nowEpochMs: Long,
+        earlyToleranceMs: Long = 5_000L,
+        lateToleranceMs: Long = 180_000L
+    ): Boolean {
+        if (previous == null || previous.kind != Kind.RUNNING) return false
+        val end = previous.endEpochMs
+        return nowEpochMs >= end - earlyToleranceMs && nowEpochMs <= end + lateToleranceMs
+    }
+
+    /** Payload of [SyncProtocol.PATH_TIMER_ENDED]. */
+    fun endedPayload(previous: View, source: String, nowEpochMs: Long): String = JSONObject()
+        .put("source", source)
+        .put("label", previous.label)
+        .put("endEpochMs", previous.endEpochMs)
+        .put("detectedAtEpochMs", nowEpochMs)
+        .toString()
+
+    /**
+     * Whether an ended message repeats one already shown (the watch can report
+     * the same end from its notification and from the timer screen).
+     */
+    fun isSameEnd(previousPayload: String?, payload: String, toleranceMs: Long = 10_000L): Boolean {
+        val a = previousPayload?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return false
+        val b = runCatching { JSONObject(payload) }.getOrNull() ?: return false
+        return a.optString("label") == b.optString("label") &&
+            kotlin.math.abs(a.optLong("endEpochMs") - b.optLong("endEpochMs")) <= toleranceMs
     }
 
     /**
@@ -69,7 +119,9 @@ object TimerMirror {
      * devices; reposting for them would only make the countdown jitter.
      */
     fun needsUpdate(previous: View?, next: View, toleranceMs: Long = 1_500L): Boolean {
-        if (previous == null || previous.kind != next.kind || previous.label != next.label) return true
+        if (previous == null || previous.kind != next.kind || previous.label != next.label ||
+            previous.others != next.others
+        ) return true
         return when (next.kind) {
             Kind.RUNNING -> kotlin.math.abs(previous.endEpochMs - next.endEpochMs) > toleranceMs
             Kind.PAUSED -> previous.remainingMs / 1_000L != next.remainingMs / 1_000L

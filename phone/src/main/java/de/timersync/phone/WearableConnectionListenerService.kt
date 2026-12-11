@@ -56,6 +56,10 @@ class WearableConnectionListenerService : WearableListenerService() {
                 getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit().putString("remote_state", raw).apply()
                 WatchTimerNotification.update(this, raw)
             }
+            SyncProtocol.PATH_TIMER_ENDED -> {
+                DiagnosticLog.record(this, "phone", "Watch meldet: Timer abgelaufen")
+                WatchTimerNotification.showEnded(this, raw)
+            }
         }
     }
 

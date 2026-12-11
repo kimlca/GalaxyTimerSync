@@ -28,6 +28,7 @@ import de.timersync.common.R as CommonR
  */
 object PhoneTimerNotification {
     private const val CHANNEL_ID = "phone_timer"
+    private const val END_CHANNEL_ID = "phone_timer_end"
 
     /** What is currently shown; the listener service lives as long as the process. */
     @Volatile
@@ -86,7 +87,7 @@ object PhoneTimerNotification {
         val endElapsed = nowElapsed + view.remainingMs
         val timerPart = if (running) {
             val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
-            builder.setContentText("Handy · endet um $end")
+            builder.setContentText("Handy · endet um $end" + othersText(view))
                 .setWhen(view.endEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
@@ -94,7 +95,7 @@ object PhoneTimerNotification {
                 .setTimeoutAfter(view.remainingMs + 5_000L)
             Status.TimerPart(endElapsed)
         } else {
-            builder.setContentText("Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}")
+            builder.setContentText("Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}" + othersText(view))
                 .setShowWhen(false)
             Status.TimerPart(endElapsed, nowElapsed)
         }
@@ -111,6 +112,71 @@ object PhoneTimerNotification {
             .apply(context)
         manager.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, builder.build())
         return true
+    }
+
+
+    /**
+     * Alert that the phone's timer ran out. Sent by the phone when its Samsung timer
+     * actually ends, not computed here, so the alert matches the real end. Shown
+     * once per end; it goes away when tapped, swiped, or after five minutes.
+     */
+    fun showEnded(context: Context, rawEnded: String) {
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true)) return
+        if (TimerMirror.isSameEnd(prefs.getString(LAST_ENDED, null), rawEnded)) return
+        prefs.edit().putString(LAST_ENDED, rawEnded).apply()
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val ended = runCatching { JSONObject(rawEnded) }.getOrNull() ?: return
+        val label = ended.optString("label")
+        val end = ended.optLong("endEpochMs", System.currentTimeMillis())
+        val manager = NotificationManagerCompat.from(context)
+        ensureEndChannel(context)
+        // The countdown is over; the alert replaces it.
+        manager.cancel(SyncProtocol.MIRROR_NOTIFICATION_ID)
+        shown = null
+        val open = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, END_CHANNEL_ID)
+            .setSmallIcon(CommonR.drawable.ic_stat_timer)
+            .setContentTitle("Handy-Timer abgelaufen")
+            .setContentText(if (label.isNotEmpty()) "$label · Handy" else "Handy")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setLocalOnly(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            // Counts up from the end, like Samsung's ringing timer.
+            .setWhen(end)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setTimeoutAfter(5 * 60_000L)
+            .build()
+        manager.notify(SyncProtocol.END_NOTIFICATION_ID, notification)
+    }
+
+    private const val LAST_ENDED = "last_timer_ended"
+
+    private fun othersText(view: TimerMirror.View): String = when (view.others) {
+        0 -> ""
+        1 -> " · +1 weiterer Timer"
+        else -> " · +${view.others} weitere Timer"
+    }
+
+    private fun ensureEndChannel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(END_CHANNEL_ID) != null) return
+        val channel = NotificationChannel(END_CHANNEL_ID, "Handy-Timer abgelaufen", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Meldet, wenn ein Samsung-Timer des Handys abgelaufen ist."
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 400)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
     }
 
     private fun ensureChannel(context: Context) {

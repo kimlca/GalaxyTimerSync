@@ -59,6 +59,10 @@ class WearableConnectionListenerService : WearableListenerService() {
             SyncProtocol.PATH_DIAGNOSTIC_CONTROL -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
             SyncProtocol.PATH_DIAGNOSTIC_WATCH_ACK -> receiveReportAck(raw)
             SyncProtocol.PATH_TIMER_STATE -> receivePhoneTimerState(raw)
+            SyncProtocol.PATH_TIMER_ENDED -> {
+                DiagnosticLog.record(this, "watch", "Handy meldet: Timer abgelaufen")
+                PhoneTimerNotification.showEnded(this, raw)
+            }
         }
     }
 

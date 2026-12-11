@@ -418,6 +418,10 @@ class TimerNotificationListener : NotificationListenerService() {
         val compact = compactTimerStateForTransport(data)
         val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), System.currentTimeMillis())
         if (TimerMirror.needsUpdate(lastSentView, view)) {
+            val previous = lastSentView
+            if (view.kind == TimerMirror.Kind.GONE && TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
+                TimerEndSignal.send(this, previous!!, "notification")
+            }
             lastSentView = view
             sendToPhone(SyncProtocol.PATH_TIMER_STATE, compact)
         }
@@ -426,6 +430,12 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
+        // Samsung ends the countdown notification when the timer runs out.
+        lastSentView?.let { previous ->
+            if (TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
+                TimerEndSignal.send(this, previous, "notification_removed")
+            }
+        }
         val remaining = activeNotifications.orEmpty()
             .filter { it.key != sbn.key && isTimerPackage(it.packageName) }
         if (remaining.isNotEmpty()) {

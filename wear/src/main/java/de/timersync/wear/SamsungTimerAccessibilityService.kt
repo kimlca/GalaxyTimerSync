@@ -696,6 +696,11 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         // moved by more than the tolerance (e.g. +1 min, or a pause/resume).
         val view = TimerMirror.evaluate(state, capturedAt)
         if (!TimerMirror.needsUpdate(lastSentView, view)) return
+        // The timer screen shows 00:00: the timer ran out right now.
+        val previous = lastSentView
+        if (view.kind == TimerMirror.Kind.GONE && TimerMirror.endedNaturally(previous, capturedAt)) {
+            TimerEndSignal.send(this, previous!!, "timer_screen")
+        }
         lastSentView = view
         val serialized = state.toString()
         getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE).edit()
