@@ -10,6 +10,41 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.14] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.14 aktualisieren. Die Watch geht jetzt auch ohne Computer:
+> Handy-App → *Einstellungen → Uhr per WLAN einrichten*.
+
+### Hinzugefügt
+
+- **Uhr per WLAN einrichten, ohne Computer:** *Einstellungen → Uhr-App*. Die Handy-App findet
+  die Uhr über „Debugging über WLAN“ selbst im WLAN (mDNS, wie `adb pair`); nur der
+  sechsstellige Kopplungscode wird eingegeben. „Alles einrichten“ installiert die neueste
+  Watch-App und setzt Benachrichtigungszugriff, Bedienungshilfe und Akku-Ausnahme auf der Uhr.
+  Die Kopplung bleibt für spätere Updates gespeichert. Eigene Implementierung von Kopplung
+  (SPAKE2, TLS 1.3) und ADB-Protokoll, keine zusätzliche Bibliothek.
+
+### Behoben
+
+- „Nicht pausieren, wenn ungenutzt“ meldete fälschlich „An“, obwohl Android die App gar nicht
+  pausiert: Ab Android 13 sind Apps mit Benachrichtigungszugriff oder Bedienungshilfe davon
+  ausgenommen, und der Schalter in der App-Info ist ausgegraut. Die App erkennt das jetzt und
+  zeigt „Geschützt“; die Startseite verlangt dafür keine Einrichtung mehr.
+- Watch: Der Fortschrittsbalken beim Update blieb leer, obwohl die Prozentangabe weiterlief.
+- Watch: Akku „eingeschränkt · tippen“ führte nirgendwohin, und „Pausieren, wenn ungenutzt“
+  öffnete eine App-Info ohne diese Einstellung. Wear OS hat beide Einstellungen nicht. Die Watch
+  zeigt den Akku jetzt nur als Hinweis (dort nicht nötig) und verlangt ihn nicht mehr für
+  „Hintergrund absichern“.
+- Nach Abbrechen meldete die Steuerung manchmal „Keine Reaktion erkannt – bitte erneut versuchen“,
+  obwohl der Timer weg war: Bestätigt wurde nur, wenn danach gar keine Timer-Benachrichtigung
+  mehr übrig war. Blieb Samsungs Klingel-Meldung oder ein zweiter Timer, lief die Prüfung ab.
+  Jetzt bestätigt jede nach Abbrechen entfernte Timer-Benachrichtigung den Befehl.
+
+### Geändert
+
+- Watch: Die Startseite zeigt „Einrichtung prüfen“ nur noch bei fehlender Berechtigung. Hinweise
+  zum Hintergrund stehen nur in den Einstellungen.
+
 ## [0.1.13] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.13 aktualisieren (neuer Befehl „Beenden“). Optional auf dem
@@ -220,7 +255,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...HEAD
+[0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.10...v0.1.11

@@ -191,6 +191,21 @@ class SettingsActivity : Activity() {
         })
         root.addView(settings, matchWrap())
 
+        // Watch app: install and set up over Wireless debugging, no computer needed.
+        root.addView(sectionTitle("UHR-APP"))
+        root.addView(card().apply {
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Watch-App ohne Computer installieren und auf der Uhr Benachrichtigungszugriff, " +
+                    "Bedienungshilfe und Akku freigeben. Die Uhr wird im WLAN automatisch gefunden; " +
+                    "du gibst nur den Kopplungscode ein."
+                textSize = 12f
+                setTextColor(PhoneUi.MUTED)
+            })
+            addView(actionButton("Uhr per WLAN einrichten") {
+                startActivity(Intent(this@SettingsActivity, WatchSetupActivity::class.java))
+            })
+        }, matchWrap())
+
         // Updates.
         root.addView(sectionTitle("UPDATES"))
         val updates = card()
@@ -251,7 +266,12 @@ class SettingsActivity : Activity() {
         pauseRow.view.visibility = if (pauseExempt == null) View.GONE else View.VISIBLE
         pauseRow.show(
             pauseExempt != false,
-            "Aus: Android pausiert die App nicht",
+            if (BackgroundHealth.isPausingExemptBySystem(this)) {
+                "Geschützt: Android pausiert Apps mit Benachrichtigungszugriff nie. " +
+                    "Darum ist der Schalter „App verwalten, wenn ungenutzt“ ausgegraut."
+            } else {
+                "Aus: Android pausiert die App nicht"
+            },
             "An: Android kann die App nach längerer Nichtnutzung pausieren. „App-Aktivität pausieren“ ausschalten"
         )
         notificationRow.show(

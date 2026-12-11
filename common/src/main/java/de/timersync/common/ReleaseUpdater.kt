@@ -141,6 +141,19 @@ object ReleaseUpdater {
         }
     }
 
+    /**
+     * Downloads the newest release asset `<assetPrefix>-*.apk` to [target] without
+     * installing it (the phone fetches the watch app this way). Blocking.
+     *
+     * @return the release tag, e.g. `v0.1.14`.
+     */
+    fun downloadNewest(assetPrefix: String, target: File, onProgress: (DownloadProgress) -> Unit): String {
+        val asset = findNewestAsset(null, assetPrefix)
+            ?: throw IllegalStateException("Kein passendes APK-Release gefunden.")
+        download(null, asset.downloadUrl, target, onProgress)
+        return asset.tag
+    }
+
     private fun open(network: Network?, url: String): HttpURLConnection =
         (if (network != null) network.openConnection(URL(url)) else URL(url).openConnection()) as HttpURLConnection
 

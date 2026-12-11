@@ -117,11 +117,23 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H15 | Wie H14, aber in der offenen Uhr-App abbrechen | Watch-Spiegelung verschwindet, keine Ablauf-Meldung |
 | H16 | Wie H14, Timer bei offener Uhr-App ablaufen lassen | Watch meldet „Handy-Timer abgelaufen“ |
 | H17 | Uhr-App offen, auf der Watch Pause drücken | Handy-Timer pausiert (Tippen in der App) |
-| H18 | Beide Apps: *Hintergrund* zeigt Akku „nicht eingeschränkt“ und „Pausieren, wenn ungenutzt: aus“ (bzw. Zeile fehlt) | Startseite ohne „Einrichtung unvollständig“ / „Hintergrund absichern“ |
+| H18 | Handy: *Hintergrund* zeigt Akku „nicht eingeschränkt“; Watch: Akku nur als Hinweis „Standard …“, nichts orange. Beide: „Pausieren, wenn ungenutzt: aus“ bzw. „Geschützt“/„aus (vom System)“ (bzw. Zeile fehlt) | Handy-Startseite ohne Hinweis; Watch-Startseite ohne „Einrichtung prüfen“ |
 | H19 | Beide Apps 3 Tage nicht öffnen, dann einen Timer auf dem Handy und einen auf der Watch starten | Spiegelung erscheint jeweils, ohne eine App zu öffnen; Diagnosebericht zeigt `connected` |
 | H20 | Watch-Timer (1 min) ablaufen lassen, auf dem Handy in „Uhr-Timer abgelaufen“ **Beenden** | Uhr hört auf zu klingeln, Meldung auf dem Handy verschwindet. Sonst: Meldung zeigt „Beenden hat nicht geklappt“, Diagnosebericht kopieren (enthält die gefundenen Schaltflächen) |
 | H21 | Watch-Timer ablaufen lassen, auf der Uhr stoppen | Meldung auf dem Handy verschwindet |
 | H22 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+
+## I. Uhr per WLAN einrichten
+
+| # | Schritt | Erwartung |
+|---|---|---|
+| I1 | Uhr: Debugging über WLAN an, „Neues Gerät koppeln“ offen. Handy: *Einstellungen → Uhr per WLAN einrichten* | Innerhalb weniger Sekunden „Kopplungsmodus gefunden: <IP>:<Port>“, ohne Eingabe von IP oder Port |
+| I2 | Code von der Uhr eingeben | Nach der sechsten Ziffer „Gekoppelt“; die Uhr listet „GalaxyTimerSync@…“ unter den gekoppelten Geräten |
+| I3 | Falschen Code eingeben | „Code falsch oder abgelaufen“, keine Kopplung |
+| I4 | Alles einrichten | Download mit Fortschritt, „✓ Watch-App … installiert“ (bzw. „schon aktuell“), drei ✓ für die Berechtigungen; Watch-App zeigt danach alle Berechtigungen grün |
+| I5 | Später erneut: nur Debugging über WLAN an, Alles einrichten | Verbindet ohne Code |
+| I6 | Kopplung auf der Uhr entfernen, Alles einrichten | „Die Uhr kennt dieses Handy noch nicht …“ |
+| I7 | Handy hat selbst Debugging über WLAN an | Das Handy erscheint nicht als Ziel |
 
 ## Ergebnis festhalten
 

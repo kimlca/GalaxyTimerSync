@@ -5,8 +5,8 @@
 - Samsung-Smartphone mit Samsung Clock, Android 8.0 oder neuer
 - Galaxy Watch mit Wear OS 3 oder neuer und der Samsung-Timer-App
 - Handy und Watch gekoppelt (Galaxy Wearable) und verbunden
-- Für die Erstinstallation auf der Watch: ein Rechner mit
-  [ADB](https://developer.android.com/tools/adb) (Android SDK Platform Tools)
+- Für die Erstinstallation auf der Watch: Handy ab Android 10 im selben WLAN wie die Uhr
+  (ohne Computer), oder ein Rechner mit [ADB](https://developer.android.com/tools/adb)
 
 ## 1. Apps installieren
 
@@ -23,14 +23,39 @@ Beide APKs stammen aus demselben [GitHub-Release](https://github.com/kimlca/Gala
 **Handy:** APK herunterladen und öffnen; Android fragt nach der Erlaubnis, Apps aus dieser
 Quelle zu installieren.
 
-**Watch:** Auf der Watch *Einstellungen → Info zur Uhr → Software* siebenmal auf die
-Softwareversion tippen, dann unter *Entwickleroptionen* „ADB-Debugging“ und „Debuggen über
-WLAN“ einschalten. Danach vom Rechner aus:
+**Watch, ohne Computer (empfohlen):** Die Handy-App installiert die Watch-App über „Debugging
+über WLAN“ der Uhr und setzt dabei gleich alle Berechtigungen auf der Uhr.
+
+1. Uhr und Handy ins selbe WLAN; auf der Uhr WLAN einschalten.
+2. Auf der Uhr *Einstellungen → Info zur Uhr → Software* siebenmal auf die Softwareversion
+   tippen (Entwickleroptionen, nur einmal nötig). Dann unter *Entwickleroptionen*
+   „ADB-Debugging“ und „Debugging über WLAN“ einschalten und darin „Neues Gerät koppeln“
+   öffnen.
+3. Handy-App → *Einstellungen → Uhr-App → Uhr per WLAN einrichten*. Die App findet die Uhr im
+   WLAN selbst (Adresse und Kopplungsport). Nur den **sechsstelligen Code** von der Uhr
+   eingeben; nach der sechsten Ziffer koppelt sie automatisch.
+4. **Alles einrichten** tippen: lädt die neueste Watch-App aus dem Release, installiert sie
+   und setzt Benachrichtigungszugriff, Bedienungshilfe „Timer-Bedienung“ und die
+   Akku-Ausnahme. Das Protokoll unten zeigt jeden Schritt mit ✓ oder ✗.
+5. Danach auf der Uhr „Debugging über WLAN“ wieder **ausschalten**; das spart Akku.
+
+Die Kopplung bleibt gespeichert. Für ein späteres Update reicht „Debugging über WLAN“ an und
+**Alles einrichten** (oder „Nur Watch-App installieren“), ohne neuen Code. Die Uhr zeigt das
+Handy unter den gekoppelten Geräten als „GalaxyTimerSync@<Handymodell>“; dort lässt es sich
+auch wieder entfernen.
+
+Wie das funktioniert: adbd auf der Uhr kündigt „Debugging über WLAN“ per mDNS/DNS-SD im WLAN an,
+den Kopplungsdienst `_adb-tls-pairing._tcp` aber nur, solange „Neues Gerät koppeln“ offen ist,
+und den Verbindungsdienst `_adb-tls-connect._tcp`, solange Debugging über WLAN an ist. Dasselbe
+nutzt `adb pair` bzw. `adb mdns services` auf dem Computer (siehe
+[ARCHITEKTUR.md](ARCHITEKTUR.md#37-uhr-per-wlan-einrichten-adb)).
+
+**Watch, mit Computer:** Entwickleroptionen wie oben einschalten, dann:
 
 ```bash
 adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
 adb connect <IP>:<Port>
-adb install watch-0.1.13.apk
+adb install watch-0.1.14.apk
 ```
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android
@@ -61,7 +86,8 @@ zulassen“, dann erneut versuchen. Der Dienst erhält nur Ereignisse der Samsun
 
 ### Watch: Benachrichtigungszugriff (erforderlich)
 
-Wear OS bietet dafür oft keinen Einstellungsdialog. Per ADB:
+Wurde die Uhr über *Uhr per WLAN einrichten* eingerichtet, ist das schon erledigt (ebenso die
+Bedienungshilfe unten). Wear OS bietet dafür oft keinen Einstellungsdialog. Per ADB:
 
 ```bash
 adb shell cmd notification allow_listener de.timersync.phone/de.timersync.wear.TimerNotificationListener
@@ -116,17 +142,26 @@ Nachrichten des anderen Geräts wecken sie. One UI legt Apps, die man länger ni
 automatisch schlafen („Inaktive Apps“, „Apps im Tiefschlaf“); der Benachrichtigungszugriff zählt
 dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App gespiegelt wird:
 
-- **Akku „Nicht eingeschränkt“:** In beiden Apps unter *Einstellungen → Hintergrund* bzw.
-  *Hintergrund → Akku* antippen und bestätigen. Alternativ *Einstellungen → Apps → Galaxy Timer
-  Sync → Akku → Nicht eingeschränkt*.
+- **Akku „Nicht eingeschränkt“ (nur Handy):** In der Handy-App unter *Einstellungen →
+  Hintergrund* antippen und bestätigen. Alternativ *Einstellungen → Apps → Galaxy Timer Sync →
+  Akku → Nicht eingeschränkt*. Wear OS hat dafür keine Einstellung, und die Watch braucht sie
+  nicht: Android bindet den Benachrichtigungszugriff selbst, und Google Play-Dienste wecken die
+  App für Nachrichten vom Handy. Die Watch-App zeigt den Akku deshalb nur als Information.
+  (Wer es trotzdem will: `adb shell dumpsys deviceidle whitelist +de.timersync.phone` auf der
+  Uhr.)
 - **Handy zusätzlich:** *Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → Apps, die nie
   in den Standby-Modus versetzt werden* → Galaxy Timer Sync hinzufügen. Diese Liste kann die App
   nicht selbst prüfen.
 - **„App-Aktivität pausieren, wenn nicht verwendet“ aus:** Android pausiert sonst Apps, die
-  Monate nicht geöffnet wurden. Die Zeile „Nicht pausieren, wenn ungenutzt“ bzw. „Pausieren, wenn
-  ungenutzt“ führt in die Einstellung.
+  Monate nicht geöffnet wurden. Ab Android 13 ist das meist schon erledigt: Apps mit
+  Benachrichtigungszugriff pausiert Android nie. Der Schalter (bei Samsung „App verwalten, wenn
+  ungenutzt“) ist dann ausgegraut und aus, und die App zeigt „Geschützt“ bzw. „aus (vom System)“.
+  Sonst führt die Zeile „Nicht pausieren, wenn ungenutzt“ auf dem Handy in die Einstellung. Auf der
+  Uhr gibt es keinen solchen Schalter; dort schützt allein der Benachrichtigungszugriff.
 
-Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. „Hintergrund absichern“.
+Fehlt etwas davon, weist die Startseite des Handys darauf hin. Die Watch zeigt auf der Startseite
+nur fehlende Berechtigungen („Einrichtung prüfen“); die Hintergrund-Hinweise stehen dort nur unter
+*Einstellungen → Hintergrund*.
 
 ## 3. Erster Funktionstest
 
@@ -139,6 +174,10 @@ Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. �
 
 | Symptom | Mögliche Ursache und Lösung |
 |---|---|
+| *Uhr per WLAN einrichten* findet die Uhr nicht | Uhr und Handy nicht im selben WLAN, WLAN der Uhr aus, oder „Debugging über WLAN“ aus. Gastnetze und manche Router blockieren mDNS zwischen Geräten; dann den Weg über den Computer nehmen. |
+| „Code falsch oder abgelaufen“ | Der Code gilt nur, solange „Neues Gerät koppeln“ auf der Uhr offen ist. Dialog neu öffnen, neuen Code eingeben. |
+| „Die Uhr kennt dieses Handy noch nicht“ | Die Kopplung wurde auf der Uhr entfernt oder die App-Daten auf dem Handy gelöscht. Neu koppeln. |
+| „Installation abgelehnt: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE …]“ | Auf der Uhr ist eine anders signierte Version (z. B. ein Debug-Build). Diese zuerst deinstallieren. |
 | Karte bleibt bei „Noch kein … erkannt“ | Benachrichtigungszugriff auf dem betreffenden Gerät fehlt. Zugriff erteilen, App neu öffnen; ggf. Timer neu starten, damit Samsung die Benachrichtigung neu postet. |
 | Keine Daten vom anderen Gerät | Geräte nicht verbunden, unterschiedliche App-Versionen oder Benachrichtigungszugriff fehlt auf dem anderen Gerät (dort läuft auch der Nachrichtenempfang). |
 | Watch-Restzeit „nicht auslesbar“ | Accessibility-Dienst aus oder Samsung-Timer-App seit dem Start nicht geöffnet. |

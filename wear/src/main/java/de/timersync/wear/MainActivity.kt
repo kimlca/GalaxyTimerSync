@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         val batteryUnrestricted: Boolean = true,
         /** null: Android has no "pause if unused" here. */
         val pauseExempt: Boolean? = null,
+        val pauseExemptBySystem: Boolean = false,
         val accessibilityEnabled: Boolean = false,
         val notificationsAllowed: Boolean = true,
         val mirrorEnabled: Boolean = true,
@@ -80,10 +81,6 @@ class MainActivity : ComponentActivity() {
     ) {
         /** What the everyday features need: reading the timer and showing the mirror. */
         val complete: Boolean get() = listenerEnabled && notificationsAllowed
-
-        /** Also reacts after days without being opened. */
-        val backgroundReady: Boolean get() =
-            listenerState != BackgroundHealth.ListenerState.NOT_CONNECTED && batteryUnrestricted && pauseExempt != false
     }
 
     /** Timer state, refreshed once per second while the app is visible. */
@@ -242,7 +239,8 @@ class MainActivity : ComponentActivity() {
             s.feedback?.let { message ->
                 item { DetailText(message, spec, color = MaterialTheme.colorScheme.tertiary) }
             }
-            if (!setup.complete || !setup.backgroundReady) {
+            // Only missing permissions are shown here; background hints stay in the settings.
+            if (!setup.complete) {
                 item {
                     Button(
                         onClick = onOpenSettings,
@@ -255,7 +253,7 @@ class MainActivity : ComponentActivity() {
                         ),
                         label = { Text("Einrichtung prüfen", maxLines = 1) },
                         secondaryLabel = {
-                            Text(if (!setup.complete) "Berechtigung fehlt" else "Hintergrund absichern", maxLines = 1)
+                            Text("Berechtigung fehlt", maxLines = 1)
                         },
                     )
                 }
@@ -320,25 +318,39 @@ class MainActivity : ComponentActivity() {
                 )
             }
             item { SectionHeader("Hintergrund", spec) }
+            // Wear OS has neither a battery-optimisation screen nor a "pause if unused"
+            // switch, so these are information only, except when the pause protection
+            // is missing: that comes from the notification access.
             item {
-                StatusButton(
-                    label = "Akku",
-                    ok = s.batteryUnrestricted,
-                    okText = "nicht eingeschränkt",
-                    missingText = "eingeschränkt · tippen",
-                    spec = spec,
-                    onClick = { BackgroundHealth.requestBatteryUnrestricted(this@MainActivity) },
+                DetailText(
+                    if (s.batteryUnrestricted) {
+                        "Akku: nicht eingeschränkt"
+                    } else {
+                        "Akku: Standard. Auf der Uhr nicht einstellbar und nicht nötig."
+                    },
+                    spec,
                 )
             }
-            if (s.pauseExempt != null) {
+            if (s.pauseExempt == false) {
                 item {
                     StatusButton(
                         label = "Pausieren, wenn ungenutzt",
-                        ok = s.pauseExempt,
-                        okText = "aus",
-                        missingText = "an · tippen zum Ändern",
+                        ok = false,
+                        okText = "",
+                        missingText = "an · Benachrichtigungszugriff erteilen",
                         spec = spec,
-                        onClick = { BackgroundHealth.openPauseSettings(this@MainActivity) },
+                        onClick = onOpenListenerHelp,
+                    )
+                }
+            } else if (s.pauseExempt == true) {
+                item {
+                    DetailText(
+                        if (s.pauseExemptBySystem) {
+                            "Pausieren, wenn ungenutzt: aus. Android nimmt Apps mit Benachrichtigungszugriff aus."
+                        } else {
+                            "Pausieren, wenn ungenutzt: aus"
+                        },
+                        spec,
                     )
                 }
             }
@@ -367,10 +379,12 @@ class MainActivity : ComponentActivity() {
             item {
                 DetailText(updateProgress?.describe() ?: updateStatus, spec)
             }
-            updateProgress?.let { progress ->
+            if (updateProgress != null) {
                 item {
                     LinearProgressIndicator(
-                        progress = { (progress.percent ?: 0) / 100f },
+                        // Must read the state inside the lambda: the indicator observes
+                        // it with snapshotFlow and never picks up a new lambda.
+                        progress = { (updateProgress?.percent ?: 0) / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -591,6 +605,7 @@ class MainActivity : ComponentActivity() {
             listenerState = BackgroundHealth.listenerState(this, TimerNotificationListener::class.java),
             batteryUnrestricted = BackgroundHealth.isBatteryUnrestricted(this),
             pauseExempt = BackgroundHealth.isExemptFromPausing(this),
+            pauseExemptBySystem = BackgroundHealth.isPausingExemptBySystem(this),
             accessibilityEnabled =
                 SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java),
             notificationsAllowed = notificationsAllowed(),

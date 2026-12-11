@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -113,13 +114,29 @@ object BackgroundHealth {
      * Whether Android may pause the app when unused ("Pause app activity if
      * unused", API 30+): true = exempt, false = may be paused, null = not on
      * this Android version.
+     *
+     * Exempt either by the user (switch turned off) or by the system: from
+     * Android 13 on, apps with an enabled notification listener or
+     * accessibility service are never paused, and Settings shows the switch
+     * off and greyed out. `isAutoRevokeWhitelisted` only reports the user's
+     * choice, so the system case is checked separately.
      */
-    fun isExemptFromPausing(context: Context): Boolean? =
-        if (Build.VERSION.SDK_INT >= 30) {
-            runCatching { context.packageManager.isAutoRevokeWhitelisted }.getOrNull()
-        } else {
-            null
+    fun isExemptFromPausing(context: Context): Boolean? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        if (isPausingExemptBySystem(context)) return true
+        return runCatching { context.packageManager.isAutoRevokeWhitelisted }.getOrNull()
+    }
+
+    /** Android 13+: an enabled notification listener or accessibility service of this app exempts it. */
+    fun isPausingExemptBySystem(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val resolver = context.contentResolver
+        val prefix = context.packageName + "/"
+        return listOf("enabled_notification_listeners", Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).any { key ->
+            runCatching { Settings.Secure.getString(resolver, key) }.getOrNull().orEmpty()
+                .split(':').any { it.startsWith(prefix) }
         }
+    }
 
     fun openPauseSettings(activity: Activity) {
         val uri = Uri.fromParts("package", activity.packageName, null)
@@ -138,15 +155,28 @@ object BackgroundHealth {
         }
     }
 
+    /**
+     * Whether the user can change the battery optimisation on this device.
+     * Wear OS has no screen for it (only `adb shell dumpsys deviceidle whitelist`).
+     * The watch does not need it either: Android binds the notification listener
+     * itself, and Google Play services wakes the app for messages from the phone.
+     */
+    fun isBatterySettingAvailable(context: Context): Boolean =
+        !context.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)
+
     /** Both background settings are as recommended (or do not exist here). */
     fun backgroundReady(context: Context): Boolean =
-        isBatteryUnrestricted(context) && isExemptFromPausing(context) != false
+        (isBatteryUnrestricted(context) || !isBatterySettingAvailable(context)) && isExemptFromPausing(context) != false
 
     /** Short status for the diagnostic report, e.g. `battery=unrestricted, pause=off`. */
     fun describe(context: Context): String {
-        val battery = if (isBatteryUnrestricted(context)) "unrestricted" else "optimized"
+        val battery = when {
+            isBatteryUnrestricted(context) -> "unrestricted"
+            !isBatterySettingAvailable(context) -> "default (no setting on watch)"
+            else -> "optimized"
+        }
         val pause = when (isExemptFromPausing(context)) {
-            true -> "off"
+            true -> if (isPausingExemptBySystem(context)) "off (system)" else "off"
             false -> "on"
             null -> "n/a"
         }

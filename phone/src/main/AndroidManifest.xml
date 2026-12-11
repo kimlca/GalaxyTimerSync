@@ -29,6 +29,12 @@
             android:label="Einstellungen"
             android:parentActivityName=".MainActivity" />
         <activity
+            android:name=".WatchSetupActivity"
+            android:exported="false"
+            android:label="Uhr per WLAN einrichten"
+            android:parentActivityName=".SettingsActivity"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".DiagnosticsActivity"
             android:exported="false"
             android:label="Diagnose"

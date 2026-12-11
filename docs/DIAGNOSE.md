@@ -100,11 +100,11 @@ GALAXY TIMER SYNC | DIAGNOSE KOMPAKT v2
 Session: phone-1765400000000 | Events: H52/W40
 Phone: SM-S928B | Android 15/35 | App 0.1.10 (11)
 Phone notification access: OK (connected)
-Phone background: battery=unrestricted, pauseIfUnused=off
+Phone background: battery=unrestricted, pauseIfUnused=off (system)
 Watch report: OK | Session match: true
 Watch: samsung SM-L705F | Android 14 (API 34) | App 0.1.10 (11)
 Watch permissions: notification=OK, accessibility=OK (listener connected)
-Watch background: battery=unrestricted, pauseIfUnused=n/a
+Watch background: battery=default (no setting on watch), pauseIfUnused=off (system)
 Clock sync: 412ms +/- 38ms
 Dropped: phone=0, watch=0
 
@@ -125,7 +125,7 @@ EVENTS (max 40; UI countdown ticks omitted)
 |---|---|
 | `Watch report` / `Session match` | `MISSING` oder `false`: Bericht fehlt bzw. Watch kannte die Sitzung nicht |
 | `… permissions` / `notification access` | `MISSING` erklärt fast immer fehlende Zustände. `not connected`: Zugriff erteilt, aber Android hat den Listener nicht gebunden; die App fordert ihn neu an |
-| `… background` | `battery=optimized` oder `pauseIfUnused=on`: Android bzw. One UI können die App nach Tagen ohne Nutzung schlafen legen (siehe EINRICHTUNG.md, „Hintergrund absichern“) |
+| `… background` | `battery=optimized` oder `pauseIfUnused=on`: Android bzw. One UI können die App nach Tagen ohne Nutzung schlafen legen (siehe EINRICHTUNG.md, „Hintergrund absichern“). `off (system)`: Android nimmt die App wegen des Benachrichtigungszugriffs selbst aus |
 | `Clock sync` | `unavailable`: Start nicht bestätigt, Reihenfolge zwischen Geräten unsicher |
 | `Dropped` | > 0: Sitzungspuffer übergelaufen, ältere Ereignisse fehlen. Der Zusatz „older events not sent“ ist kein Verlust: Die Watch sendet nur ihre neuesten 40 Ereignisse. |
 | `TIMERS` | Letzter bekannter Zustand beider Timer mit aktueller Restzeit |

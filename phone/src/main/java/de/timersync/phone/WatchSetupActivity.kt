@@ -1,0 +1,351 @@
+package de.timersync.phone
+
+import android.app.Activity
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.text.Editable
+import android.text.InputFilter
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import de.timersync.common.AppVersion
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.ReleaseUpdater
+import de.timersync.phone.PhoneUi.actionButton
+import de.timersync.phone.PhoneUi.addHeader
+import de.timersync.phone.PhoneUi.card
+import de.timersync.phone.PhoneUi.dp
+import de.timersync.phone.PhoneUi.matchWrap
+import de.timersync.phone.PhoneUi.rounded
+import de.timersync.phone.PhoneUi.sectionTitle
+import de.timersync.phone.PhoneUi.setupScreen
+import de.timersync.phone.adb.AdbClient
+import de.timersync.phone.adb.AdbDiscovery
+import de.timersync.phone.adb.AdbIdentity
+import de.timersync.phone.adb.AdbPairing
+import de.timersync.phone.adb.WatchSetupCommands
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * Installs and sets up the watch app over Wireless debugging, without a computer.
+ *
+ * The watch is found on the Wi-Fi by itself (mDNS, see [AdbDiscovery]); the user
+ * only types the pairing code shown on the watch. After pairing once, "Alles
+ * einrichten" installs the newest watch release and grants notification access,
+ * the accessibility service and the battery exemption via ADB.
+ */
+class WatchSetupActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var discovery: AdbDiscovery
+    private var endpoints: List<AdbDiscovery.Endpoint> = emptyList()
+    private var selectedHost: String? = null
+    private var busy = false
+
+    private lateinit var foundText: TextView
+    private lateinit var choices: LinearLayout
+    private lateinit var codeInput: EditText
+    private lateinit var pairButton: Button
+    private lateinit var setupButton: Button
+    private lateinit var installButton: Button
+    private lateinit var permissionsButton: Button
+    private lateinit var progress: ProgressBar
+    private lateinit var log: TextView
+
+    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+    private val identity by lazy { AdbIdentity.loadOrCreate(File(filesDir, "adb")) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = setupScreen()
+        addHeader(root, "Uhr per WLAN einrichten")
+
+        if (Build.VERSION.SDK_INT < 29) {
+            root.addView(card().apply {
+                addView(text("Dafür braucht das Handy Android 10 oder neuer. Die Uhr lässt sich weiter " +
+                    "per Computer und adb einrichten (siehe Anleitung).", PhoneUi.WARNING))
+            }, matchWrap())
+            return
+        }
+        selectedHost = prefs.getString(PREF_HOST, null)
+
+        root.addView(sectionTitle("1 · AUF DER UHR"))
+        root.addView(card().apply {
+            addView(text(
+                "Uhr und Handy ins selbe WLAN. Auf der Uhr:\n" +
+                    "• Einstellungen → Info zur Uhr → Software → 7× auf „Softwareversion“ tippen " +
+                    "(Entwickleroptionen, nur einmal nötig)\n" +
+                    "• Einstellungen → Entwickleroptionen → „ADB-Debugging“ an und „Debugging über WLAN“ an\n" +
+                    "• Darin „Neues Gerät koppeln“ öffnen und offen lassen\n\n" +
+                    "Adresse und Port sucht die App selbst. Du gibst nur den Code ein. " +
+                    "Ist die Uhr schon gekoppelt, reicht „Debugging über WLAN“ an.",
+                PhoneUi.MUTED
+            ))
+        }, matchWrap())
+
+        root.addView(sectionTitle("2 · KOPPELN"))
+        root.addView(card().apply {
+            foundText = text("Suche die Uhr im WLAN …", PhoneUi.BRIGHT)
+            addView(foundText)
+            choices = LinearLayout(this@WatchSetupActivity).apply { orientation = LinearLayout.VERTICAL }
+            addView(choices)
+            codeInput = EditText(this@WatchSetupActivity).apply {
+                hint = "Kopplungscode (6 Ziffern)"
+                inputType = InputType.TYPE_CLASS_NUMBER
+                filters = arrayOf(InputFilter.LengthFilter(6))
+                textSize = 22f
+                letterSpacing = 0.2f
+                setTextColor(PhoneUi.BRIGHT)
+                setHintTextColor(PhoneUi.MUTED)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        updateButtons()
+                        // Six digits: pair right away, no extra tap.
+                        if (s?.length == 6 && pairingEndpoint() != null && !busy) pair()
+                    }
+                })
+            }
+            addView(codeInput)
+            pairButton = actionButton("Koppeln") { pair() }
+            addView(pairButton)
+        }, matchWrap())
+
+        root.addView(sectionTitle("3 · EINRICHTEN"))
+        root.addView(card().apply {
+            setupButton = actionButton("Alles einrichten") { runSetup(install = true, permissions = true) }
+            installButton = actionButton("Nur Watch-App installieren / aktualisieren") {
+                runSetup(install = true, permissions = false)
+            }
+            permissionsButton = actionButton("Nur Berechtigungen auf der Uhr setzen") {
+                runSetup(install = false, permissions = true)
+            }
+            addView(setupButton)
+            addView(installButton)
+            addView(permissionsButton)
+            addView(text(
+                "Setzt auf der Uhr: Benachrichtigungszugriff, Bedienungshilfe „Timer-Bedienung“ und " +
+                    "Akku nicht eingeschränkt. Danach „Debugging über WLAN“ auf der Uhr wieder ausschalten, " +
+                    "das spart Akku. Die Kopplung bleibt für das nächste Mal gespeichert.",
+                PhoneUi.MUTED, size = 12f
+            ).apply { setPadding(0, dp(8), 0, 0) })
+            progress = ProgressBar(this@WatchSetupActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                visibility = View.GONE
+            }
+            addView(progress)
+        }, matchWrap())
+
+        root.addView(sectionTitle("PROTOKOLL"))
+        log = text("", PhoneUi.MUTED, size = 12f).apply {
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = rounded(PhoneUi.SURFACE, 18)
+        }
+        root.addView(log, matchWrap())
+
+        discovery = AdbDiscovery(this) { found ->
+            endpoints = found
+            showEndpoints()
+        }
+        showEndpoints()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::discovery.isInitialized) discovery.start()
+    }
+
+    override fun onPause() {
+        // mDNS discovery only while this screen is visible.
+        if (::discovery.isInitialized) discovery.stop()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ discovery
+
+    /** Hosts that announce Wireless debugging, with their pairing and connect ports. */
+    private fun hosts(): List<String> = endpoints.map { it.host }.distinct()
+
+    private fun pairingEndpoint(): AdbDiscovery.Endpoint? =
+        endpoints.filter { it.kind == AdbDiscovery.Kind.PAIRING }
+            .let { list -> list.firstOrNull { it.host == selectedHost } ?: list.singleOrNull() }
+
+    private fun connectEndpoint(): AdbDiscovery.Endpoint? =
+        endpoints.filter { it.kind == AdbDiscovery.Kind.CONNECT }
+            .let { list -> list.firstOrNull { it.host == selectedHost } ?: list.singleOrNull() }
+
+    private fun showEndpoints() {
+        val hosts = hosts()
+        if (selectedHost !in hosts && hosts.size == 1) selectedHost = hosts.first()
+        val pairing = pairingEndpoint()
+        val connect = connectEndpoint()
+        foundText.text = when {
+            hosts.isEmpty() -> "Suche die Uhr im WLAN … (Debugging über WLAN auf der Uhr an?)"
+            pairing != null -> "Kopplungsmodus gefunden: ${pairing.address}\nJetzt den Code von der Uhr eingeben."
+            connect != null -> "Uhr gefunden: ${connect.address}\nBereits gekoppelt? Dann direkt „Alles einrichten“. " +
+                "Sonst auf der Uhr „Neues Gerät koppeln“ öffnen."
+            else -> "Mehrere Geräte gefunden – bitte die Uhr auswählen."
+        }
+        choices.removeAllViews()
+        if (hosts.size > 1) {
+            hosts.forEach { host ->
+                val kinds = endpoints.filter { it.host == host }
+                    .joinToString(", ") { if (it.kind == AdbDiscovery.Kind.PAIRING) "koppelbereit" else "verbindbar" }
+                choices.addView(actionButton((if (host == selectedHost) "● " else "○ ") + "$host ($kinds)") {
+                    selectedHost = host
+                    showEndpoints()
+                })
+            }
+        }
+        updateButtons()
+    }
+
+    private fun updateButtons() {
+        if (!::pairButton.isInitialized) return
+        pairButton.isEnabled = !busy && pairingEndpoint() != null && codeInput.text.length == 6
+        val canConnect = !busy && connectEndpoint() != null
+        setupButton.isEnabled = canConnect
+        installButton.isEnabled = canConnect
+        permissionsButton.isEnabled = canConnect
+        codeInput.isEnabled = !busy
+    }
+
+    // ------------------------------------------------------------------ actions
+
+    private fun pair() {
+        val endpoint = pairingEndpoint() ?: return
+        val code = codeInput.text.toString()
+        if (code.length != 6 || busy) return
+        setBusy(true)
+        append("Kopple mit ${endpoint.address} …")
+        worker.execute {
+            try {
+                AdbPairing.pair(endpoint.host, endpoint.port, code, identity, deviceName())
+                prefs.edit().putString(PREF_HOST, endpoint.host).apply()
+                ui {
+                    selectedHost = endpoint.host
+                    codeInput.setText("")
+                    append("Gekoppelt. Die Uhr zeigt „$PAIRING_NAME“ unter den gekoppelten Geräten.")
+                    record("ADB-Kopplung erfolgreich")
+                    if (connectEndpoint() == null) append("Warte auf den Verbindungsport der Uhr …")
+                }
+            } catch (error: AdbPairing.WrongCodeException) {
+                ui { append("Code falsch oder abgelaufen. Auf der Uhr erneut „Neues Gerät koppeln“ öffnen.") }
+            } catch (error: Exception) {
+                ui { append("Koppeln fehlgeschlagen: ${describe(error)}") }
+                record("ADB-Kopplung fehlgeschlagen: ${error.javaClass.simpleName}")
+            } finally {
+                ui { setBusy(false) }
+            }
+        }
+    }
+
+    private fun runSetup(install: Boolean, permissions: Boolean) {
+        val endpoint = connectEndpoint() ?: return
+        setBusy(true)
+        append("Verbinde mit ${endpoint.address} …")
+        worker.execute {
+            try {
+                AdbClient.connect(endpoint.host, endpoint.port, identity).use { adb ->
+                    ui { append("Verbunden mit ${adb.model ?: "der Uhr"}.") }
+                    if (install) installWatchApp(adb)
+                    if (permissions) {
+                        for (step in WatchSetupCommands.permissionSteps()) {
+                            val result = step.run(adb)
+                            ui { append("${if (result.ok) "✓" else "✗"} ${step.title}${result.detail?.let { ": $it" } ?: ""}") }
+                        }
+                    }
+                }
+                ui { append("Fertig. Auf der Uhr „Debugging über WLAN“ jetzt wieder ausschalten.") }
+                record("ADB-Einrichtung der Uhr abgeschlossen (install=$install, permissions=$permissions)")
+            } catch (error: AdbClient.NotPairedException) {
+                ui { append("Die Uhr kennt dieses Handy noch nicht. Auf der Uhr „Neues Gerät koppeln“ öffnen und den Code eingeben.") }
+            } catch (error: Exception) {
+                ui { append("Fehlgeschlagen: ${describe(error)}") }
+                record("ADB-Einrichtung fehlgeschlagen: ${error.javaClass.simpleName}")
+            } finally {
+                ui {
+                    progress.visibility = View.GONE
+                    setBusy(false)
+                }
+            }
+        }
+    }
+
+    /** Downloads the newest watch release and installs it, unless the watch already has it. */
+    private fun installWatchApp(adb: AdbClient) {
+        val installed = WatchSetupCommands.installedVersion(adb)
+        ui { append(if (installed == null) "Watch-App ist noch nicht installiert." else "Auf der Uhr: Version $installed.") }
+        val apk = File(cacheDir, "watch-adb.apk")
+        try {
+            ui {
+                append("Lade die neueste Watch-App …")
+                progress.visibility = View.VISIBLE
+                progress.progress = 0
+            }
+            val tag = ReleaseUpdater.downloadNewest("watch", apk) { current ->
+                current.percent?.let { percent -> ui { progress.progress = percent / 2 } }
+            }
+            if (installed != null && AppVersion.isNewer(tag, installed) == false) {
+                ui { append("Watch-App ist schon aktuell ($installed).") }
+                return
+            }
+            ui { append("Installiere $tag auf der Uhr …") }
+            val size = apk.length()
+            val answer = apk.inputStream().use { input ->
+                adb.install(input, size) { sent -> ui { progress.progress = 50 + (sent * 50 / size).toInt() } }
+            }
+            if (answer.startsWith("Success")) {
+                ui { append("✓ Watch-App $tag installiert.") }
+            } else {
+                throw IllegalStateException("Installation abgelehnt: $answer")
+            }
+        } finally {
+            apk.delete()
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private fun setBusy(value: Boolean) {
+        busy = value
+        updateButtons()
+    }
+
+    private fun append(line: String) {
+        log.text = if (log.text.isEmpty()) line else "${log.text}\n$line"
+    }
+
+    private fun ui(block: () -> Unit) = runOnUiThread { if (!isDestroyed) block() }
+
+    private fun record(message: String) = DiagnosticLog.record(applicationContext, "phone", message)
+
+    private fun deviceName(): String = "$PAIRING_NAME@${Build.MODEL.replace(' ', '_')}"
+
+    private fun describe(error: Exception): String = error.message ?: error.javaClass.simpleName
+
+    private fun text(value: String, color: Int, size: Float = 14f) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+    }
+
+    companion object {
+        private const val PREFS = "watch_setup"
+        private const val PREF_HOST = "paired_host"
+        private const val PAIRING_NAME = "GalaxyTimerSync"
+    }
+}

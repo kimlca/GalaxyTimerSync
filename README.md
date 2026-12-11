@@ -10,7 +10,7 @@ pausieren, fortsetzen oder abbrechen.
 
 | | |
 |---|---|
-| **Version** | 0.1.13 (VersionCode 14), siehe [CHANGELOG](CHANGELOG.md) |
+| **Version** | 0.1.14 (VersionCode 15), siehe [CHANGELOG](CHANGELOG.md) |
 | **Status** | Entwicklungs-/Testversion. Grüne CI ersetzt keinen Test auf einer gekoppelten Samsung-Uhr. |
 | **Plattformen** | Smartphone ab Android 8.0 (API 26), Galaxy Watch mit Wear OS 3+ (API 30) |
 
@@ -29,6 +29,7 @@ pausieren, fortsetzen oder abbrechen.
 | Sparsamer Betrieb: kein Polling, Senden nur bei Änderung, gedrosselte Accessibility-Auswertung | umgesetzt |
 | Gemeinsame Diagnoseaufzeichnung beider Geräte mit kompaktem Bericht | umgesetzt |
 | Updates aus GitHub Releases auf Knopfdruck | umgesetzt |
+| Watch-App vom Handy aus installieren und einrichten (Debugging über WLAN, Uhr wird automatisch gefunden, nur Code eingeben) | umgesetzt, Gerätetest ausstehend |
 | Timer auf dem anderen Gerät **erstellen oder starten** | nicht umgesetzt |
 
 Ein gesendeter Befehl ist keine bestätigte Timeränderung. Beide Apps beobachten deshalb nach
@@ -66,11 +67,13 @@ Details: [Architektur](docs/ARCHITEKTUR.md) · [Nachrichtenprotokoll](docs/PROTO
 ## Installation und Einrichtung
 
 1. Aus dem [neuesten Release](https://github.com/kimlca/GalaxyTimerSync/releases/latest)
-   `phone-<version>.apk` auf dem Handy und `watch-<version>.apk` auf der Watch installieren.
-   **Beide Geräte müssen immer dieselbe Version haben.**
+   `phone-<version>.apk` auf dem Handy installieren. **Beide Geräte müssen immer dieselbe
+   Version haben.**
 2. Handy: App öffnen und den Benachrichtigungszugriff erlauben.
-3. Watch: Benachrichtigungszugriff erlauben (auf Wear OS meist nur per ADB möglich) und für
-   Live-Restzeit und Steuerung den Accessibility-Dienst einschalten.
+3. Watch: Auf der Uhr „Debugging über WLAN“ einschalten und „Neues Gerät koppeln“ öffnen, im
+   Handy *Einstellungen → Uhr per WLAN einrichten* den Code eingeben und **Alles einrichten**
+   tippen. Das installiert die Watch-App und setzt Benachrichtigungszugriff,
+   Accessibility-Dienst und Akku-Ausnahme. Alternativ per Computer und ADB.
 4. Einen Timer in der Samsung-App starten und zuerst nur die Anzeige prüfen, danach die
    Steuerung.
 
