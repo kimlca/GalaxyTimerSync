@@ -14,6 +14,7 @@ Protokolländerung und gehört in das [CHANGELOG](../CHANGELOG.md).
 | 0.1.10 | Handy-Zustand enthält `status`, `timerChronometerRunning`, `runningStateSource`; Watch-Zustand zusätzlich `timerStatus` |
 | 0.1.10 | Watch-Abschlussbericht als Einzelnachricht (`/diagnostics/watch/final`), Blockübertragung entfernt |
 | 0.1.12 | Neuer Pfad `/timer/ended`; Handy-Zustand enthält `otherTimers`; `/timer/state` wird vom `WearableConnectionListenerService` empfangen |
+| 0.1.13 | Befehl `dismiss`; `/timer/ended` mit `dismissed`; neue Werte von `remainingSource` auf dem Handy |
 
 ## Übersicht
 

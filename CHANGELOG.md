@@ -10,6 +10,12 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.13] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.13 aktualisieren (neuer Befehl „Beenden“). Optional auf dem
+> Handy die Bedienungshilfe „Samsung-Uhr lesen“ einschalten und in beiden Apps unter
+> *Hintergrund* den Akku auf „Nicht eingeschränkt“ stellen.
+
 ### Hinzugefügt
 
 - **Klingelnden Uhr-Timer vom Handy beenden:** „Uhr-Timer abgelaufen“ hat die Taste „Beenden“.
@@ -214,7 +220,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.9...v0.1.10

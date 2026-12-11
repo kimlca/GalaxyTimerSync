@@ -30,7 +30,7 @@ WLAN“ einschalten. Danach vom Rechner aus:
 ```bash
 adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
 adb connect <IP>:<Port>
-adb install watch-0.1.12.apk
+adb install watch-0.1.13.apk
 ```
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android
