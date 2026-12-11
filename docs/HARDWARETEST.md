@@ -123,6 +123,18 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H21 | Watch-Timer ablaufen lassen, auf der Uhr stoppen | Meldung auf dem Handy verschwindet |
 | H22 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
+## I. Uhr per WLAN einrichten
+
+| # | Schritt | Erwartung |
+|---|---|---|
+| I1 | Uhr: Debugging über WLAN an, „Neues Gerät koppeln“ offen. Handy: *Einstellungen → Uhr per WLAN einrichten* | Innerhalb weniger Sekunden „Kopplungsmodus gefunden: <IP>:<Port>“, ohne Eingabe von IP oder Port |
+| I2 | Code von der Uhr eingeben | Nach der sechsten Ziffer „Gekoppelt“; die Uhr listet „GalaxyTimerSync@…“ unter den gekoppelten Geräten |
+| I3 | Falschen Code eingeben | „Code falsch oder abgelaufen“, keine Kopplung |
+| I4 | Alles einrichten | Download mit Fortschritt, „✓ Watch-App … installiert“ (bzw. „schon aktuell“), drei ✓ für die Berechtigungen; Watch-App zeigt danach alle Berechtigungen grün |
+| I5 | Später erneut: nur Debugging über WLAN an, Alles einrichten | Verbindet ohne Code |
+| I6 | Kopplung auf der Uhr entfernen, Alles einrichten | „Die Uhr kennt dieses Handy noch nicht …“ |
+| I7 | Handy hat selbst Debugging über WLAN an | Das Handy erscheint nicht als Ziel |
+
 ## Ergebnis festhalten
 
 Für jeden fehlgeschlagenen Schritt: Schritt-ID, erwartetes und tatsächliches Verhalten sowie den

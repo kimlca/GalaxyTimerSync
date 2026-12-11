@@ -10,6 +10,15 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+
+- **Uhr per WLAN einrichten, ohne Computer:** *Einstellungen → Uhr-App*. Die Handy-App findet
+  die Uhr über „Debugging über WLAN“ selbst im WLAN (mDNS, wie `adb pair`); nur der
+  sechsstellige Kopplungscode wird eingegeben. „Alles einrichten“ installiert die neueste
+  Watch-App und setzt Benachrichtigungszugriff, Bedienungshilfe und Akku-Ausnahme auf der Uhr.
+  Die Kopplung bleibt für spätere Updates gespeichert. Eigene Implementierung von Kopplung
+  (SPAKE2, TLS 1.3) und ADB-Protokoll, keine zusätzliche Bibliothek.
+
 ### Behoben
 
 - „Nicht pausieren, wenn ungenutzt“ meldete fälschlich „An“, obwohl Android die App gar nicht

@@ -63,6 +63,11 @@ GalaxyTimerSync/
 | `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Live Update (Now Bar), ab Android 17 `MetricStyle`, optional Samsungs Timerkarte |
 | `ClockAccessibilityService` | Optionale Bedienungshilfe: liest den Timer-Bildschirm der Samsung-Uhr-App, solange diese offen ist (dann gibt es keine Samsung-Benachrichtigung), und tippt dort auf Befehl der Watch auf Pause/Fortsetzen/Abbrechen |
 | `WearableConnectionListenerService` | Im Manifest angemeldet: empfängt `/timer/state` der Watch (auch bei beendetem App-Prozess) und Diagnoseberichte |
+| `WatchSetupActivity` | „Uhr per WLAN einrichten“: findet die Uhr, koppelt mit dem Code, installiert die Watch-App und setzt ihre Berechtigungen per ADB |
+| `adb.AdbDiscovery` | mDNS-Suche (`NsdManager`) nach `_adb-tls-pairing._tcp` und `_adb-tls-connect._tcp`, ohne die Adressen des Handys selbst |
+| `adb.AdbPairing`, `adb.Spake2`, `adb.Ed25519` | Kopplung mit Code: TLS 1.3, SPAKE2 (kompatibel zu BoringSSL), AES-128-GCM |
+| `adb.AdbClient`, `adb.AdbIdentity` | ADB über TLS (CNXN/STLS/OPEN/WRTE), `shell:` und `exec:cmd package install`; RSA-Schlüssel und selbstsigniertes Zertifikat des Handys |
+| `adb.WatchSetupCommands` | Die ADB-Befehle der Einrichtung (Benachrichtigungszugriff, Bedienungshilfe, Akku) |
 
 ### `:wear` (`de.timersync.wear`)
 
@@ -277,6 +282,42 @@ Diagnose erfassen und `local_state` nur dann schreiben; auf dem Handy die Chrono
 Samsungs RemoteViews nur bei Start bzw. Fortsetzen. Ein Zähler „Samsung-Aktualisierungen pro
 Minute“ im Diagnosebericht würde die Frage klären. Der Leerlauf ist davon nicht betroffen.
 
+### 3.7 Uhr per WLAN einrichten (ADB)
+
+Die Handy-App spricht selbst das ADB-Protokoll von „Debugging über WLAN“ (Android 11+), wie
+`adb pair`/`adb connect` auf einem Computer. Keine fremde Bibliothek: Die Implementierung folgt
+den AOSP-Quellen `packages/modules/adb` (`adb_mdns.h`, `pairing_connection`, `pairing_auth`,
+`protocol.txt`) und für SPAKE2 BoringSSLs `crypto/curve25519/spake25519.cc` (Apache-2.0).
+libadb-android (Apache-2.0/GPL) diente als Vergleich; ihr SPAKE2-Teil steht unter LGPL und
+wird über JitPack verteilt, deshalb ist nichts davon eingebunden.
+
+1. **Finden:** `NsdManager` sucht `_adb-tls-pairing._tcp` und `_adb-tls-connect._tcp`. Eigene
+   Adressen des Handys werden verworfen (sonst fände es sein eigenes Wireless Debugging). Bei
+   mehreren Geräten wählt der Nutzer aus; die gekoppelte Adresse wird gemerkt. Die Suche läuft
+   nur, solange der Bildschirm sichtbar ist.
+2. **Koppeln:** TLS 1.3 zum Kopplungsport, dann SPAKE2 (Rolle Alice, Namen
+   `"adb pair client\0"`/`"adb pair server\0"`) mit Passwort = Code + 64 Bytes
+   `SSLSockets.exportKeyingMaterial(label "adb-label\0")`. Aus dem SPAKE2-Schlüssel wird per
+   HKDF-SHA256 (`"adb pairing_auth aes-128-gcm key"`) ein AES-128-GCM-Schlüssel; damit tauschen
+   beide ihre PeerInfo (8192 Bytes). Unsere enthält den öffentlichen RSA-Schlüssel im
+   adb-Format. Ein falscher Code lässt die Entschlüsselung scheitern.
+3. **Verbinden:** TCP zum Verbindungsport, `CNXN` → Uhr antwortet `STLS` → TLS 1.3 mit dem
+   Zertifikat des Handys → `CNXN` der Uhr. Ohne Kopplung lehnt adbd das Zertifikat ab.
+4. **Installieren:** `exec:cmd package install -S <Größe>`, die APK in `WRTE`-Blöcken bis zur
+   von der Uhr gemeldeten Größe, jeder mit `OKAY` quittiert; Antwort „Success“. Vorher fragt
+   `dumpsys package` die installierte Version ab; ist sie aktuell, entfällt die Installation.
+5. **Berechtigungen:** `cmd notification allow_listener`, `settings put secure
+   enabled_accessibility_services` (bestehende Dienste bleiben erhalten),
+   `dumpsys deviceidle whitelist +de.timersync.phone`.
+
+Schlüssel und Zertifikat liegen in `files/adb/` der Handy-App (wie `~/.android/adbkey`).
+Das Zertifikat der Uhr wird nicht geprüft: Das Vertrauen entsteht durch den Code, und adbd
+entscheidet anhand unseres Schlüssels. Die Kurvenrechnung ist BigInteger-basiert und nicht
+konstant in der Laufzeit; sie läuft einmal pro Kopplung mit einem Einmalschlüssel.
+Unit-Tests prüfen die Punkte M und N und Vielfache davon gegen BoringSSLs
+Vorberechnungstabellen, Kopplung und ADB-Ablauf gegen eine simulierte Uhr. Gegen eine echte
+Uhr ist der Ablauf noch nicht getestet.
+
 ## 4. Lebenszyklus und Threads
 
 - **Notification Listener** laufen, solange der Benachrichtigungszugriff erteilt ist; Android
@@ -331,6 +372,7 @@ SQLite-Datenbank `timer_diagnostics.db`. Backups sind deaktiviert (`allowBackup=
 | Befehl und Bestätigung getrennt | Ein gesendeter PendingIntent oder ein angenommener Klick beweist noch keine Timeränderung. |
 | Diagnose protokolliert Zustandsänderungen, keine Ticks | Die Puffer sind bewusst klein (100/150 Ereignisse); sekündliche Ereignisse würden die relevanten verdrängen. |
 | Updater statt Play Store | Das Projekt wird nicht über einen Store verteilt. Die Installation bleibt eine vom Nutzer bestätigte Android-Installation. |
+| ADB-Einrichtung selbst implementiert statt libadb-android | Keine JitPack-Abhängigkeit, kein LGPL-Code, keine nativen Bibliotheken; die Handy-APK wächst nur um rund 35 KB. Gebraucht werden nur Kopplung, Verbindung, `shell:` und Installation. |
 | Handy mit Plattform-Views, Watch mit Compose for Wear OS | Das Handy kommt ohne AndroidX aus. Auf der Watch löst nur Compose for Wear OS (Material 3) das Abschneiden am runden Rand sauber; R8 hält die APK trotzdem bei rund 2,8 MB. |
 
 ## 7. Bekannte technische Risiken
@@ -341,5 +383,9 @@ SQLite-Datenbank `timer_diagnostics.db`. Backups sind deaktiviert (`allowBackup=
 - **Beschriftungen:** Die Zuordnung von Aktionen zu Befehlen basiert auf deutschen und
   englischen Beschriftungen (`Pause`, `Fortsetzen`/`Weiter`/`Resume`, `Abbrechen`/`Cancel`/
   `Stop`). Andere Sprachen werden nicht erkannt.
+- **ADB-Einrichtung:** Hängt von „Debugging über WLAN“ der Uhr und mDNS im WLAN ab. Manche
+  Router und Gastnetze blockieren mDNS zwischen Geräten; dann bleibt der Weg über den Computer.
+  Ab Android 17 könnte eine neuere `targetSdk` eine Berechtigung für das lokale Netzwerk
+  verlangen (derzeit `targetSdk` 35).
 - **Verbindung:** Nachrichten werden nicht zwischengespeichert. Ist das andere Gerät nicht
   erreichbar, geht ein Zustand oder Befehl verloren; der Nutzer sieht den Sendestatus.
