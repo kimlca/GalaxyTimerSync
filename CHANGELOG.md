@@ -10,6 +10,41 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [1.0.0] – 2026-12-11
+
+> Erste Vollversion. Sync von Samsung-Timern zwischen Handy und Galaxy Watch in beide Richtungen,
+> Einrichtung der Uhr per WLAN ohne Computer, Now Bar und Statusleisten-Chip auf dem Handy. Ab
+> jetzt gelten Protokoll und Verhalten als stabil; Änderungen daran werden im Changelog als
+> solche markiert.
+
+### Hinzugefügt
+
+- Diagnose (Handy): „Benachrichtigungen vergleichen (Now Bar)“ kopiert Samsungs eigene
+  Timer-Benachrichtigungen und die der App nebeneinander, mit Symbolen, Farbe, Aktionen und allen
+  Extras. Grundlage, um Now Bar und Statusleisten-Chip an die Samsung-Uhr-App anzugleichen.
+
+### Geändert
+
+- *Uhr per WLAN einrichten:* Antwortet die Uhr nicht (Zeitüberschreitung, oft direkt nach dem
+  Einschalten von „Debugging über WLAN“), steht statt „SocketTimeoutException“ ein Hinweis, den
+  Bildschirm der Uhr anzulassen und es erneut zu versuchen.
+- *Uhr per WLAN einrichten:* Gekoppelt wird nur noch mit der Schaltfläche „Koppeln“, nicht mehr
+  automatisch nach der sechsten Ziffer.
+- *Uhr per WLAN einrichten:* Neue Verbindungsanzeige oben: grün „Verbunden“ mit Modell und
+  Adresse, sobald eine kurze Testverbindung zur Uhr klappt; sonst „Nicht gekoppelt“, „Uhr
+  antwortet nicht“ oder „Keine Verbindung“. Antippen prüft erneut.
+- *Samsung-Timerkarte (experimentell):* Der Statusleisten-Chip bekommt einen einfarbigen grauen
+  Grund mit weißer Sanduhr statt durchsichtig. Die Now Bar zeigt die weiße Sanduhr statt des
+  bunten App-Symbols und die Aktionen als Symbol-Knöpfe (Pause/Fortsetzen), damit der Inhalt
+  nicht mehr links in einer halb leeren Leiste klebt. Die Aktionen der Benachrichtigung haben
+  eigene Symbole (Pause, Fortsetzen, Abbrechen).
+
+### Behoben
+
+- *Uhr per WLAN einrichten:* Der Hinweis im Codefeld war abgeschnitten und weit gesperrt. Er heißt
+  jetzt kurz „6 Ziffern“ mit eigener Beschriftung darüber; die weite Sperrung gilt nur noch für
+  die eingegebenen Ziffern.
+
 ## [0.1.14] – 2026-12-11
 
 > Handy und Watch beide auf 0.1.14 aktualisieren. Die Watch geht jetzt auch ohne Computer:
@@ -255,7 +290,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0
 [0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.11...v0.1.12

@@ -63,7 +63,7 @@ GalaxyTimerSync/
 | `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Live Update (Now Bar), ab Android 17 `MetricStyle`, optional Samsungs Timerkarte |
 | `ClockAccessibilityService` | Optionale Bedienungshilfe: liest den Timer-Bildschirm der Samsung-Uhr-App, solange diese offen ist (dann gibt es keine Samsung-Benachrichtigung), und tippt dort auf Befehl der Watch auf Pause/Fortsetzen/Abbrechen |
 | `WearableConnectionListenerService` | Im Manifest angemeldet: empfängt `/timer/state` der Watch (auch bei beendetem App-Prozess) und Diagnoseberichte |
-| `WatchSetupActivity` | „Uhr per WLAN einrichten“: findet die Uhr, koppelt mit dem Code, installiert die Watch-App und setzt ihre Berechtigungen per ADB |
+| `WatchSetupActivity` | „Uhr per WLAN einrichten“: findet die Uhr, koppelt mit dem Code (nur auf Tippen), zeigt per kurzer Testverbindung, ob die Verbindung steht, installiert die Watch-App und setzt ihre Berechtigungen per ADB |
 | `adb.AdbDiscovery` | mDNS-Suche (`NsdManager`) nach `_adb-tls-pairing._tcp` und `_adb-tls-connect._tcp`, ohne die Adressen des Handys selbst |
 | `adb.AdbPairing`, `adb.Spake2`, `adb.Ed25519` | Kopplung mit Code: TLS 1.3, SPAKE2 (kompatibel zu BoringSSL), AES-128-GCM |
 | `adb.AdbClient`, `adb.AdbIdentity` | ADB über TLS (CNXN/STLS/OPEN/WRTE), `shell:` und `exec:cmd package install`; RSA-Schlüssel und selbstsigniertes Zertifikat des Handys |
@@ -186,7 +186,11 @@ laufende Spiegelung kurz nach dem erwarteten Ende, falls keine Nachricht mehr ko
   Einstellungen trägt die Benachrichtigung zusätzlich Samsungs private Extras
   `android.ongoingActivityNoti.*` (`style` = 1, `primaryInfo`/`secondaryInfo`,
   `chipExpandedText`, Now-Bar-Varianten und `chronometerRemoteView`, ein RemoteViews-`Chronometer`
-  aus `layout/samsung_chronometer.xml` mit Tag `timersync_clock`). Sie fordern die Karte an, die
+  aus `layout/samsung_chronometer.xml` mit Tag `timersync_clock`; dazu `chipIcon` und
+  `chipBgColor` für einen einfarbigen Statusleisten-Chip, `nowbarIcon` für die weiße Sanduhr statt
+  des bunten App-Symbols und `actionType` = 0 / `actionPrimarySet` = 1 für Symbol-Knöpfe in der
+  Now Bar; im Manifest `com.samsung.android.support.ongoing_activity`). Die Schlüssel stammen aus
+  zurückentwickelten Samsung-Apps (Uhr, Health), nicht aus einer Samsung-Dokumentation. Sie fordern die Karte an, die
   Samsungs eigener Timer nutzt: große, laufende Restzeit. One UI wertet sie eventuell nur für
   von Samsung freigegebene Apps aus und nimmt die Benachrichtigung damit unter Umständen aus der
   Now Bar; deshalb ist es ein Schalter und nur auf Samsung-Handys sichtbar. Ein normales

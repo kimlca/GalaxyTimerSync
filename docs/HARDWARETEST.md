@@ -105,7 +105,7 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H3 | Handy-Timer bis zum Ende laufen lassen | Spiegelung verschwindet spätestens beim Klingeln |
 | H4 | Watch: Samsung-Timer-App 5 min offen lassen, Timer läuft | Handy zeigt durchgehend die richtige Restzeit; im Diagnosebericht keine sekündlichen Ereignisse |
 | H5 | App auf Handy und Watch in den App-Infos „Stopp erzwingen“, dann einen Timer auf dem anderen Gerät starten | Spiegel-Benachrichtigung erscheint, ohne eine App zu öffnen |
-| H6 | Handy: *Einstellungen* → „Samsung-Timerkarte (experimentell)“ an, Watch-Timer starten | Ausgeklappte Benachrichtigung bzw. Now Bar zeigt große, laufende Restzeit wie Samsungs Timer, oder unverändert. Verschwindet der Eintrag aus der Now Bar: notieren und wieder ausschalten |
+| H6 | Handy: *Einstellungen* → „Samsung-Timerkarte (experimentell)“ an, Watch-Timer starten | Ausgeklappte Benachrichtigung bzw. Now Bar zeigt große, laufende Restzeit wie Samsungs Timer, oder unverändert. Statusleisten-Chip: weiße Sanduhr auf einfarbig grauem Grund. Now Bar (Sperrbildschirm): weiße Sanduhr statt buntem App-Symbol, Pause-Knopf rechts. Verschwindet der Eintrag aus der Now Bar: notieren und wieder ausschalten |
 | H7 | Handy-Timer (1 min) ablaufen lassen | Watch vibriert mit „Handy-Timer abgelaufen“, gleichzeitig mit dem Klingeln des Handys; zählt ab dem Ende hoch |
 | H8 | Watch-Timer (1 min) ablaufen lassen | Handy meldet „Uhr-Timer abgelaufen“ mit Ton, gleichzeitig mit der Watch |
 | H9 | Handy-Timer 10 s vor dem Ende abbrechen | Keine Ablauf-Meldung auf der Watch |
@@ -128,12 +128,13 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | # | Schritt | Erwartung |
 |---|---|---|
 | I1 | Uhr: Debugging über WLAN an, „Neues Gerät koppeln“ offen. Handy: *Einstellungen → Uhr per WLAN einrichten* | Innerhalb weniger Sekunden „Kopplungsmodus gefunden: <IP>:<Port>“, ohne Eingabe von IP oder Port |
-| I2 | Code von der Uhr eingeben | Nach der sechsten Ziffer „Gekoppelt“; die Uhr listet „GalaxyTimerSync@…“ unter den gekoppelten Geräten |
+| I2 | Code von der Uhr eingeben, „Koppeln“ tippen | Nach sechs Ziffern passiert noch nichts; erst „Koppeln“ koppelt. „Gekoppelt“, die Uhr listet „GalaxyTimerSync@…“ unter den gekoppelten Geräten, die Anzeige oben wird grün „Verbunden · <Modell> · <IP>:<Port>“ |
 | I3 | Falschen Code eingeben | „Code falsch oder abgelaufen“, keine Kopplung |
 | I4 | Alles einrichten | Download mit Fortschritt, „✓ Watch-App … installiert“ (bzw. „schon aktuell“), drei ✓ für die Berechtigungen; Watch-App zeigt danach alle Berechtigungen grün |
 | I5 | Später erneut: nur Debugging über WLAN an, Alles einrichten | Verbindet ohne Code |
 | I6 | Kopplung auf der Uhr entfernen, Alles einrichten | „Die Uhr kennt dieses Handy noch nicht …“ |
 | I7 | Handy hat selbst Debugging über WLAN an | Das Handy erscheint nicht als Ziel |
+| I8 | Gekoppelte Uhr, „Debugging über WLAN“ aus- und wieder einschalten | Anzeige wechselt auf grau „Keine Verbindung“, danach über „Prüfe Verbindung …“ wieder auf grün „Verbunden“ |
 
 ## Ergebnis festhalten
 

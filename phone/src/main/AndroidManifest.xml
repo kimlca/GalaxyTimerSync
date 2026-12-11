@@ -40,6 +40,11 @@
             android:label="Diagnose"
             android:parentActivityName=".SettingsActivity" />
 
+        <!-- One UI: the app supports Samsung's Live Notification extras (setting "Samsung-Timerkarte"). -->
+        <meta-data
+            android:name="com.samsung.android.support.ongoing_activity"
+            android:value="true" />
+
         <!-- Optional: reads Samsung Clock's timer screen while Clock is open (no notification then). -->
         <service
             android:name=".ClockAccessibilityService"

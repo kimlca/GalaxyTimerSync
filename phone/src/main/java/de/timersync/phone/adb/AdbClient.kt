@@ -165,12 +165,15 @@ internal class AdbClient private constructor(
         private const val MAX_PAYLOAD = 1024 * 1024
         private const val HOST_BANNER = "host::features=shell_v2,cmd,abb_exec"
 
-        /** Connects to the Wireless debugging port at [host]:[port] (blocking). */
-        fun connect(host: String, port: Int, identity: AdbIdentity): AdbClient {
+        /**
+         * Connects to the Wireless debugging port at [host]:[port] (blocking).
+         * [readTimeoutMs] bounds every read; a quick connection check passes a short one.
+         */
+        fun connect(host: String, port: Int, identity: AdbIdentity, readTimeoutMs: Int = 60_000): AdbClient {
             val socket = Socket()
             try {
-                socket.connect(InetSocketAddress(host, port), 10_000)
-                socket.soTimeout = 60_000
+                socket.connect(InetSocketAddress(host, port), minOf(10_000, readTimeoutMs))
+                socket.soTimeout = readTimeoutMs
                 socket.tcpNoDelay = true
                 return handshake(socket.getInputStream(), socket.getOutputStream(), socket) { _, _ ->
                     val tls = identity.sslContext().socketFactory.createSocket(socket, host, port, true) as SSLSocket

@@ -51,6 +51,8 @@ object WatchTimerNotification {
 
     private const val SAMSUNG = "android.ongoingActivityNoti."
     private const val SAMSUNG_CLOCK_TAG = "timersync_clock"
+    /** Solid chip colour: a neutral grey that reads on light and dark wallpapers. */
+    private val CHIP_COLOR = android.graphics.Color.rgb(0x46, 0x4A, 0x52)
     private const val TAG = "WatchTimerNotification"
 
     /** Whether the phone runs One UI, the only system that reads Samsung's card extras. */
@@ -155,7 +157,7 @@ object WatchTimerNotification {
             .setUsesChronometer(true)
             .setTimeoutAfter(5 * 60_000L)
             // Stops the ringing timer on the watch (TimerNotificationListener.dismissRingingTimer there).
-            .addAction(action(context, "dismiss", "Beenden"))
+            .addAction(action(context, "dismiss", "Beenden", R.drawable.ic_action_cancel))
             .build()
         manager.notify(SyncProtocol.END_NOTIFICATION_ID, notification)
     }
@@ -213,8 +215,11 @@ object WatchTimerNotification {
             .setCategory(Notification.CATEGORY_STOPWATCH)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             // Same order as Samsung's own timer notification: Abbrechen, then Pause/Fortsetzen.
-            .addAction(action(context, "cancel", "Abbrechen"))
-            .addAction(action(context, if (running) "pause" else "resume", if (running) "Pause" else "Fortsetzen"))
+            .addAction(action(context, "cancel", "Abbrechen", R.drawable.ic_action_cancel))
+            .addAction(
+                if (running) action(context, "pause", "Pause", R.drawable.ic_action_pause)
+                else action(context, "resume", "Fortsetzen", R.drawable.ic_action_play)
+            )
             .setContentText(text)
 
         if (running) {
@@ -305,6 +310,16 @@ object WatchTimerNotification {
                 putString("${SAMSUNG}chipExpandedText", if (running) end else "Pausiert")
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
+                // Status bar chip: the white hourglass on one solid colour, like Samsung's
+                // own timer chip (without these One UI draws it see-through).
+                val hourglass = Icon.createWithResource(context, CommonR.drawable.ic_stat_timer)
+                putParcelable("${SAMSUNG}chipIcon", hourglass)
+                putInt("${SAMSUNG}chipBgColor", CHIP_COLOR)
+                // Now Bar: the same white hourglass instead of the colourful app icon,
+                // and the actions as icon buttons (Pause/Fortsetzen on the right).
+                putParcelable("${SAMSUNG}nowbarIcon", hourglass)
+                putInt("${SAMSUNG}actionType", 0)
+                putInt("${SAMSUNG}actionPrimarySet", 1)
                 putInt("${SAMSUNG}chronometerRemoteViewPosition", 1)
                 putString("${SAMSUNG}chronometerRemoteViewTag", SAMSUNG_CLOCK_TAG)
                 putInt("${SAMSUNG}nowbarChronometerPosition", 1)
@@ -319,9 +334,9 @@ object WatchTimerNotification {
             null
         }
 
-    private fun action(context: Context, command: String, label: String): Notification.Action =
+    private fun action(context: Context, command: String, label: String, icon: Int): Notification.Action =
         Notification.Action.Builder(
-            Icon.createWithResource(context, CommonR.drawable.ic_stat_timer),
+            Icon.createWithResource(context, icon),
             label,
             TimerCommandReceiver.pendingIntent(context, TimerCommandSender.Sender.PHONE, command)
         ).build()

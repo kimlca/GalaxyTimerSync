@@ -33,7 +33,8 @@ Quelle zu installieren.
    öffnen.
 3. Handy-App → *Einstellungen → Uhr-App → Uhr per WLAN einrichten*. Die App findet die Uhr im
    WLAN selbst (Adresse und Kopplungsport). Nur den **sechsstelligen Code** von der Uhr
-   eingeben; nach der sechsten Ziffer koppelt sie automatisch.
+   eingeben und **Koppeln** tippen. Die Anzeige oben zeigt grün „Verbunden“, sobald die
+   Verbindung zur Uhr steht.
 4. **Alles einrichten** tippen: lädt die neueste Watch-App aus dem Release, installiert sie
    und setzt Benachrichtigungszugriff, Bedienungshilfe „Timer-Bedienung“ und die
    Akku-Ausnahme. Das Protokoll unten zeigt jeden Schritt mit ✓ oder ✗.
@@ -55,7 +56,7 @@ nutzt `adb pair` bzw. `adb mdns services` auf dem Computer (siehe
 ```bash
 adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
 adb connect <IP>:<Port>
-adb install watch-0.1.14.apk
+adb install watch-1.0.0.apk
 ```
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android

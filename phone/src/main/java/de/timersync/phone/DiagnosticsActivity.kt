@@ -115,6 +115,7 @@ class DiagnosticsActivity : Activity() {
         diagnosticButton = actionButton("Diagnose starten") { toggleDiagnosticRecording() }
         root.addView(diagnosticButton, matchWrap())
         root.addView(actionButton("Gesamten Bericht kopieren") { copyDiagnosticReport() }, matchWrap())
+        root.addView(actionButton("Benachrichtigungen vergleichen (Now Bar)") { copyNotificationComparison() }, matchWrap())
         refreshDiagnosticControls()
 
         root.addView(sectionTitle("GALAXY WATCH"))
@@ -351,6 +352,32 @@ class DiagnosticsActivity : Activity() {
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Diagnose", report))
         Toast.makeText(this, "Kompakte Diagnose kopiert", Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * Copies Samsung Clock's own timer notifications next to ours, with icons, color,
+     * actions and all extras. Shows what One UI gets from each for the status bar
+     * chip and the Now Bar. Start a timer on the phone and one on the watch first.
+     */
+    private fun copyNotificationComparison() {
+        val samsung = TimerNotificationListener.timerAppNotifications()
+        val ours = org.json.JSONArray().apply {
+            getSystemService(android.app.NotificationManager::class.java)?.activeNotifications.orEmpty()
+                .forEach { put(NotificationDump.describe(this@DiagnosticsActivity, packageName, it.notification)) }
+        }
+        val text = JSONObject()
+            .put("device", "${Build.MODEL} Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT}")
+            .put("samsungClock", samsung ?: "Benachrichtigungszugriff nicht verbunden")
+            .put("galaxyTimerSync", ours)
+            .toString(1)
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Benachrichtigungen", text))
+        val count = samsung?.length() ?: 0
+        Toast.makeText(
+            this,
+            "Kopiert: $count Samsung- und ${ours.length()} eigene Benachrichtigung(en)",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun renderCard(card: LinearLayout, raw: String?, empty: String) {

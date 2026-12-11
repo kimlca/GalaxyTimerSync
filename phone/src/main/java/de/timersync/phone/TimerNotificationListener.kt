@@ -209,6 +209,7 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        if (connected === this) connected = null
         ClockAccessibilityService.onScreen = null
         clockHandler.removeCallbacksAndMessages(null)
         messageListener?.let { Wearable.getMessageClient(this).removeListener(it) }
@@ -220,6 +221,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        connected = this
         BackgroundHealth.onListenerConnected()
         val active = activeTimerNotifications()
         recordEvent("Benachrichtigungszugriff verbunden; aktive Timer-Benachrichtigungen: ${active.size}")
@@ -238,7 +240,23 @@ class TimerNotificationListener : NotificationListenerService() {
         // Android unbound the listener: ask to be bound again right away.
         BackgroundHealth.onListenerDisconnected(this, TimerNotificationListener::class.java, "phone")
         recordEvent("Benachrichtigungszugriff getrennt")
+        if (connected === this) connected = null
         super.onListenerDisconnected()
+    }
+
+    /** All notifications of the timer apps (countdown and ringing alert), fully described. */
+    private fun dumpTimerAppNotifications(): JSONArray = JSONArray().apply {
+        runCatching { activeNotifications.orEmpty() }.getOrDefault(emptyArray())
+            .filter { isTimerPackage(it.packageName) }
+            .forEach { put(NotificationDump.describe(this@TimerNotificationListener, it.packageName, it.notification)) }
+    }
+
+    companion object {
+        @Volatile
+        private var connected: TimerNotificationListener? = null
+
+        /** For the diagnostics screen; `null` while the listener is not connected. */
+        fun timerAppNotifications(): JSONArray? = connected?.dumpTimerAppNotifications()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -301,7 +319,7 @@ class TimerNotificationListener : NotificationListenerService() {
             null -> "unknown"
         }
         val extraKeys = JSONArray().apply { extras.keySet().sorted().forEach { put(it) } }
-        val extraValues = bundleToJson(extras)
+        val extraValues = NotificationDump.bundleToJson(extras)
         val customBundle = extras.get("customDisplayBundle") as? Bundle
         val data = JSONObject().apply {
             put("source", "phone")
@@ -344,7 +362,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("actions", actionLabels.joinToString(" | "))
             put("extraKeys", extraKeys)
             put("extraValues", extraValues)
-            put("customDisplayBundle", customBundle?.let { bundleToJson(it) } ?: JSONObject())
+            put("customDisplayBundle", customBundle?.let { NotificationDump.bundleToJson(it) } ?: JSONObject())
             put("postedAt", System.currentTimeMillis())
         }.toString()
         val captureSummary = "ID=${sbn.id}; Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
@@ -688,28 +706,6 @@ class TimerNotificationListener : NotificationListenerService() {
             this, "phone", message,
             type = "timer_control", action = action, result = result, detail = detail
         )
-    }
-
-    private fun bundleToJson(bundle: Bundle): JSONObject {
-        val result = JSONObject()
-        bundle.keySet().sorted().forEach { key ->
-            val value = runCatching { bundle.get(key) }.getOrNull()
-            runCatching {
-                when (value) {
-                    null -> result.put(key, JSONObject.NULL)
-                    is Bundle -> result.put(key, bundleToJson(value))
-                    is CharSequence -> result.put(key, value.toString())
-                    is String, is Number, is Boolean -> result.put(key, value)
-                    is IntArray -> result.put(key, JSONArray(value.toList()))
-                    is LongArray -> result.put(key, JSONArray(value.toList()))
-                    is BooleanArray -> result.put(key, JSONArray(value.toList()))
-                    is Array<*> -> result.put(key, JSONArray(value.map { it?.toString() }))
-                    is Iterable<*> -> result.put(key, JSONArray(value.map { it?.toString() }))
-                    else -> result.put(key, value.javaClass.name)
-                }
-            }
-        }
-        return result
     }
 
     private fun sendToWatch(path: String, payload: String) {
