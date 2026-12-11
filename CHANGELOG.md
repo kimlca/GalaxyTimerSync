@@ -10,6 +10,11 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [1.0.1] – 2026-12-11
+
+> Vorabversion. Behebt die Steuerung des Uhr-Timers vom Handy aus, wenn die Anzeige auf dem
+> Handy veraltet war. Der Updater bietet auch Vorabversionen an.
+
 ### Behoben
 
 - Pause/Abbrechen vom Handy für den Uhr-Timer ging ins Leere, wenn auf der Uhr keine
@@ -304,7 +309,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...HEAD
+[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0
 [0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.12...v0.1.13

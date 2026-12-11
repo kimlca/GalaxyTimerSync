@@ -10,7 +10,7 @@ pausieren, fortsetzen oder abbrechen.
 
 | | |
 |---|---|
-| **Version** | 1.0.0 (VersionCode 16), siehe [CHANGELOG](CHANGELOG.md) |
+| **Version** | 1.0.1 (VersionCode 17, Vorabversion), siehe [CHANGELOG](CHANGELOG.md) |
 | **Status** | Entwicklungs-/Testversion. Grüne CI ersetzt keinen Test auf einer gekoppelten Samsung-Uhr. |
 | **Plattformen** | Smartphone ab Android 8.0 (API 26), Galaxy Watch mit Wear OS 3+ (API 30) |
 
