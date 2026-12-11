@@ -194,6 +194,13 @@ class TimerNotificationListener : NotificationListenerService() {
                     getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit()
                         .putString("last_watch_command_result", result)
                         .apply()
+                    if (command == "dismiss") {
+                        if (status in setOf("pending_intent_sent", "accessibility_click_performed")) {
+                            WatchTimerNotification.dismissEnded(this)
+                        } else {
+                            WatchTimerNotification.markDismissFailed(this)
+                        }
+                    }
                 }
             }
         }

@@ -12,6 +12,10 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ### Hinzugefügt
 
+- **Klingelnden Uhr-Timer vom Handy beenden:** „Uhr-Timer abgelaufen“ hat die Taste „Beenden“.
+  Die Uhr stoppt das Klingeln über Samsungs Benachrichtigung oder die Bedienungshilfe. Wird der
+  Timer auf der Uhr gestoppt, verschwindet die Meldung auch vom Handy.
+
 - **Hintergrund absichern:** Beide Apps prüfen, ob der Akku „Nicht eingeschränkt“ ist und
   Android die App bei Nichtnutzung pausieren darf, und führen direkt in die Einstellung. Die
   Startseite weist darauf hin. So reagiert die App auch nach Tagen ohne Öffnen.

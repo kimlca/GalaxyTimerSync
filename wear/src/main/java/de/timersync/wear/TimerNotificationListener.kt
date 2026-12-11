@@ -62,6 +62,9 @@ class TimerNotificationListener : NotificationListenerService() {
     /** Last timer view sent to the phone; unchanged states are not sent again. */
     private var lastSentView: TimerMirror.View? = null
 
+    /** Samsung notifications of a timer that ran out and rings; when all are gone, it was stopped. */
+    private val ringKeys = mutableSetOf<String>()
+
     override fun onCreate() {
         super.onCreate()
         activeListener = this
@@ -72,6 +75,10 @@ class TimerNotificationListener : NotificationListenerService() {
                 SyncProtocol.PATH_TIMER_COMMAND -> {
                     val command = String(message.data, Charsets.UTF_8).trim().lowercase()
                     recordAction("Handy-Befehl empfangen: $command", command, "received")
+                    if (command == "dismiss") {
+                        finishPhoneTimerCommand(command, dismissRingingTimer(), null, message.sourceNodeId)
+                        return@listener
+                    }
                     val baselineRunning = runCatching {
                         val state = JSONObject(
                             getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
@@ -223,7 +230,8 @@ class TimerNotificationListener : NotificationListenerService() {
             .putString("last_phone_command_result", result)
             .apply()
         val parsedResult = JSONObject(result)
-        if (parsedResult.optString("status") in setOf(
+        // A dismissed timer has no running state to verify.
+        if (command != "dismiss" && parsedResult.optString("status") in setOf(
                 "pending_intent_sent",
                 "accessibility_click_performed"
             )) {
@@ -269,6 +277,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
+        if (TimerEndSignal.isRinging()) ringKeys += sbn.key
         val n = sbn.notification ?: return
         val actionLabels = mutableListOf<String>()
         val newActions = mutableMapOf<String, PendingIntent>()
@@ -426,10 +435,13 @@ class TimerNotificationListener : NotificationListenerService() {
         // Energy: only send when the phone's display would change.
         val compact = compactTimerStateForTransport(data)
         val view = TimerMirror.evaluate(runCatching { JSONObject(compact) }.getOrNull(), System.currentTimeMillis())
+        // A countdown (e.g. a new timer started right after) is not part of the ringing.
+        if (view.kind == TimerMirror.Kind.RUNNING || view.kind == TimerMirror.Kind.PAUSED) ringKeys.remove(sbn.key)
         if (TimerMirror.needsUpdate(lastSentView, view)) {
             val previous = lastSentView
             if (view.kind == TimerMirror.Kind.GONE && TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
                 TimerEndSignal.send(this, previous!!, "notification")
+                ringKeys += sbn.key
             }
             lastSentView = view
             sendToPhone(SyncProtocol.PATH_TIMER_STATE, compact)
@@ -439,10 +451,16 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
+        // The ringing timer's notification went away: it was stopped.
+        if (ringKeys.remove(sbn.key) && ringKeys.isEmpty()) TimerEndSignal.sendDismissed(this)
         // Samsung ends the countdown notification when the timer runs out.
         lastSentView?.let { previous ->
             if (TimerMirror.endedNaturally(previous, System.currentTimeMillis())) {
                 TimerEndSignal.send(this, previous, "notification_removed")
+                // Samsung's other notifications now belong to the ringing timer.
+                ringKeys += activeNotifications.orEmpty()
+                    .filter { it.key != sbn.key && isTimerPackage(it.packageName) }
+                    .map { it.key }
             }
         }
         val remaining = activeNotifications.orEmpty()
@@ -856,6 +874,58 @@ class TimerNotificationListener : NotificationListenerService() {
             .addOnFailureListener { error ->
                 Log.e(tag, "Could not query connected phone nodes", error)
             }
+    }
+
+    /**
+     * Stops a timer that ran out and rings, on the phone's command: first an action
+     * of Samsung's notification (Verwerfen, Schließen, Stopp, Beenden), otherwise a
+     * button of the ringing screen through the accessibility service. Samsung Timer
+     * is not opened for this.
+     */
+    private fun dismissRingingTimer(): JSONObject {
+        val notifications = runCatching {
+            activeNotifications.orEmpty()
+                .filter { it.packageName == SyncProtocol.WATCH_TIMER_PACKAGE }
+                .sortedByDescending { it.postTime }
+        }.getOrDefault(emptyList())
+        val seen = mutableListOf<String>()
+        for (sbn in notifications) {
+            for (action in sbn.notification?.actions.orEmpty()) {
+                val label = action.title?.toString().orEmpty()
+                if (label.isBlank()) continue
+                seen += label
+                if (action.actionIntent != null && TimerStateLogic.matchesCommand("dismiss", label)) {
+                    return runCatching {
+                        action.actionIntent.send()
+                        recordAction("Klingelnden Samsung-Timer beendet: $label", "dismiss", "action_found", "Methode=notification_action")
+                        JSONObject()
+                            .put("command", "dismiss")
+                            .put("status", "pending_intent_sent")
+                            .put("action", label)
+                            .put("method", "notification_action")
+                            .put("actionFound", true)
+                            .put("detail", "Aktion „$label“ der Samsung-Benachrichtigung ausgelöst")
+                    }.getOrElse { error ->
+                        JSONObject()
+                            .put("command", "dismiss")
+                            .put("status", "send_failed")
+                            .put("action", label)
+                            .put("detail", "${error.javaClass.simpleName}: ${error.message.orEmpty()}")
+                    }
+                }
+            }
+        }
+        val accessibility = SamsungTimerAccessibilityService.performTimerControl("dismiss")
+        if (accessibility.optString("status") == "accessibility_click_performed") return accessibility
+        return JSONObject()
+            .put("command", "dismiss")
+            .put("status", "no_action")
+            .put(
+                "detail",
+                "Keine Beenden-Schaltfläche gefunden. Samsung-Benachrichtigungen=${notifications.size}, " +
+                    "Aktionen=${seen.joinToString("|").ifBlank { "keine" }}; " +
+                    "Bedienungshilfe=${accessibility.optString("status")}: ${accessibility.optString("detail")}"
+            )
     }
 
     private fun isTimerPackage(name: String) = name in SyncProtocol.TIMER_PACKAGES

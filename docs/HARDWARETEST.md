@@ -119,7 +119,9 @@ Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
 | H17 | Uhr-App offen, auf der Watch Pause drücken | Handy-Timer pausiert (Tippen in der App) |
 | H18 | Beide Apps: *Hintergrund* zeigt Akku „nicht eingeschränkt“ und „Pausieren, wenn ungenutzt: aus“ (bzw. Zeile fehlt) | Startseite ohne „Einrichtung unvollständig“ / „Hintergrund absichern“ |
 | H19 | Beide Apps 3 Tage nicht öffnen, dann einen Timer auf dem Handy und einen auf der Watch starten | Spiegelung erscheint jeweils, ohne eine App zu öffnen; Diagnosebericht zeigt `connected` |
-| H20 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
+| H20 | Watch-Timer (1 min) ablaufen lassen, auf dem Handy in „Uhr-Timer abgelaufen“ **Beenden** | Uhr hört auf zu klingeln, Meldung auf dem Handy verschwindet. Sonst: Meldung zeigt „Beenden hat nicht geklappt“, Diagnosebericht kopieren (enthält die gefundenen Schaltflächen) |
+| H21 | Watch-Timer ablaufen lassen, auf der Uhr stoppen | Meldung auf dem Handy verschwindet |
+| H22 | Einen Tag normal nutzen | Akkuverbrauch der Watch-App in den Akku-Einstellungen der Watch unauffällig |
 
 ## Ergebnis festhalten
 

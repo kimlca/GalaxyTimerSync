@@ -101,10 +101,30 @@ object WatchTimerNotification {
      * once per end; it goes away when tapped, swiped, or after five minutes.
      */
     fun showEnded(context: Context, rawEnded: String) {
+        // The watch stopped ringing (there, or by "Beenden" here): the alert goes.
+        if (runCatching { JSONObject(rawEnded).optBoolean("dismissed") }.getOrDefault(false)) {
+            dismissEnded(context)
+            return
+        }
         val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(SyncProtocol.PREF_END_ALERT, true)) return
         if (TimerMirror.isSameEnd(prefs.getString(LAST_ENDED, null), rawEnded)) return
         prefs.edit().putString(LAST_ENDED, rawEnded).apply()
+        postEnded(context, rawEnded, note = null)
+    }
+
+    /**
+     * The watch could not stop its ringing timer on "Beenden": say so in the alert,
+     * without sounding again.
+     */
+    fun markDismissFailed(context: Context) {
+        val raw = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).getString(LAST_ENDED, null) ?: return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.activeNotifications.none { it.id == SyncProtocol.END_NOTIFICATION_ID }) return
+        postEnded(context, raw, note = "Beenden hat nicht geklappt – bitte an der Uhr stoppen")
+    }
+
+    private fun postEnded(context: Context, rawEnded: String, note: String?) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (!canNotify(context)) return
         val ended = runCatching { JSONObject(rawEnded) }.getOrNull() ?: return
@@ -119,12 +139,14 @@ object WatchTimerNotification {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val text = note ?: if (label.isNotEmpty()) "$label · Galaxy Watch" else "Galaxy Watch"
         val notification = Notification.Builder(context, END_CHANNEL_ID)
             .setSmallIcon(CommonR.drawable.ic_stat_timer)
             .setContentTitle("Uhr-Timer abgelaufen")
-            .setContentText(if (label.isNotEmpty()) "$label · Galaxy Watch" else "Galaxy Watch")
+            .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true) // an update (note) does not sound again
             .setLocalOnly(true) // the watch rings itself
             .setCategory(Notification.CATEGORY_REMINDER)
             // Counts up from the end, like Samsung's ringing timer.
@@ -132,8 +154,15 @@ object WatchTimerNotification {
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setTimeoutAfter(5 * 60_000L)
+            // Stops the ringing timer on the watch (TimerNotificationListener.dismissRingingTimer there).
+            .addAction(action(context, "dismiss", "Beenden"))
             .build()
         manager.notify(SyncProtocol.END_NOTIFICATION_ID, notification)
+    }
+
+    /** Removes the "Uhr-Timer abgelaufen" alert. */
+    fun dismissEnded(context: Context) {
+        context.getSystemService(NotificationManager::class.java)?.cancel(SyncProtocol.END_NOTIFICATION_ID)
     }
 
     private fun ensureEndChannel(manager: NotificationManager) {

@@ -221,6 +221,15 @@ Klingeln, auch nach Pause, „+1 min“ oder einem Abbruch kurz vor Schluss.
 | Handy | Die Benachrichtigung eines zuletzt laufenden Timers verschwindet oder verliert ihren Timerzustand (Klingel-Benachrichtigung), und seine Endzeit ist jetzt |
 | Watch | Die Samsung-Timer-App zeigt 00:00, oder die Timer-Benachrichtigung endet bzw. wird entfernt, und die Endzeit ist jetzt |
 
+**Klingelnden Watch-Timer vom Handy beenden.** Die Meldung „Uhr-Timer abgelaufen“ hat die Aktion
+„Beenden“ (Befehl `dismiss`). Die Watch löst eine passende Aktion von Samsungs
+Klingel-Benachrichtigung aus, sonst per Bedienungshilfe die Schaltfläche des Klingel-Bildschirms.
+Gelingt es, verschwindet die Meldung; sonst zeigt sie „Beenden hat nicht geklappt“. Die Watch
+merkt sich nach einem Ablauf die Schlüssel von Samsungs Benachrichtigungen des klingelnden Timers;
+sind alle entfernt (auf der Uhr gestoppt oder per „Beenden“), meldet sie `dismissed`, und das
+Handy entfernt seine Meldung. Die Gegenrichtung ist nicht nötig: Samsungs eigene
+Klingel-Benachrichtigung des Handys erscheint auf der Uhr und lässt sich dort beenden.
+
 Der Empfänger ersetzt die Spiegelung durch die Benachrichtigung „… abgelaufen“ (eigener Kanal
 mit hoher Wichtigkeit: Ton auf dem Handy, Vibration auf der Watch). Sie zählt ab dem Ende hoch
 und verschwindet beim Antippen, Wegwischen oder nach 5 min. Schalter „Bei Timerende

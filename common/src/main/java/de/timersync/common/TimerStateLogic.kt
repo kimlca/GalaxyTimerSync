@@ -8,7 +8,10 @@ import java.util.Locale
  * can be covered by JVM unit tests.
  */
 object TimerStateLogic {
-    val SUPPORTED_COMMANDS = setOf("pause", "resume", "cancel")
+    /** `dismiss` stops a timer that has run out and is ringing. */
+    val SUPPORTED_COMMANDS = setOf("pause", "resume", "cancel", "dismiss")
+
+    private val DISMISS_WORDS = listOf("verwerf", "schließ", "schliess", "beend", "stop", "dismiss", "close")
 
     /** Heuristic match of a Samsung action/control label for a timer command. */
     fun matchesCommand(command: String, label: String): Boolean = when (command.lowercase()) {
@@ -17,6 +20,7 @@ object TimerStateLogic {
             label.contains("weiter", true)
         "cancel" -> label.contains("cancel", true) || label.contains("abbrech", true) ||
             label.contains("stop", true)
+        "dismiss" -> DISMISS_WORDS.any { label.contains(it, true) }
         else -> false
     }
 

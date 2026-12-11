@@ -21,7 +21,7 @@ Protokolländerung und gehört in das [CHANGELOG](../CHANGELOG.md).
 |---|---|---|---|
 | `/timer/state` | Phone ↔ Watch | JSON: Timerzustand | `WearableConnectionListenerService` (im Manifest angemeldet) |
 | `/timer/ended` | Phone ↔ Watch | JSON: ein Timer ist abgelaufen | `WearableConnectionListenerService` (im Manifest angemeldet) |
-| `/timer/command` | Phone ↔ Watch | Text: `pause`, `resume` oder `cancel` | `TimerNotificationListener` |
+| `/timer/command` | Phone ↔ Watch | Text: `pause`, `resume`, `cancel` oder `dismiss` | `TimerNotificationListener` |
 | `/timer/command/result` | Antwort | JSON: Ausführungsergebnis | `TimerNotificationListener` |
 | `/timer/command/state` | Antwort | JSON: beobachtete Zustandsänderung | `TimerNotificationListener` |
 | `/diagnostics/control` | Phone → Watch | JSON: Diagnose starten/stoppen | Watch `WearableConnectionListenerService` |
@@ -112,6 +112,13 @@ abgebrochen; dann wird nichts gesendet.
 | `label` | String | Timername, leer wenn unbekannt |
 | `endEpochMs` | Long | Endzeit des Timers (Wanduhr des Absenders) |
 | `detectedAtEpochMs` | Long | Zeitpunkt der Erkennung |
+| `dismissed` | Boolean | Nur Watch: `true` = der klingelnde Timer wurde beendet; das Handy entfernt seine Ablauf-Meldung |
+
+`dismiss` (Befehl) beendet einen klingelnden Watch-Timer: erst eine passende Aktion der
+Samsung-Benachrichtigung (Verwerfen, Schließen, Stopp, Beenden), sonst per Bedienungshilfe eine
+Schaltfläche bzw. `ACTION_DISMISS` des Klingel-Bildschirms. Die Timer-App wird dafür nicht
+geöffnet. Sind danach alle Samsung-Benachrichtigungen des klingelnden Timers weg, sendet die Watch
+`/timer/ended` mit `dismissed: true`.
 
 Die Watch kann dasselbe Ende aus Benachrichtigung und Oberfläche melden. Absender und Empfänger
 verwerfen Wiederholungen (gleicher Name, Endzeit ±10 s, `TimerMirror.isSameEnd`).
