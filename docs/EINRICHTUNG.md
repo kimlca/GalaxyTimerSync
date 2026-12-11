@@ -116,9 +116,13 @@ Nachrichten des anderen Geräts wecken sie. One UI legt Apps, die man länger ni
 automatisch schlafen („Inaktive Apps“, „Apps im Tiefschlaf“); der Benachrichtigungszugriff zählt
 dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App gespiegelt wird:
 
-- **Akku „Nicht eingeschränkt“:** In beiden Apps unter *Einstellungen → Hintergrund* bzw.
-  *Hintergrund → Akku* antippen und bestätigen. Alternativ *Einstellungen → Apps → Galaxy Timer
-  Sync → Akku → Nicht eingeschränkt*.
+- **Akku „Nicht eingeschränkt“ (nur Handy):** In der Handy-App unter *Einstellungen →
+  Hintergrund* antippen und bestätigen. Alternativ *Einstellungen → Apps → Galaxy Timer Sync →
+  Akku → Nicht eingeschränkt*. Wear OS hat dafür keine Einstellung, und die Watch braucht sie
+  nicht: Android bindet den Benachrichtigungszugriff selbst, und Google Play-Dienste wecken die
+  App für Nachrichten vom Handy. Die Watch-App zeigt den Akku deshalb nur als Information.
+  (Wer es trotzdem will: `adb shell dumpsys deviceidle whitelist +de.timersync.phone` auf der
+  Uhr.)
 - **Handy zusätzlich:** *Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → Apps, die nie
   in den Standby-Modus versetzt werden* → Galaxy Timer Sync hinzufügen. Diese Liste kann die App
   nicht selbst prüfen.
@@ -126,8 +130,8 @@ dabei nicht als Nutzung. Damit ein Timer auch nach Tagen ohne Öffnen der App ge
   Monate nicht geöffnet wurden. Ab Android 13 ist das meist schon erledigt: Apps mit
   Benachrichtigungszugriff pausiert Android nie. Der Schalter (bei Samsung „App verwalten, wenn
   ungenutzt“) ist dann ausgegraut und aus, und die App zeigt „Geschützt“ bzw. „aus (vom System)“.
-  Sonst führt die Zeile „Nicht pausieren, wenn ungenutzt“ bzw. „Pausieren, wenn ungenutzt“ in die
-  Einstellung.
+  Sonst führt die Zeile „Nicht pausieren, wenn ungenutzt“ auf dem Handy in die Einstellung. Auf der
+  Uhr gibt es keinen solchen Schalter; dort schützt allein der Benachrichtigungszugriff.
 
 Fehlt etwas davon, zeigt die Startseite „Einrichtung unvollständig“ bzw. „Hintergrund absichern“.
 

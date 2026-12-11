@@ -104,7 +104,7 @@ Phone background: battery=unrestricted, pauseIfUnused=off (system)
 Watch report: OK | Session match: true
 Watch: samsung SM-L705F | Android 14 (API 34) | App 0.1.10 (11)
 Watch permissions: notification=OK, accessibility=OK (listener connected)
-Watch background: battery=unrestricted, pauseIfUnused=n/a
+Watch background: battery=default (no setting on watch), pauseIfUnused=off (system)
 Clock sync: 412ms +/- 38ms
 Dropped: phone=0, watch=0
 

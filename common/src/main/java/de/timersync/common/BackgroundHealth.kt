@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -154,13 +155,26 @@ object BackgroundHealth {
         }
     }
 
+    /**
+     * Whether the user can change the battery optimisation on this device.
+     * Wear OS has no screen for it (only `adb shell dumpsys deviceidle whitelist`).
+     * The watch does not need it either: Android binds the notification listener
+     * itself, and Google Play services wakes the app for messages from the phone.
+     */
+    fun isBatterySettingAvailable(context: Context): Boolean =
+        !context.packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)
+
     /** Both background settings are as recommended (or do not exist here). */
     fun backgroundReady(context: Context): Boolean =
-        isBatteryUnrestricted(context) && isExemptFromPausing(context) != false
+        (isBatteryUnrestricted(context) || !isBatterySettingAvailable(context)) && isExemptFromPausing(context) != false
 
     /** Short status for the diagnostic report, e.g. `battery=unrestricted, pause=off`. */
     fun describe(context: Context): String {
-        val battery = if (isBatteryUnrestricted(context)) "unrestricted" else "optimized"
+        val battery = when {
+            isBatteryUnrestricted(context) -> "unrestricted"
+            !isBatterySettingAvailable(context) -> "default (no setting on watch)"
+            else -> "optimized"
+        }
         val pause = when (isExemptFromPausing(context)) {
             true -> if (isPausingExemptBySystem(context)) "off (system)" else "off"
             false -> "on"

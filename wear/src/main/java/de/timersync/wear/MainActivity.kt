@@ -82,9 +82,12 @@ class MainActivity : ComponentActivity() {
         /** What the everyday features need: reading the timer and showing the mirror. */
         val complete: Boolean get() = listenerEnabled && notificationsAllowed
 
-        /** Also reacts after days without being opened. */
+        /**
+         * Also reacts after days without being opened. The battery setting does not
+         * count: Wear OS has no screen for it, and the watch does not need it.
+         */
         val backgroundReady: Boolean get() =
-            listenerState != BackgroundHealth.ListenerState.NOT_CONNECTED && batteryUnrestricted && pauseExempt != false
+            listenerState != BackgroundHealth.ListenerState.NOT_CONNECTED && pauseExempt != false
     }
 
     /** Timer state, refreshed once per second while the app is visible. */
@@ -321,25 +324,39 @@ class MainActivity : ComponentActivity() {
                 )
             }
             item { SectionHeader("Hintergrund", spec) }
+            // Wear OS has neither a battery-optimisation screen nor a "pause if unused"
+            // switch, so these are information only, except when the pause protection
+            // is missing: that comes from the notification access.
             item {
-                StatusButton(
-                    label = "Akku",
-                    ok = s.batteryUnrestricted,
-                    okText = "nicht eingeschränkt",
-                    missingText = "eingeschränkt · tippen",
-                    spec = spec,
-                    onClick = { BackgroundHealth.requestBatteryUnrestricted(this@MainActivity) },
+                DetailText(
+                    if (s.batteryUnrestricted) {
+                        "Akku: nicht eingeschränkt"
+                    } else {
+                        "Akku: Standard. Auf der Uhr nicht einstellbar und nicht nötig."
+                    },
+                    spec,
                 )
             }
-            if (s.pauseExempt != null) {
+            if (s.pauseExempt == false) {
                 item {
                     StatusButton(
                         label = "Pausieren, wenn ungenutzt",
-                        ok = s.pauseExempt,
-                        okText = if (s.pauseExemptBySystem) "aus (vom System)" else "aus",
-                        missingText = "an · tippen zum Ändern",
+                        ok = false,
+                        okText = "",
+                        missingText = "an · Benachrichtigungszugriff erteilen",
                         spec = spec,
-                        onClick = { BackgroundHealth.openPauseSettings(this@MainActivity) },
+                        onClick = onOpenListenerHelp,
+                    )
+                }
+            } else if (s.pauseExempt == true) {
+                item {
+                    DetailText(
+                        if (s.pauseExemptBySystem) {
+                            "Pausieren, wenn ungenutzt: aus. Android nimmt Apps mit Benachrichtigungszugriff aus."
+                        } else {
+                            "Pausieren, wenn ungenutzt: aus"
+                        },
+                        spec,
                     )
                 }
             }

@@ -17,6 +17,10 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   ausgenommen, und der Schalter in der App-Info ist ausgegraut. Die App erkennt das jetzt und
   zeigt „Geschützt“; die Startseite verlangt dafür keine Einrichtung mehr.
 - Watch: Der Fortschrittsbalken beim Update blieb leer, obwohl die Prozentangabe weiterlief.
+- Watch: Akku „eingeschränkt · tippen“ führte nirgendwohin, und „Pausieren, wenn ungenutzt“
+  öffnete eine App-Info ohne diese Einstellung. Wear OS hat beide Einstellungen nicht. Die Watch
+  zeigt den Akku jetzt nur als Hinweis (dort nicht nötig) und verlangt ihn nicht mehr für
+  „Hintergrund absichern“.
 
 ## [0.1.13] – 2026-12-11
 
