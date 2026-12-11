@@ -25,6 +25,23 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class TimerNotificationListener : NotificationListenerService() {
+    companion object {
+        @Volatile
+        private var activeListener: TimerNotificationListener? = null
+
+        /**
+         * Lets the accessibility observer confirm a pending phone command. Samsung's
+         * watch timer often does not repost its notification after Resume, so the
+         * notification alone is not enough to see the state change.
+         */
+        fun onObservedRunningState(running: Boolean) {
+            val listener = activeListener ?: return
+            listener.commandVerificationHandler.post {
+                listener.verifyPendingCommandState(running, "accessibility_timer_ui")
+            }
+        }
+    }
+
     private val tag = "TimerSyncWear"
     private val actions = mutableMapOf<String, PendingIntent>()
     private var actionsUpdatedAtEpochMs = 0L
@@ -43,6 +60,7 @@ class TimerNotificationListener : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        activeListener = this
         recordEvent("Listener-Service erstellt")
         DiagnosticLog.advertiseCapability(this, "watch")
         val listener = MessageClient.OnMessageReceivedListener listener@{ message ->
@@ -161,6 +179,7 @@ class TimerNotificationListener : NotificationListenerService() {
                     // only status changes are worth a diagnostic event.
                     val status = timerStateStatus(raw)
                     if (status != previousStatus) recordEvent("Handy-Timer-Daten empfangen: Status=$status")
+                    PhoneTimerNotification.update(this, raw)
                 }
                 SyncProtocol.PATH_TIMER_COMMAND_RESULT -> {
                     val rawResult = String(message.data, Charsets.UTF_8)
@@ -229,6 +248,7 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        if (activeListener === this) activeListener = null
         messageListener?.let { Wearable.getMessageClient(this).removeListener(it) }
         messageListener = null
         pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
@@ -393,7 +413,7 @@ class TimerNotificationListener : NotificationListenerService() {
             put("postedAt", System.currentTimeMillis())
         }.toString()
         getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", data).apply()
-        verifyPendingCommandState(timerChronometerRunning)
+        verifyPendingCommandState(timerChronometerRunning, "samsung_notification")
         val captureSummary = "Aktionen=${actionLabels.joinToString("|").ifBlank { "keine" }}; " +
             "Status=$timerStatus; Restzeitquelle=$remainingSource" +
             (if (useFreshAccessibilityState) "; Accessibility-Status bevorzugt" else "")
@@ -437,6 +457,12 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     private fun armCommandVerification(command: String, baselineRunning: Boolean?, nodeId: String) {
+        if (pendingVerifiedCommand.isNotBlank()) {
+            completeCommandVerification(
+                "superseded",
+                "Vor Abschluss der Prüfung kam bereits der nächste Befehl ($command)"
+            )
+        }
         pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
         pendingVerifiedCommand = command
         pendingCommandBaselineRunning = baselineRunning
@@ -453,7 +479,7 @@ class TimerNotificationListener : NotificationListenerService() {
         commandVerificationHandler.postDelayed(timeout, 4_000L)
     }
 
-    private fun verifyPendingCommandState(running: Boolean) {
+    private fun verifyPendingCommandState(running: Boolean, source: String) {
         val command = pendingVerifiedCommand
         val baseline = pendingCommandBaselineRunning ?: return
         val confirmed = when (command) {
@@ -462,14 +488,16 @@ class TimerNotificationListener : NotificationListenerService() {
             else -> false
         }
         if (confirmed) {
+            val origin = if (source == "accessibility_timer_ui") "Samsung-Timer-Oberfläche" else "Samsung-Benachrichtigung"
             completeCommandVerification(
                 "state_changed",
-                "Samsung-Chronometer-Status wechselte von $baseline zu $running"
+                "$origin: Laufstatus wechselte von $baseline zu $running",
+                source
             )
         }
     }
 
-    private fun completeCommandVerification(result: String, detail: String) {
+    private fun completeCommandVerification(result: String, detail: String, source: String = "unavailable") {
         val command = pendingVerifiedCommand
         if (command.isBlank()) return
         pendingCommandTimeout?.let { commandVerificationHandler.removeCallbacks(it) }
@@ -478,7 +506,7 @@ class TimerNotificationListener : NotificationListenerService() {
         val payload = JSONObject()
             .put("command", command)
             .put("status", result)
-            .put("verificationSource", if (result == "state_changed") "samsung_notification_chronometer" else "unavailable")
+            .put("verificationSource", source)
             .put("detail", detail)
             .put("time", System.currentTimeMillis())
             .toString()

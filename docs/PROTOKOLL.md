@@ -121,16 +121,20 @@ Antwort direkt nach dem Ausführungsversuch.
 ## `/timer/command/state`
 
 Nach `pending_intent_sent` oder `accessibility_click_performed` beobachtet das ausführende Gerät
-den Samsung-Zustand (Watch 4 s, Phone 5 s).
+den Samsung-Zustand (Watch 4 s, Phone 5 s). Die Watch wertet dafür sowohl die
+Samsung-Benachrichtigung als auch die vom Accessibility-Dienst gelesene Timer-Oberfläche aus,
+weil Samsung die Benachrichtigung nach „Fortsetzen“ oft nicht aktualisiert.
 
 | `status` | Bedeutung |
 |---|---|
 | `state_changed` | Erwarteter Wechsel beobachtet (Pause: läuft → pausiert; Fortsetzen: umgekehrt; Abbrechen: Benachrichtigung entfernt) |
 | `no_state_change_observed` | Kein eindeutiger Wechsel beobachtet. Das beweist nicht, dass der Befehl wirkungslos war. |
 | `verification_unavailable` | Phone: Ausgangszustand war unbekannt |
-| `superseded` | Phone: Ein neuer Befehl hat die Prüfung abgelöst |
+| `superseded` | Ein neuer Befehl hat die Prüfung abgelöst |
 
-Felder: `command`, `status`, `verificationSource`, `detail`, `time`.
+Felder: `command`, `status`, `verificationSource`, `detail`, `time`. `verificationSource` ist
+auf dem Phone `notification_action_labels`, auf der Watch `samsung_notification` oder
+`accessibility_timer_ui` (bei fehlender Bestätigung `unavailable`).
 
 ## Sendestatus in der Oberfläche
 

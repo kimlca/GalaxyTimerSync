@@ -646,6 +646,7 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         }
         lastStateSkipReason = ""
         val running = timerUi.optBoolean("timerChronometerRunning")
+        TimerNotificationListener.onObservedRunningState(running)
         val status = when {
             remaining == 0L -> "finished"
             running -> "running"

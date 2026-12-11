@@ -4,5 +4,9 @@
         <receiver
             android:name="de.timersync.common.UpdateInstallReceiver"
             android:exported="false" />
+        <!-- Pause/Resume/Cancel actions of the mirror notification. -->
+        <receiver
+            android:name="de.timersync.common.TimerCommandReceiver"
+            android:exported="false" />
     </application>
 </manifest>

@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // Release signing is only configured when the keystore exists (CI restores it
@@ -38,9 +39,18 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // R8 keeps the Compose-based watch APK small (about 22 MB unshrunk) for the
+            // download over the phone's Bluetooth connection. Reflection only targets
+            // framework classes (RemoteViews), which R8 does not touch.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
+    }
+
+    buildFeatures {
+        compose = true
     }
 
     compileOptions {
@@ -56,5 +66,13 @@ kotlin {
 dependencies {
     implementation(project(":common"))
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    // Ongoing Activity: shows the phone timer on the watch face / Now Bar.
+    implementation("androidx.wear:wear-ongoing:1.1.1")
+    implementation("androidx.core:core:1.15.0")
+    // Compose for Wear OS (Material 3): lists that follow the round screen.
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.wear.compose:compose-material3:1.5.6")
+    implementation("androidx.wear.compose:compose-foundation:1.5.6")
+    implementation("androidx.wear.compose:compose-navigation:1.5.6")
     testImplementation("junit:junit:4.13.2")
 }

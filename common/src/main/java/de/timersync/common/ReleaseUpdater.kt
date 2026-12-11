@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +14,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Manual updater: looks for the newest GitHub release that carries an APK
@@ -21,22 +23,59 @@ import java.util.concurrent.Executors
  * installer itself rejects APKs signed with a different key.
  */
 object ReleaseUpdater {
+    /** How long the watch waits for Wi-Fi before falling back to the phone connection. */
+    private const val WIFI_TIMEOUT_MS = 10_000L
+
     private val executor = Executors.newSingleThreadExecutor()
+    private val running = AtomicBoolean(false)
 
     private data class ReleaseAsset(val tag: String, val downloadUrl: String)
 
+    /** Receives updater feedback on the UI thread. */
+    interface Listener {
+        /** A German status message for the user. */
+        fun onStatus(message: String)
+
+        /**
+         * Download progress while an APK is being fetched, `null` once no
+         * download is running any more (finished, skipped or failed).
+         */
+        fun onProgress(progress: DownloadProgress?) {}
+    }
+
     /**
      * @param assetPrefix `phone` or `watch`, matching the release asset names.
-     * @param status receives German status messages on the UI thread.
+     * @param preferWifi request Wi-Fi first and use it if it becomes available
+     *   within [WIFI_TIMEOUT_MS]. Meant for Wear OS, where the default network
+     *   is usually the phone's Bluetooth proxy.
      */
-    fun check(activity: Activity, assetPrefix: String, status: (String) -> Unit) {
-        status("Suche nach veröffentlichten Updates …")
+    fun check(activity: Activity, assetPrefix: String, preferWifi: Boolean, listener: Listener) {
+        if (!running.compareAndSet(false, true)) {
+            listener.onStatus("Die Update-Prüfung läuft bereits.")
+            return
+        }
+        listener.onStatus("Suche nach veröffentlichten Updates …")
         val appContext = activity.applicationContext
         executor.execute {
-            fun post(message: String) = activity.runOnUiThread { status(message) }
+            fun post(message: String) = activity.runOnUiThread { listener.onStatus(message) }
+            fun progress(value: DownloadProgress?) = activity.runOnUiThread { listener.onProgress(value) }
+
             val apkFile = File(appContext.cacheDir, "$assetPrefix-update.apk")
+            var wifi: WifiNetwork.Lease? = null
             try {
-                val asset = findNewestAsset(assetPrefix)
+                if (preferWifi) {
+                    post("Verbinde mit WLAN …")
+                    wifi = WifiNetwork.acquire(appContext, WIFI_TIMEOUT_MS)
+                }
+                val network = wifi?.network
+                val via = when {
+                    !preferWifi -> ""
+                    network != null -> " über WLAN"
+                    else -> " über die Handyverbindung (kein WLAN verfügbar)"
+                }
+                if (preferWifi) post("Suche nach veröffentlichten Updates$via …")
+
+                val asset = findNewestAsset(network, assetPrefix)
                 if (asset == null) {
                     post("Kein passendes APK-Release gefunden.")
                     return@execute
@@ -50,7 +89,20 @@ object ReleaseUpdater {
                     return@execute
                 }
 
-                download(asset.downloadUrl, apkFile)
+                var lastPercent: Int? = -1
+                var lastReportAt = 0L
+                download(network, asset.downloadUrl, apkFile) { current ->
+                    // Report each percent step, or every 500 ms while the size is unknown.
+                    val now = System.currentTimeMillis()
+                    val percent = current.percent
+                    if (percent != lastPercent || (percent == null && now - lastReportAt >= 500)) {
+                        lastPercent = percent
+                        lastReportAt = now
+                        progress(current)
+                        post("Lade ${asset.tag}$via: ${current.describe()}")
+                    }
+                }
+                progress(null)
 
                 val archive = appContext.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
                     ?: throw IllegalStateException("Die heruntergeladene APK ist ungültig.")
@@ -66,7 +118,7 @@ object ReleaseUpdater {
                 if (Build.VERSION.SDK_INT >= 26 && !appContext.packageManager.canRequestPackageInstalls()) {
                     apkFile.delete()
                     activity.runOnUiThread {
-                        status("Bitte erlaube zuerst Installationen aus dieser App und tippe danach erneut auf „Nach Updates suchen“.")
+                        listener.onStatus("Bitte erlaube zuerst Installationen aus dieser App und tippe danach erneut auf „Nach Updates suchen“.")
                         activity.startActivity(
                             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                                 .setData(Uri.parse("package:${appContext.packageName}"))
@@ -75,17 +127,25 @@ object ReleaseUpdater {
                     return@execute
                 }
 
+                post("Bereite die Installation von ${asset.tag} vor …")
                 install(appContext, apkFile)
-                post("Update ${asset.tag} gefunden. Android fragt jetzt nach der Installation.")
+                post("Update ${asset.tag} geladen. Android fragt jetzt nach der Installation.")
             } catch (error: Exception) {
                 apkFile.delete()
                 post("Update-Prüfung fehlgeschlagen: ${error.message ?: error.javaClass.simpleName}")
+            } finally {
+                progress(null)
+                wifi?.close()
+                running.set(false)
             }
         }
     }
 
-    private fun findNewestAsset(assetPrefix: String): ReleaseAsset? {
-        val connection = (URL(SyncProtocol.RELEASES_URL).openConnection() as HttpURLConnection).apply {
+    private fun open(network: Network?, url: String): HttpURLConnection =
+        (if (network != null) network.openConnection(URL(url)) else URL(url).openConnection()) as HttpURLConnection
+
+    private fun findNewestAsset(network: Network?, assetPrefix: String): ReleaseAsset? {
+        val connection = open(network, SyncProtocol.RELEASES_URL).apply {
             requestMethod = "GET"
             connectTimeout = 15_000
             readTimeout = 20_000
@@ -118,8 +178,13 @@ object ReleaseUpdater {
         return null
     }
 
-    private fun download(url: String, target: File) {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+    private fun download(
+        network: Network?,
+        url: String,
+        target: File,
+        onProgress: (DownloadProgress) -> Unit
+    ) {
+        val connection = open(network, url).apply {
             connectTimeout = 20_000
             readTimeout = 60_000
             setRequestProperty("User-Agent", "GalaxyTimerSync-Updater")
@@ -128,8 +193,23 @@ object ReleaseUpdater {
             if (connection.responseCode !in 200..299) {
                 throw IllegalStateException("Download fehlgeschlagen (HTTP ${connection.responseCode}).")
             }
+            val total = connection.contentLengthLong.takeIf { it > 0 }
+            var received = 0L
+            onProgress(DownloadProgress(0, total))
             connection.inputStream.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        received += read
+                        onProgress(DownloadProgress(received, total))
+                    }
+                }
+            }
+            if (total != null && received != total) {
+                throw IllegalStateException("Download unvollständig ($received von $total Bytes).")
             }
         } finally {
             connection.disconnect()

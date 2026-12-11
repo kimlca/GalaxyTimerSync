@@ -10,6 +10,64 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+## [0.1.11] – 2026-12-11
+
+> Handy und Watch beide auf 0.1.11 aktualisieren: Die Spiegel-Benachrichtigung braucht die
+> neue Version auf beiden Seiten. Nach dem Update fragen beide Apps einmal nach der
+> Berechtigung für Benachrichtigungen.
+
+### Hinzugefügt
+
+- Fortschrittsanzeige beim Update-Download auf Handy und Watch (Balken, Prozent und MB).
+  Der Bildschirm bleibt währenddessen an.
+- Watch lädt Updates über WLAN, wenn ein gespeichertes Netz verfügbar ist, statt über den
+  langsamen Bluetooth-Proxy des Handys; ohne WLAN wie bisher über die Handyverbindung.
+
+- **Spiegel-Benachrichtigung:** Ein Timer auf einem Gerät erscheint auf dem anderen als eigene,
+  live zählende Benachrichtigung mit Pause/Fortsetzen bzw. Abbrechen. Auf dem Handy beantragt
+  sie die Darstellung als Android-16-Live-Update (Samsung Now Bar), auf der Watch erscheint sie
+  als Ongoing Activity. Beide Apps fragen nach der Benachrichtigungs-Berechtigung und haben einen
+  Schalter zum Abschalten.
+- Neues App-Symbol für Handy und Watch: flache Stoppuhr in Blau mit oranger Restzeit, als
+  Adaptive Icon mit Variante für Designsymbole.
+
+- **Neue Menüstruktur:** Das Hauptmenü beider Apps zeigt nur noch Kurzstatus, Berechtigungen mit
+  Prüfung (grün/fehlt, Tipp führt zur passenden Einstellung), die Einstellungen und Updates. Alle
+  Rohdaten, die Test-Steuerung und die Diagnoseaufzeichnung liegen im eigenen Menü „Diagnose“.
+- **Watch-App für runde Displays:** neu aufgebaut mit Compose for Wear OS (Material 3). Die Liste
+  verkleinert Einträge am Rand, statt Text oben und unten abzuschneiden; Scroll-Anzeige,
+  Lünette und Wischen zum Zurück werden unterstützt. Fehlt der Benachrichtigungszugriff, zeigt
+  die Uhr den nötigen ADB-Befehl an.
+
+### Geändert
+
+- Die Watch-APK wird mit R8 verkleinert (ohne Umbenennung der Klassen): rund 2,8 MB statt 22 MB
+  mit Compose, damit Updates über die Handyverbindung schnell bleiben.
+- Handy-App: Die Darstellung der Systemleisten wird erst nach dem Aufbau des Fensters gesetzt;
+  vorher konnte `getInsetsController()` je nach Gerät eine Ausnahme werfen.
+- App-Schaltflächen und Benachrichtigungsaktionen senden Befehle über einen gemeinsamen Weg
+  (`TimerCommandSender`); die Diagnose nennt jetzt die Quelle („Steuerung gedrückt (Handy-App)“,
+  „(Benachrichtigung)“).
+- Ein zweiter Tipp auf „Nach Updates suchen“ startet keine parallele Prüfung mehr.
+- Ein unvollständiger Download wird erkannt und nicht installiert.
+- Kompakter Diagnosebericht kürzt Ereignistexte erst nach 110 statt 75 Zeichen, damit der
+  Status in der Zeile „Timer-Benachrichtigung erfasst“ lesbar bleibt.
+- `Dropped` im Bericht zählt nur noch tatsächlich verlorene Ereignisse. Dass die Watch nur
+  ihre neuesten 40 Ereignisse überträgt, steht getrennt dahinter („older events not sent“).
+- Die erste Stopp-Anforderung an die Watch erscheint im Bericht nicht mehr als „erneut
+  angefordert“.
+
+### Behoben
+
+- Watch: Befehle vom Handy wurden oft als `no_state_change_observed` gemeldet, obwohl der
+  Timer reagiert hatte. Die Prüfung wertete nur die Samsung-Benachrichtigung aus, die nach
+  „Fortsetzen“ häufig nicht aktualisiert wird; jetzt zählt auch die vom Accessibility-Dienst
+  beobachtete Timer-Oberfläche. Ein schnell folgender Befehl beendet die laufende Prüfung
+  sichtbar als `superseded`.
+- Handy: Die Gruppenzusammenfassung von Samsung Clock (ohne Aktionen) wurde wie ein Timer
+  behandelt. Dadurch erhielt die Watch kurzzeitig `Status=unknown`, und je nach Reihenfolge
+  konnte die Zusammenfassung den richtigen Zustand überschreiben.
+
 ## [0.1.10] – 2026-12-10
 
 > Phone und Watch müssen beide auf 0.1.10 aktualisiert werden: Die Diagnoseübertragung

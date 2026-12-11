@@ -1,0 +1,133 @@
+package de.timersync.phone
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
+import android.os.Build
+import de.timersync.common.SyncProtocol
+import de.timersync.common.TimerCommandReceiver
+import de.timersync.common.TimerCommandSender
+import de.timersync.common.TimerMirror
+import de.timersync.common.TimerStateLogic
+import org.json.JSONObject
+import de.timersync.common.R as CommonR
+
+/**
+ * Shows the Galaxy Watch timer as an ongoing notification on the phone.
+ *
+ * A running timer uses a count-down chronometer, so the system updates the
+ * display every second without the app. The notification requests promotion
+ * as an Android 16 "Live Update", which is what Samsung's Now Bar shows for
+ * third-party apps (on One UI possibly only with the developer option
+ * "Live notifications for all apps").
+ */
+object WatchTimerNotification {
+    private const val CHANNEL_ID = "watch_timer"
+
+    // Android 16 (API 36) extras, set directly because the app compiles against API 35.
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+    private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
+
+    /** What is currently shown; the listener service lives as long as the process. */
+    @Volatile
+    private var shown: TimerMirror.View? = null
+
+    /** Updates the notification from a watch timer state; `null` removes it. */
+    fun update(context: Context, rawState: String?) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)) {
+            manager.cancel(SyncProtocol.MIRROR_NOTIFICATION_ID)
+            shown = null
+            return
+        }
+        val state = rawState?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val view = TimerMirror.evaluate(state, System.currentTimeMillis())
+        if (view.kind != TimerMirror.Kind.GONE && !TimerMirror.needsUpdate(shown, view)) return
+        when (view.kind) {
+            TimerMirror.Kind.GONE -> {
+                manager.cancel(SyncProtocol.MIRROR_NOTIFICATION_ID)
+                shown = null
+            }
+            TimerMirror.Kind.UNCHANGED -> Unit
+            TimerMirror.Kind.RUNNING, TimerMirror.Kind.PAUSED -> {
+                if (!canNotify(context)) return
+                ensureChannel(manager)
+                manager.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, build(context, view))
+                shown = view
+            }
+        }
+    }
+
+    private fun canNotify(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun ensureChannel(manager: NotificationManager) {
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        // Default importance: Live Updates are not promoted from MIN channels. Sound and
+        // vibration are off, the notification is updated silently.
+        val channel = NotificationChannel(CHANNEL_ID, "Timer der Uhr", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Zeigt einen laufenden Samsung-Timer der Galaxy Watch auf dem Handy an."
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun build(context: Context, view: TimerMirror.View): Notification {
+        val running = view.kind == TimerMirror.Kind.RUNNING
+        val title = if (view.label.isNotEmpty()) "Uhr-Timer · ${view.label}" else "Uhr-Timer"
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(CommonR.drawable.ic_stat_timer)
+            .setContentTitle(title)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setLocalOnly(true) // never bridge this back to the watch
+            .setCategory(Notification.CATEGORY_STOPWATCH)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(action(context, if (running) "pause" else "resume", if (running) "Pause" else "Fortsetzen"))
+            .addAction(action(context, "cancel", "Abbrechen"))
+
+        if (running) {
+            builder.setContentText("Läuft auf der Galaxy Watch")
+                .setWhen(view.endEpochMs)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                // Safety net if the watch stops sending (e.g. connection lost): drop the
+                // notification shortly after the timer should have ended.
+                .setTimeoutAfter(view.remainingMs + 5_000L)
+        } else {
+            builder.setContentText("Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}")
+                .setShowWhen(false)
+        }
+
+        val extras = android.os.Bundle().apply {
+            putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
+            if (!running) putCharSequence(EXTRA_SHORT_CRITICAL_TEXT, TimerStateLogic.formatDuration(view.remainingMs))
+        }
+        builder.addExtras(extras)
+        return builder.build()
+    }
+
+    private fun action(context: Context, command: String, label: String): Notification.Action =
+        Notification.Action.Builder(
+            Icon.createWithResource(context, CommonR.drawable.ic_stat_timer),
+            label,
+            TimerCommandReceiver.pendingIntent(context, TimerCommandSender.Sender.PHONE, command)
+        ).build()
+}

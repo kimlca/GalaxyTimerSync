@@ -112,7 +112,7 @@ Watch: läuft 09:58 | Pasta
 Watch UI: 9 Minuten 58 Sekunden | controls=2 | nodes=31
 
 EVENTS (max 40; UI countdown ticks omitted)
-14:03:27 H/timer_control pause pressed | Steuerung in Handy-App gedrückt: pause
+14:03:27 H/timer_control pause pressed | Steuerung gedrückt (Handy-App): pause
 14:03:28 W/timer_control pause accessibility_click_performed | … | ACTION_CLICK auf pause_btn …
 14:03:29 W/accessibility_observation TYPE_WINDOW_CONTENT_CHANGED ui_state_changed | Samsung-Timer-Oberfläche: Status=paused
 14:03:29 H/timer_control pause state_changed | Watch-Timer-Zustandsprüfung: pause – state_changed
@@ -124,7 +124,7 @@ EVENTS (max 40; UI countdown ticks omitted)
 | `Watch report` / `Session match` | `MISSING` oder `false`: Bericht fehlt bzw. Watch kannte die Sitzung nicht |
 | `… permissions` / `notification access` | `MISSING` erklärt fast immer fehlende Zustände |
 | `Clock sync` | `unavailable`: Start nicht bestätigt, Reihenfolge zwischen Geräten unsicher |
-| `Dropped` | > 0: Puffer übergelaufen, ältere Ereignisse fehlen |
+| `Dropped` | > 0: Sitzungspuffer übergelaufen, ältere Ereignisse fehlen. Der Zusatz „older events not sent“ ist kein Verlust: Die Watch sendet nur ihre neuesten 40 Ereignisse. |
 | `TIMERS` | Letzter bekannter Zustand beider Timer mit aktueller Restzeit |
 | Ereigniszeilen | `Zeit Gerät/Typ Aktion Ergebnis \| Text \| Detail [xN]`; `H` = Handy, `W` = Watch, `xN` = N gleiche Ereignisse hintereinander |
 

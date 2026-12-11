@@ -30,19 +30,21 @@ WLAN“ einschalten. Danach vom Rechner aus:
 ```bash
 adb pair <IP>:<Kopplungsport>      # Code von der Watch eingeben
 adb connect <IP>:<Port>
-adb install watch-0.1.10.apk
+adb install watch-0.1.11.apk
 ```
 
 Spätere Updates installieren beide Apps selbst über **„Nach Updates suchen“**. Android
 bestätigt jede Installation; die erste Updateprüfung fragt nach der Erlaubnis, Apps aus Galaxy
-Timer Sync zu installieren.
+Timer Sync zu installieren. Während des Downloads zeigen beide Apps einen Fortschrittsbalken.
+Die Watch lädt über WLAN, wenn ein gespeichertes Netz in Reichweite ist, sonst über die
+Handyverbindung; das dauert spürbar länger.
 
 ## 2. Berechtigungen
 
 ### Handy: Benachrichtigungszugriff (erforderlich)
 
 App öffnen → „Benachrichtigungszugriff verwalten“ → **Galaxy Timer Sync** einschalten.
-Die erste Karte der App zeigt danach „Benachrichtigungszugriff aktiv“.
+Im Hauptmenü steht unter *Berechtigungen* danach bei „Samsung-Timer lesen“ ein grünes „Benachrichtigungszugriff aktiv“.
 
 ### Watch: Benachrichtigungszugriff (erforderlich)
 
@@ -53,15 +55,16 @@ adb shell cmd notification allow_listener de.timersync.phone/de.timersync.wear.T
 ```
 
 Der Paketname ist auf beiden Geräten `de.timersync.phone`; das ist Absicht (siehe
-[ARCHITEKTUR.md](ARCHITEKTUR.md#6-designentscheidungen)). Die Watch-App zeigt danach
-„Benachrichtigungszugriff: aktiv“.
+[ARCHITEKTUR.md](ARCHITEKTUR.md#6-designentscheidungen)). Im Hauptmenü der Watch-App
+steht danach bei „Samsung-Timer lesen“ „✓ aktiv“. Solange die Freigabe fehlt, zeigt ein Tipp auf
+diesen Eintrag den Befehl direkt auf der Uhr an.
 
 ### Watch: Accessibility-Dienst (empfohlen)
 
 Ohne ihn gibt es auf dem Handy keine verlässliche Watch-Restzeit, und Befehle an die Watch
 funktionieren nur, wenn Samsung passende Benachrichtigungsaktionen anbietet.
 
-In der Watch-App „Timer-Oberfläche beobachten aktivieren“ antippen und unter *Bedienungshilfen*
+In der Watch-App im Hauptmenü „Timer-Bedienung“ antippen und unter *Bedienungshilfen*
 **Galaxy Timer Sync – Samsung-Timer steuern** einschalten. Falls die Einstellung auf der Uhr fehlt:
 
 ```bash
@@ -76,6 +79,22 @@ anhängen.
 
 Der Dienst ist auf die Samsung-Timer-App beschränkt. Er liest deren Oberfläche und tippt nur auf
 ausdrücklichen Befehl vom Handy auf Pause, Fortsetzen oder Abbrechen.
+
+### Beide: Benachrichtigungen erlauben (empfohlen)
+
+Beim ersten Start fragen beide Apps nach der Erlaubnis, Benachrichtigungen zu senden. Damit
+zeigt das Handy einen laufenden Timer der Uhr und die Uhr einen laufenden Timer des Handys als
+eigene Benachrichtigung mit Pause, Fortsetzen und Abbrechen an. Wer das nicht möchte, schaltet
+es in der jeweiligen App mit „Uhr-Timer als Benachrichtigung“ bzw. „Handy-Timer anzeigen“ aus.
+
+**Now Bar auf dem Handy:** Die Benachrichtigung beantragt die Darstellung als Android-16-Live-
+Update. Samsung zeigt solche Live Updates fremder Apps in der Now Bar und Statusleiste. Erscheint
+der Uhr-Timer dort nicht, unter *Einstellungen → Entwickleroptionen* die Option
+**„Live-Benachrichtigungen für alle Apps“** einschalten. Die Bezeichnung kann je nach One-UI-
+Version abweichen.
+
+**Uhr:** Dort erscheint der Handy-Timer als laufende Aktivität (Ongoing Activity). Ob One UI
+Watch sie in der Now Bar am unteren Rand zeigt, hängt von der Watch-Software ab.
 
 ## 3. Erster Funktionstest
 
@@ -97,6 +116,7 @@ ausdrücklichen Befehl vom Handy auf Pause, Fortsetzen oder Abbrechen.
 | Handy-Timer zeigt Status „unbekannt“ | Die Aktionsbeschriftungen der Samsung-Benachrichtigung wurden nicht erkannt (z. B. andere Systemsprache als Deutsch/Englisch). Diagnose aufzeichnen und Bericht prüfen (Zeile `Aktionen=`). |
 | Watch-Bericht fehlt | „Watch-Bericht erneut anfordern“ tippen, Watch entsperren und verbunden halten. |
 | Updateprüfung schlägt fehl | Internetverbindung des Geräts prüfen; GitHub begrenzt anonyme API-Anfragen auf 60 pro Stunde. |
+| Watch lädt nicht über WLAN | Die Statuszeile nennt den Weg („über WLAN“ bzw. „über die Handyverbindung“). WLAN auf der Watch einschalten und das Netz dort einmal speichern. |
 | Update „Installation fehlgeschlagen“ | APK mit anderer Signatur (z. B. eigener Debug-Build installiert): App deinstallieren und Release-APK neu installieren. |
 
 Lässt sich ein Problem nicht eingrenzen: Diagnose aufzeichnen und den Bericht wie in
