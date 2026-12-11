@@ -10,6 +10,15 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 ## [Unveröffentlicht]
 
+### Behoben
+
+- Pause/Abbrechen vom Handy für den Uhr-Timer ging ins Leere, wenn auf der Uhr keine
+  Samsung-Timer-Benachrichtigung mit Aktionen da war: Die Watch-App öffnete die Samsung-Timer-App
+  mit `FLAG_ACTIVITY_CLEAR_TOP`, das den Bildschirm des laufenden Timers schloss. Die App stand
+  dann auf den Vorlagen, ohne Pause- oder Abbrechen-Knopf. Jetzt öffnet sie die App wie ein Tipp
+  auf das App-Symbol, der laufende Timer bleibt sichtbar. Die Diagnose nennt zusätzlich, wie
+  viele Samsung-Timer-Benachrichtigungen und Aktionen die Uhr gerade sieht.
+
 ## [1.0.0] – 2026-12-11
 
 > Erste Vollversion. Sync von Samsung-Timern zwischen Handy und Galaxy Watch in beide Richtungen,

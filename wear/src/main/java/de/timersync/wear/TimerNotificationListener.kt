@@ -121,10 +121,14 @@ class TimerNotificationListener : NotificationListenerService() {
                         null
                     }
                     if (deferredControl) {
+                        val timerNotifications = runCatching {
+                            activeNotifications.orEmpty().count { it.packageName == SyncProtocol.WATCH_TIMER_PACKAGE }
+                        }.getOrDefault(-1)
                         recordAction(
                             "Samsung-Timer wird für Fernsteuerung geöffnet",
                             command, "timer_launch_requested",
-                            "Kein aktives Timer-Fenster; verwende notification contentIntent oder direkten Paket-Launcher."
+                            "Kein aktives Timer-Fenster; verwende notification contentIntent oder direkten Paket-Launcher. " +
+                                "Samsung-Timer-Benachrichtigungen=$timerNotifications, Aktionen=${actions.size}."
                         )
                     } else {
                     val result = when {

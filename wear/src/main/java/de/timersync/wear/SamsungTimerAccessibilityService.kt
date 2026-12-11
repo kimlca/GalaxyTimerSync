@@ -338,10 +338,12 @@ class SamsungTimerAccessibilityService : AccessibilityService() {
         val launchIntent = packageManager.getLaunchIntentForPackage(targetPackage)
             ?: return false to "Für $targetPackage wurde keine Launcher-Aktivität gefunden."
 
+        // Same flags as a tap on the app icon: an existing task comes to the front as it
+        // is. CLEAR_TOP finished the running-timer screen above the start screen, so the
+        // app opened on its presets and no Pause/Abbrechen button could be found.
         launchIntent.addFlags(
             Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
         )
         return runCatching {
             startActivity(launchIntent)
