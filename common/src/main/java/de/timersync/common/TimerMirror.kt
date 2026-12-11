@@ -77,6 +77,17 @@ object TimerMirror {
         }
     }
 
+    /** Short German status line, e.g. `läuft · 06:44 (Pizza)`. */
+    fun describe(view: View): String {
+        val name = if (view.label.isNotEmpty()) " (${view.label})" else ""
+        return when (view.kind) {
+            Kind.RUNNING -> "läuft · ${TimerStateLogic.formatDuration(view.remainingMs)}$name"
+            Kind.PAUSED -> "pausiert · ${TimerStateLogic.formatDuration(view.remainingMs)}$name"
+            Kind.GONE -> "kein Timer"
+            Kind.UNCHANGED -> "Timer erkannt, Restzeit unbekannt"
+        }
+    }
+
     /** Samsung's timer name, if the state carries one that is not just the time. */
     private fun labelOf(state: JSONObject): String {
         val candidates = listOf(

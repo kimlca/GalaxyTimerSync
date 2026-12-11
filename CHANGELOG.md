@@ -25,8 +25,20 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 - Neues App-Symbol für Handy und Watch: flache Stoppuhr in Blau mit oranger Restzeit, als
   Adaptive Icon mit Variante für Designsymbole.
 
+- **Neue Menüstruktur:** Das Hauptmenü beider Apps zeigt nur noch Kurzstatus, Berechtigungen mit
+  Prüfung (grün/fehlt, Tipp führt zur passenden Einstellung), die Einstellungen und Updates. Alle
+  Rohdaten, die Test-Steuerung und die Diagnoseaufzeichnung liegen im eigenen Menü „Diagnose“.
+- **Watch-App für runde Displays:** neu aufgebaut mit Compose for Wear OS (Material 3). Die Liste
+  verkleinert Einträge am Rand, statt Text oben und unten abzuschneiden; Scroll-Anzeige,
+  Lünette und Wischen zum Zurück werden unterstützt. Fehlt der Benachrichtigungszugriff, zeigt
+  die Uhr den nötigen ADB-Befehl an.
+
 ### Geändert
 
+- Die Watch-APK wird mit R8 verkleinert (ohne Umbenennung der Klassen): rund 2,8 MB statt 22 MB
+  mit Compose, damit Updates über die Handyverbindung schnell bleiben.
+- Handy-App: Die Darstellung der Systemleisten wird erst nach dem Aufbau des Fensters gesetzt;
+  vorher konnte `getInsetsController()` je nach Gerät eine Ausnahme werfen.
 - App-Schaltflächen und Benachrichtigungsaktionen senden Befehle über einen gemeinsamen Weg
   (`TimerCommandSender`); die Diagnose nennt jetzt die Quelle („Steuerung gedrückt (Handy-App)“,
   „(Benachrichtigung)“).

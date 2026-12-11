@@ -156,8 +156,11 @@ Vorabversionen, weil er einfach das neueste Release mit passender APK nimmt.
 
 ## Bekannte Baustellen
 
-- Die Oberflächen sind aus Plattform-Views im Code aufgebaut; für größere UI-Arbeit wäre eine
-  Umstellung auf Layout-Ressourcen oder Compose sinnvoll.
+- Die Watch-Oberfläche nutzt Compose for Wear OS (Material 3, `TransformingLazyColumn`), die
+  Handy-Oberfläche ist noch aus Plattform-Views im Code aufgebaut (Bausteine in `PhoneUi`).
+- Das Watch-Release läuft durch R8 (`isMinifyEnabled`, `isShrinkResources`) mit `-dontobfuscate`
+  (`wear/proguard-rules.pro`), damit Diagnoseberichte lesbare Klassennamen behalten. Neue
+  Reflection auf eigene Klassen braucht dort eine `-keep`-Regel.
 - Einige SharedPreferences-Schlüssel sind noch als Strings in den Klassen verteilt (Übersicht in
   [ARCHITEKTUR.md](ARCHITEKTUR.md#5-gespeicherte-daten)).
 - Das Nachrichtenprotokoll ist nicht versioniert.

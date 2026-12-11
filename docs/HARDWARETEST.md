@@ -12,7 +12,7 @@ Erkennung, Steuerung oder Übertragung ändert, vollständig durchführen.
 - [ ] Watch: Benachrichtigungszugriff aktiv, Accessibility-Dienst aktiv
 - [ ] Geräte verbunden, Watch entsperrt
 - [ ] Alle Samsung-Timer beendet
-- [ ] Diagnose auf dem Handy gestartet; Status „Aufzeichnung läuft auf Handy und Watch“
+- [ ] Diagnose auf dem Handy gestartet (*Diagnose öffnen* → „Diagnose starten“); Status „Aufzeichnung läuft auf Handy und Watch“
 
 Gerätemodelle, Android-/Wear-OS-Versionen und Versionen der Samsung-Apps notieren.
 
@@ -33,7 +33,7 @@ Watch-Timer läuft. Nach jedem Schritt den **tatsächlichen** Zustand auf der Wa
 
 | # | Schritt | Erwartung |
 |---|---|---|
-| B1 | Handy: „Uhr-Timer pausieren“ | Watch-Timer pausiert; Handy meldet `state_changed` |
+| B1 | Handy (Menü *Diagnose*): „Uhr-Timer pausieren“ | Watch-Timer pausiert; Handy meldet `state_changed` |
 | B2 | Handy: „Uhr-Timer fortsetzen“ | Watch-Timer läuft; `state_changed` |
 | B3 | Samsung Timer auf der Watch schließen, dann B1 wiederholen | App öffnet sich kurz, Timer pausiert |
 | B4 | Handy: „Uhr-Timer abbrechen“ | Watch-Timer beendet; Benachrichtigung verschwindet |
@@ -44,9 +44,9 @@ Handy-Timer läuft.
 
 | # | Schritt | Erwartung |
 |---|---|---|
-| C1 | Watch: „Handy-Timer pausieren“ | Handy-Timer pausiert; Watch meldet `state_changed` |
-| C2 | Watch: „Handy-Timer fortsetzen“ | Handy-Timer läuft; `state_changed` |
-| C3 | Watch: „Handy-Timer abbrechen“ | Handy-Timer beendet |
+| C1 | Watch (Bildschirm *Diagnose*): „Pausieren“ | Handy-Timer pausiert; Watch meldet `state_changed` |
+| C2 | Watch (*Diagnose*): „Fortsetzen“ | Handy-Timer läuft; `state_changed` |
+| C3 | Watch (*Diagnose*): „Abbrechen“ | Handy-Timer beendet |
 
 ## D. Diagnose
 
@@ -82,6 +82,18 @@ Benachrichtigungen sind in beiden Apps erlaubt, die Schalter stehen auf „an“
 
 Für den Bericht: Ob der Uhr-Timer in der Now Bar des Handys erschien, mit oder ohne
 Entwickleroption, und ob die Watch ihn am unteren Rand zeigte.
+
+## G. Menüs und runder Bildschirm
+
+| Schritt | Aktion | Erwartet |
+|---|---|---|
+| G1 | Handy-App öffnen | Hauptmenü: Timer-Kurzstatus, *Berechtigungen* mit grünem Status für beide Einträge, Schalter, Updates, „Diagnose öffnen“; keine Rohdaten |
+| G2 | Handy: Benachrichtigungszugriff testweise entziehen, App wieder öffnen | „Samsung-Timer lesen“ zeigt den fehlenden Zugriff und führt per Tipp in die Einstellung |
+| G3 | Handy: „Diagnose öffnen“ | Statuskarten mit allen Details, Test-Steuerung, Diagnoseaufzeichnung; Zurück führt ins Hauptmenü |
+| G4 | Watch-App öffnen | Überschrift „Timer Sync“ vollständig lesbar, nichts am oberen oder unteren Rand abgeschnitten |
+| G5 | Watch: Liste mit Finger bzw. Lünette scrollen | Einträge werden am Rand kleiner statt abgeschnitten; Scroll-Anzeige am rechten Rand |
+| G6 | Watch: „Diagnose“ öffnen, nach rechts wischen | Diagnosebildschirm erscheint; Wischen führt zurück ins Hauptmenü |
+| G7 | Watch: Schalter „Handy-Timer anzeigen“ umschalten | Zustand bleibt nach erneutem Öffnen der App erhalten |
 
 ## Ergebnis festhalten
 

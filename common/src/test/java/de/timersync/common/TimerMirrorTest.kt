@@ -72,6 +72,13 @@ class TimerMirrorTest {
     }
 
     @Test
+    fun describesStatesInShortGerman() {
+        assertEquals("läuft · 01:05 (Pizza)", TimerMirror.describe(TimerMirror.View(TimerMirror.Kind.RUNNING, 65_000L, now, "Pizza")))
+        assertEquals("pausiert · 00:30", TimerMirror.describe(TimerMirror.View(TimerMirror.Kind.PAUSED, 30_000L, now)))
+        assertEquals("kein Timer", TimerMirror.describe(TimerMirror.View(TimerMirror.Kind.GONE)))
+    }
+
+    @Test
     fun labelSkipsPlainClockTexts() {
         val named = state("running", 10_000L).put("title", "Pizza")
         assertEquals("Pizza", TimerMirror.evaluate(named, now).label)

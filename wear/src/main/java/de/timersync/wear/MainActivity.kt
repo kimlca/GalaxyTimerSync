@@ -1,14 +1,5 @@
 package de.timersync.wear
 
-import de.timersync.common.SystemSettings
-import de.timersync.common.DiagnosticLog
-import de.timersync.common.DownloadProgress
-import de.timersync.common.ReleaseUpdater
-import de.timersync.common.TimerCommandSender
-import de.timersync.common.showUpdateProgress
-import de.timersync.common.TimerStateLogic
-import de.timersync.common.SyncProtocol
-import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -17,35 +8,99 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.ViewGroup
-import android.widget.Button
-import android.view.View
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.ScrollView
-import android.widget.TextView
-import com.google.android.gms.wearable.Wearable
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.ColorScheme
+import androidx.wear.compose.material3.LinearProgressIndicator
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ScreenScaffold
+import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.SwitchButton
+import androidx.wear.compose.material3.Text
+import androidx.wear.compose.material3.lazy.TransformationSpec
+import androidx.wear.compose.material3.lazy.rememberTransformationSpec
+import androidx.wear.compose.material3.lazy.transformedHeight
+import androidx.wear.compose.navigation.SwipeDismissableNavHost
+import androidx.wear.compose.navigation.composable
+import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.DownloadProgress
+import de.timersync.common.ReleaseUpdater
+import de.timersync.common.SyncProtocol
+import de.timersync.common.SystemSettings
+import de.timersync.common.TimerCommandSender
+import de.timersync.common.TimerMirror
+import de.timersync.common.TimerStateLogic
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
-class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private lateinit var state: TextView
-    private lateinit var updateStatus: TextView
-    private lateinit var updateProgress: ProgressBar
+/**
+ * Watch app: a main screen with the permissions and settings that matter,
+ * and a "Diagnose" screen with timer details and test controls.
+ *
+ * Built with Compose for Wear OS (Material 3). The scrolling list shrinks and
+ * fades items near the top and bottom edge, so no text is cut off by the
+ * round screen of the Galaxy Watch.
+ */
+class MainActivity : ComponentActivity() {
+
+    /** Everything the screens show, read from prefs and system settings. */
+    private data class Snapshot(
+        val listenerEnabled: Boolean = false,
+        val accessibilityEnabled: Boolean = false,
+        val notificationsAllowed: Boolean = true,
+        val mirrorEnabled: Boolean = true,
+        val phoneTimer: String = "",
+        val watchTimer: String = "",
+        val accessibilityText: String = "",
+        val watchDetails: String = "",
+        val phoneDetails: String = "",
+        val commandStatus: String = "",
+    )
+
+    private lateinit var prefs: SharedPreferences
+    private var snapshot by mutableStateOf(Snapshot())
+    private var updateStatus by mutableStateOf("Updates werden nur auf Knopfdruck gesucht.")
+    private var updateProgress by mutableStateOf<DownloadProgress?>(null)
+    private var timerUiMessage by mutableStateOf<String?>(null)
+
     private val updateListener = object : ReleaseUpdater.Listener {
         override fun onStatus(message: String) {
-            updateStatus.text = message
+            updateStatus = message
         }
 
         override fun onProgress(progress: DownloadProgress?) {
-            showUpdateProgress(updateProgress, progress)
+            updateProgress = progress
+            // Keep the screen on while downloading, so the watch does not go ambient.
+            if (progress == null) {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
         }
     }
-    private lateinit var accessibilityStatus: TextView
-    private lateinit var commandStatus: TextView
-    private lateinit var prefs: SharedPreferences
+
     private val uiHandler = Handler(Looper.getMainLooper())
     private val refreshTicker = object : Runnable {
         override fun run() {
@@ -54,123 +109,20 @@ class MainActivity : Activity() {
         }
     }
 
-    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "local_state" || key == "remote_state") refresh()
-        if (key == "last_watch_to_phone_command_result" ||
-            key == "last_watch_to_phone_command_state_result" ||
-            key == "last_watch_to_phone_command_send_status") refreshCommandStatus()
-    }
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "watch")
-
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 20, 18, 20)
-        }
-
-        content.addView(TextView(this).apply {
-            text = "Galaxy Timer Sync"
-            textSize = 20f
-        })
-
-        status = TextView(this).apply {
-            textSize = 13f
-            setPadding(0, 8, 0, 8)
-        }
-        content.addView(status)
-
-        updateStatus = TextView(this).apply {
-            text = "Updates werden nur auf Knopfdruck gesucht."
-            textSize = 12f
-            setPadding(0, 10, 0, 6)
-        }
-        content.addView(updateStatus)
-        updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            visibility = View.GONE
-        }
-        content.addView(updateProgress, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-        content.addView(Button(this).apply {
-            text = "Nach Updates suchen"
-            setOnClickListener {
-                // Prefer Wi-Fi: the default route on the watch is usually the slow Bluetooth proxy.
-                ReleaseUpdater.check(this@MainActivity, "watch", preferWifi = true, listener = updateListener)
-            }
-        })
-        content.addView(Button(this).apply {
-            text = "Samsung-Timer öffnen"
-            setOnClickListener { openSamsungTimer() }
-        })
-        accessibilityStatus = TextView(this).apply {
-            textSize = 12f
-            setPadding(0, 8, 0, 4)
-        }
-        content.addView(accessibilityStatus)
-        content.addView(Button(this).apply {
-            text = "Timer-Oberfläche beobachten aktivieren"
-            setOnClickListener {
-                runCatching {
-                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }.onFailure { error ->
-                    accessibilityStatus.text =
-                        "Bedienungshilfen-Einstellungen konnten nicht geöffnet werden: ${error.javaClass.simpleName}"
-                }
-            }
-        })
-
-        state = TextView(this).apply {
-            textSize = 13f
-            setPadding(0, 12, 0, 16)
-        }
-        content.addView(state)
-
-        listOf(
-            "pause" to "Handy-Timer pausieren",
-            "resume" to "Handy-Timer fortsetzen",
-            "cancel" to "Handy-Timer abbrechen"
-        ).forEach { (command, label) ->
-            content.addView(Button(this).apply {
-                text = label
-                setOnClickListener { sendCommand(command) }
-            })
-        }
-        commandStatus = TextView(this).apply {
-            textSize = 12f
-            setPadding(0, 8, 0, 4)
-        }
-        content.addView(commandStatus)
-        content.addView(Button(this).apply {
-            text = mirrorToggleLabel()
-            setOnClickListener {
-                val enabled = !prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)
-                prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, enabled).apply()
-                PhoneTimerNotification.update(this@MainActivity, prefs.getString("remote_state", null))
-                text = mirrorToggleLabel()
-            }
-        })
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(content, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-        setContentView(scroll)
+        refresh()
+        setContent { TimerSyncApp() }
         requestNotificationPermissionIfNeeded()
     }
 
     override fun onResume() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
-        refresh()
-        refreshCommandStatus()
         uiHandler.removeCallbacks(refreshTicker)
         uiHandler.post(refreshTicker)
     }
@@ -181,32 +133,324 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    // ---------------------------------------------------------------- UI
+
+    @Composable
+    private fun TimerSyncApp() {
+        MaterialTheme(colorScheme = timerSyncColors) {
+            AppScaffold {
+                val navController = rememberSwipeDismissableNavController()
+                SwipeDismissableNavHost(navController = navController, startDestination = "home") {
+                    composable("home") {
+                        HomeScreen(
+                            onOpenDiagnostics = { navController.navigate("diagnose") },
+                            onOpenListenerHelp = { navController.navigate("listener_help") },
+                        )
+                    }
+                    composable("diagnose") { DiagnosticsScreen() }
+                    composable("listener_help") { ListenerHelpScreen() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun HomeScreen(onOpenDiagnostics: () -> Unit, onOpenListenerHelp: () -> Unit) {
+        val s = snapshot
+        RoundList { spec ->
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("Timer Sync") }
+            }
+            item {
+                DetailText(
+                    "Handy: ${s.phoneTimer}\nUhr: ${s.watchTimer}",
+                    spec,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            item { SectionHeader("Berechtigungen", spec) }
+            item {
+                StatusButton(
+                    label = "Samsung-Timer lesen",
+                    ok = s.listenerEnabled,
+                    okText = "aktiv",
+                    missingText = "fehlt · per ADB freigeben",
+                    spec = spec,
+                    onClick = onOpenListenerHelp,
+                )
+            }
+            item {
+                StatusButton(
+                    label = "Timer-Bedienung",
+                    ok = s.accessibilityEnabled,
+                    okText = "aktiv",
+                    missingText = "in Bedienungshilfen aktivieren",
+                    spec = spec,
+                    onClick = ::openAccessibilitySettings,
+                )
+            }
+            item {
+                StatusButton(
+                    label = "Benachrichtigungen",
+                    ok = s.notificationsAllowed,
+                    okText = "erlaubt",
+                    missingText = "tippen zum Erlauben",
+                    spec = spec,
+                    onClick = ::requestOrOpenNotificationSettings,
+                )
+            }
+            item { SectionHeader("Einstellungen", spec) }
+            item {
+                SwitchButton(
+                    checked = s.mirrorEnabled,
+                    onCheckedChange = ::setMirrorEnabled,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    label = { Text("Handy-Timer anzeigen", maxLines = 2) },
+                    secondaryLabel = { Text("als Benachrichtigung", maxLines = 1) },
+                )
+            }
+            item { SectionHeader("Updates", spec) }
+            item {
+                DetailText(updateProgress?.describe() ?: updateStatus, spec)
+            }
+            updateProgress?.let { progress ->
+                item {
+                    LinearProgressIndicator(
+                        progress = { (progress.percent ?: 0) / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .then(edgeTransformation(spec)),
+                    )
+                }
+            }
+            item {
+                Button(
+                    onClick = {
+                        // Prefer Wi-Fi: the default route on the watch is usually the slow Bluetooth proxy.
+                        ReleaseUpdater.check(this@MainActivity, "watch", preferWifi = true, listener = updateListener)
+                    },
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    label = { Text("Nach Updates suchen", maxLines = 2) },
+                )
+            }
+            item {
+                Button(
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                    border = ButtonDefaults.outlinedButtonBorder(enabled = true),
+                    label = { Text("Diagnose", maxLines = 1) },
+                    secondaryLabel = { Text("Details & Tests", maxLines = 1) },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun DiagnosticsScreen() {
+        val s = snapshot
+        RoundList { spec ->
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("Diagnose") }
+            }
+            item { SectionHeader("Handy-Timer steuern", spec) }
+            listOf(
+                "pause" to "Pausieren",
+                "resume" to "Fortsetzen",
+                "cancel" to "Abbrechen",
+            ).forEach { (command, label) ->
+                item {
+                    Button(
+                        onClick = { sendCommand(command) },
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        transformation = SurfaceTransformation(spec),
+                        colors = ButtonDefaults.filledTonalButtonColors(),
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
+            item { DetailText(s.commandStatus, spec) }
+            item { SectionHeader("Uhr-Timer", spec) }
+            item {
+                Button(
+                    onClick = ::openSamsungTimer,
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    label = { Text("Samsung-Timer öffnen", maxLines = 2) },
+                )
+            }
+            timerUiMessage?.let { message -> item { DetailText(message, spec) } }
+            item { DetailText(s.accessibilityText, spec) }
+            item { DetailText(s.watchDetails, spec) }
+            item { SectionHeader("Handy-Timer", spec) }
+            item { DetailText(s.phoneDetails, spec) }
+        }
+    }
+
+    @Composable
+    private fun ListenerHelpScreen() {
+        RoundList { spec ->
+            item {
+                ListHeader(
+                    modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                    transformation = SurfaceTransformation(spec),
+                ) { Text("Freigabe per ADB") }
+            }
+            item {
+                DetailText(
+                    "Wear OS bietet für den Benachrichtigungszugriff keinen Schalter. " +
+                        "Einmalig am Computer ausführen (Uhr per WLAN-Debugging verbunden):",
+                    spec,
+                )
+            }
+            item {
+                DetailText(
+                    "adb shell cmd notification allow_listener " +
+                        "de.timersync.phone/de.timersync.wear.TimerNotificationListener",
+                    spec,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            item { DetailText("Anleitung: docs/EINRICHTUNG.md im Repository.", spec) }
+        }
+    }
+
+    /** Scrolling list that follows the round screen; [content] gets the transformation spec. */
+    @Composable
+    private fun RoundList(
+        content: TransformingLazyColumnScope.(TransformationSpec) -> Unit,
+    ) {
+        val listState = rememberTransformingLazyColumnState()
+        val spec = rememberTransformationSpec()
+        ScreenScaffold(scrollState = listState) { contentPadding ->
+            TransformingLazyColumn(state = listState, contentPadding = contentPadding) {
+                content(spec)
+            }
+        }
+    }
+
+    /**
+     * Shrinks and fades plain text near the round edge, like the buttons do via
+     * [SurfaceTransformation], so it never runs into the clock at the top.
+     */
+    private fun TransformingLazyColumnItemScope.edgeTransformation(spec: TransformationSpec): Modifier =
+        Modifier.transformedHeight(this, spec).graphicsLayer {
+            with(spec) {
+                applyContainerTransformation(scrollProgress)
+                applyContentTransformation(scrollProgress)
+            }
+        }
+
+    @Composable
+    private fun TransformingLazyColumnItemScope.SectionHeader(
+        title: String,
+        spec: TransformationSpec,
+    ) {
+        Text(
+            title.uppercase(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 2.dp)
+                .then(edgeTransformation(spec)),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+
+    @Composable
+    private fun TransformingLazyColumnItemScope.StatusButton(
+        label: String,
+        ok: Boolean,
+        okText: String,
+        missingText: String,
+        spec: TransformationSpec,
+        onClick: () -> Unit,
+    ) {
+        Button(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+            transformation = SurfaceTransformation(spec),
+            // Missing permissions stand out in the orange accent color.
+            colors = if (ok) {
+                ButtonDefaults.filledTonalButtonColors()
+            } else {
+                ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary,
+                    secondaryContentColor = MaterialTheme.colorScheme.onTertiary,
+                )
+            },
+            label = { Text(label, maxLines = 2) },
+            secondaryLabel = {
+                Text(if (ok) "✓ $okText" else "! $missingText", maxLines = 2)
+            },
+        )
+    }
+
+    @Composable
+    private fun TransformingLazyColumnItemScope.DetailText(
+        text: String,
+        spec: TransformationSpec,
+        color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Text(
+            text,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+                .then(edgeTransformation(spec)),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.bodySmall,
+            color = color,
+        )
+    }
+
+    // ---------------------------------------------------------------- state
+
     private fun refresh() {
-        val enabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
-
-        status.text = if (enabled) {
-            "Benachrichtigungszugriff: aktiv"
-        } else {
-            "Benachrichtigungszugriff: fehlt (ADB-Freigabe erforderlich)"
-        }
-        val accessibilityEnabled = isTimerAccessibilityEnabled()
-        val lastObservation = prefs.getLong("accessibility_last_snapshot_at", 0L)
-        accessibilityStatus.text = when {
-            accessibilityEnabled && lastObservation > 0L ->
-                "Timer-Oberflächenbeobachtung: aktiv · letzte Erfassung " +
-                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastObservation))
-            accessibilityEnabled ->
-                "Timer-Oberflächenbeobachtung: aktiv · wartet auf geöffnete Samsung-Timer-App"
-            else ->
-                "Timer-Oberflächenbeobachtung: noch nicht aktiviert"
-        }
-
         val local = prefs.getString("local_state", null)
         val remote = prefs.getString("remote_state", null)
-
-        state.text = "UHR-TIMER\n${formatState(local, "Noch kein Timer erkannt.")}" +
-            "\n\nHANDY-TIMER\n${formatState(remote, "Noch kein Handy-Timer empfangen.")}"
+        val now = System.currentTimeMillis()
+        val accessibilityEnabled =
+            SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java)
+        val lastObservation = prefs.getLong("accessibility_last_snapshot_at", 0L)
+        snapshot = Snapshot(
+            listenerEnabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
+            accessibilityEnabled = accessibilityEnabled,
+            notificationsAllowed = notificationsAllowed(),
+            mirrorEnabled = prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true),
+            phoneTimer = TimerMirror.describe(TimerMirror.evaluate(parse(remote), now)),
+            watchTimer = TimerMirror.describe(TimerMirror.evaluate(parse(local), now)),
+            accessibilityText = when {
+                accessibilityEnabled && lastObservation > 0L ->
+                    "Timer-Oberfläche: beobachtet · zuletzt " +
+                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastObservation))
+                accessibilityEnabled ->
+                    "Timer-Oberfläche: wartet auf geöffnete Samsung-Timer-App"
+                else ->
+                    "Timer-Oberfläche: Bedienungshilfe nicht aktiviert"
+            },
+            watchDetails = formatState(local, "Noch kein Timer erkannt."),
+            phoneDetails = formatState(remote, "Noch kein Handy-Timer empfangen."),
+            commandStatus = commandStatusText(),
+        )
     }
+
+    private fun parse(raw: String?): JSONObject? =
+        raw?.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     private fun formatState(raw: String?, emptyText: String): String {
         if (raw.isNullOrBlank()) return emptyText
@@ -291,26 +535,79 @@ class MainActivity : Activity() {
         }
     }
 
-
-    private fun isTimerAccessibilityEnabled(): Boolean {
-        return SystemSettings.isAccessibilityServiceEnabled(this, SamsungTimerAccessibilityService::class.java)
-    }
-
-    private fun refreshCommandStatus() {
+    private fun commandStatusText(): String {
         val candidates = listOf(
             prefs.getString("last_watch_to_phone_command_result", null),
             prefs.getString("last_watch_to_phone_command_state_result", null)
-        ).mapNotNull { raw -> runCatching { raw?.let { JSONObject(it) } }.getOrNull() }
+        ).mapNotNull { parse(it) }
         val latest = candidates.maxByOrNull { it.optLong("time", 0L) }
-        val sendStatus = runCatching {
-            prefs.getString("last_watch_to_phone_command_send_status", null)?.let { JSONObject(it) }
-        }.getOrNull()
-        val shown = latest ?: sendStatus
-        commandStatus.text = shown?.let { result ->
+        val shown = latest ?: parse(prefs.getString("last_watch_to_phone_command_send_status", null))
+        return shown?.let { result ->
             val detail = result.optString("detail")
-            "Handy-Steuerung: ${result.optString("command")} – ${result.optString("status")}" +
+            "Steuerung: ${result.optString("command")} – ${result.optString("status")}" +
                 if (detail.isNotBlank()) "\n$detail" else ""
-        } ?: "Warte auf Rückmeldung vom Handy."
+        } ?: "Noch kein Befehl gesendet."
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    private fun setMirrorEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, enabled).apply()
+        PhoneTimerNotification.update(this, prefs.getString("remote_state", null))
+        refresh()
+    }
+
+    private fun sendCommand(command: String) {
+        TimerCommandSender.send(this, TimerCommandSender.Sender.WATCH, command, "Watch-App") { refresh() }
+    }
+
+    private fun openAccessibilitySettings() {
+        runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+            .onFailure { error ->
+                timerUiMessage = "Bedienungshilfen konnten nicht geöffnet werden: ${error.javaClass.simpleName}"
+            }
+    }
+
+    private fun notificationsAllowed(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** Android 13+ / Wear OS 4+: the phone timer notification needs this permission. */
+    private fun requestNotificationPermissionIfNeeded() {
+        if (!notificationsAllowed()) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
+    }
+
+    private fun requestOrOpenNotificationSettings() {
+        if (notificationsAllowed()) {
+            openAppNotificationSettings()
+        } else if (shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS) ||
+            !prefs.getBoolean("notification_permission_asked", false)
+        ) {
+            prefs.edit().putBoolean("notification_permission_asked", true).apply()
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        } else {
+            // Permanently denied: only the system settings can change it now.
+            openAppNotificationSettings()
+        }
+    }
+
+    private fun openAppNotificationSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refresh()
+        // The mirror may have been suppressed for lack of permission: show it now.
+        PhoneTimerNotification.update(this, prefs.getString("remote_state", null))
     }
 
     private fun openSamsungTimer() {
@@ -322,13 +619,14 @@ class MainActivity : Activity() {
                 type = "timer_ui", action = "open", result = "launch_intent_missing",
                 detail = "package=$targetPackage"
             )
-            state.text = "Samsung-Timer konnte nicht direkt geöffnet werden. Paket installiert, aber keine Launcher-Activity gefunden."
+            timerUiMessage = "Samsung-Timer konnte nicht direkt geöffnet werden: keine Launcher-Activity gefunden."
             return
         }
 
         runCatching {
             startActivity(launchIntent)
         }.onSuccess {
+            timerUiMessage = null
             DiagnosticLog.record(
                 this, "watch", "Originale Samsung-Timer-App geöffnet",
                 type = "timer_ui", action = "open", result = "launched",
@@ -340,27 +638,19 @@ class MainActivity : Activity() {
                 type = "timer_ui", action = "open", result = "failed",
                 detail = error.message ?: ""
             )
-            state.text = "Samsung-Timer konnte nicht geöffnet werden: " + error.javaClass.simpleName
+            timerUiMessage = "Samsung-Timer konnte nicht geöffnet werden: " + error.javaClass.simpleName
         }
     }
 
-    private fun sendCommand(command: String) {
-        TimerCommandSender.send(this, TimerCommandSender.Sender.WATCH, command, "Watch-App") {
-            refreshCommandStatus()
-        }
+    private companion object {
+        /** App colors: blue with an orange accent, matching the launcher icon. */
+        val timerSyncColors = ColorScheme(
+            primary = Color(0xFF8FB0FF),
+            onPrimary = Color(0xFF0F2A6B),
+            primaryContainer = Color(0xFF1A56DB),
+            onPrimaryContainer = Color(0xFFFFFFFF),
+            tertiary = Color(0xFFFF8A3D),
+            onTertiary = Color(0xFF3A1500),
+        )
     }
-
-    /** Android 13+ / Wear OS 4+: the phone timer notification needs this permission. */
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-    }
-
-    private fun mirrorToggleLabel(): String =
-        "Handy-Timer anzeigen: " +
-            if (prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)) "an" else "aus"
-
 }

@@ -23,6 +23,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".DiagnosticsActivity"
+            android:exported="false"
+            android:label="Diagnose"
+            android:parentActivityName=".MainActivity" />
 
         <!-- Receives the Watch's diagnostic report/status even while the app is closed. -->
         <service

@@ -1,48 +1,67 @@
 package de.timersync.phone
 
-import de.timersync.common.SystemSettings
-import de.timersync.common.DiagnosticLog
-import de.timersync.common.DownloadProgress
-import de.timersync.common.ReleaseUpdater
-import de.timersync.common.TimerCommandSender
-import de.timersync.common.showUpdateProgress
-import de.timersync.common.TimerStateLogic
-import de.timersync.common.SyncProtocol
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.Build
-import android.view.WindowInsets
 import android.provider.Settings
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 import com.google.android.gms.wearable.Wearable
+import de.timersync.common.DiagnosticLog
+import de.timersync.common.DownloadProgress
+import de.timersync.common.ReleaseUpdater
+import de.timersync.common.SyncProtocol
+import de.timersync.common.SystemSettings
+import de.timersync.common.TimerMirror
+import de.timersync.common.showUpdateProgress
+import de.timersync.phone.PhoneUi.actionButton
+import de.timersync.phone.PhoneUi.addHeader
+import de.timersync.phone.PhoneUi.card
+import de.timersync.phone.PhoneUi.dp
+import de.timersync.phone.PhoneUi.matchWrap
+import de.timersync.phone.PhoneUi.sectionTitle
+import de.timersync.phone.PhoneUi.setupScreen
 import org.json.JSONObject
-import java.text.DateFormat
-import java.util.Date
 
+/**
+ * Main menu: what the user needs day to day. Current timers at a glance, the
+ * permissions the app depends on (with a direct way to fix them), the mirror
+ * notification switch and updates. Everything for testing and troubleshooting
+ * lives in [DiagnosticsActivity].
+ */
 class MainActivity : Activity() {
-    private lateinit var connection: TextView
-    private lateinit var phoneCard: LinearLayout
-    private lateinit var watchCard: LinearLayout
-    private lateinit var debugView: TextView
+    private lateinit var prefs: SharedPreferences
+    private lateinit var watchConnection: TextView
+    private lateinit var watchTimer: TextView
+    private lateinit var phoneTimer: TextView
+    private lateinit var listenerRow: PermissionRow
+    private lateinit var notificationRow: PermissionRow
+    private lateinit var mirrorSwitch: Switch
     private lateinit var updateStatus: TextView
     private lateinit var updateProgress: ProgressBar
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private val ticker = object : Runnable {
+        override fun run() {
+            refreshTimers()
+            uiHandler.postDelayed(this, 1_000L)
+        }
+    }
+
+    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "local_state" || key == "remote_state") refreshTimers()
+    }
+
     private val updateListener = object : ReleaseUpdater.Listener {
         override fun onStatus(message: String) {
             updateStatus.text = message
@@ -52,37 +71,27 @@ class MainActivity : Activity() {
             showUpdateProgress(updateProgress, progress)
         }
     }
-    private lateinit var diagnosticStatus: TextView
-    private lateinit var diagnosticButton: Button
-    private lateinit var commandStatus: TextView
-    private lateinit var prefs: SharedPreferences
-    private var phoneRemainingView: TextView? = null
-    private var watchRemainingView: TextView? = null
 
-    private val uiHandler = Handler(Looper.getMainLooper())
-    private val countdownTicker = object : Runnable {
-        override fun run() {
-            updateRemainingCountdown(phoneRemainingView, prefs.getString("local_state", null))
-            updateRemainingCountdown(watchRemainingView, prefs.getString("remote_state", null))
-            uiHandler.postDelayed(this, 1_000L)
+    /** One permission: label, state line and a button that leads to the fix. */
+    private inner class PermissionRow(title: String, private val fixLabel: String, private val fix: () -> Unit) {
+        val view: LinearLayout = card()
+        private val state = TextView(this@MainActivity).apply { textSize = 13f }
+        private val button = actionButton(fixLabel) { fix() }
+
+        init {
+            view.addView(TextView(this@MainActivity).apply {
+                text = title
+                textSize = 16f
+                setTextColor(PhoneUi.BRIGHT)
+            })
+            view.addView(state)
+            view.addView(button)
         }
-    }
 
-    private val backgroundColor = Color.rgb(13, 19, 30)
-    private val surface = Color.rgb(25, 34, 49)
-    private val muted = Color.rgb(157, 172, 193)
-    private val bright = Color.rgb(241, 246, 255)
-    private val accent = Color.rgb(42, 190, 239)
-    private val green = Color.rgb(83, 210, 151)
-
-    private val preferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "local_state" || key == "remote_state") refresh()
-        if (key == "last_watch_command_result" || key == "last_watch_command_state_result" ||
-            key == "last_phone_to_watch_command_send_status") refreshControlStatus()
-        if (key == "diagnostic_recording" || key == "diagnostic_waiting_watch" ||
-            key == "watch_session_report" || key == "last_watch_command_result" ||
-            key == "last_watch_command_state_result" || key == "last_phone_to_watch_command_send_status") {
-            refreshDiagnosticControls()
+        fun show(ok: Boolean, okText: String, missingText: String) {
+            state.text = if (ok) "●  $okText" else "○  $missingText"
+            state.setTextColor(if (ok) PhoneUi.GREEN else PhoneUi.WARNING)
+            button.visibility = if (ok) View.GONE else View.VISIBLE
         }
     }
 
@@ -90,559 +99,172 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "phone")
+        val root = setupScreen()
+        addHeader(root, "Deine Timer")
 
-        // Android 15+ draws app content edge-to-edge. Apply system-bar insets
-        // so the title and first card never sit underneath the status bar.
-        window.statusBarColor = backgroundColor
-        window.navigationBarColor = backgroundColor
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.insetsController?.setSystemBarsAppearance(
-                0,
-                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            )
+        // Timers at a glance.
+        val timers = card()
+        watchConnection = TextView(this).apply {
+            textSize = 13f
+            setTextColor(PhoneUi.MUTED)
         }
+        watchTimer = TextView(this).apply {
+            textSize = 18f
+            setTextColor(PhoneUi.BRIGHT)
+            setPadding(0, dp(8), 0, 0)
+        }
+        phoneTimer = TextView(this).apply {
+            textSize = 18f
+            setTextColor(PhoneUi.BRIGHT)
+            setPadding(0, dp(4), 0, 0)
+        }
+        timers.addView(watchConnection)
+        timers.addView(watchTimer)
+        timers.addView(phoneTimer)
+        root.addView(timers, matchWrap())
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(24))
-            setBackgroundColor(backgroundColor)
-            setOnApplyWindowInsetsListener { view, insets ->
-                val insetLeft: Int
-                val insetTop: Int
-                val insetRight: Int
-                val insetBottom: Int
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val bars = insets.getInsets(WindowInsets.Type.systemBars())
-                    insetLeft = bars.left
-                    insetTop = bars.top
-                    insetRight = bars.right
-                    insetBottom = bars.bottom
-                } else {
-                    @Suppress("DEPRECATION")
-                    run {
-                        insetLeft = insets.systemWindowInsetLeft
-                        insetTop = insets.systemWindowInsetTop
-                        insetRight = insets.systemWindowInsetRight
-                        insetBottom = insets.systemWindowInsetBottom
-                    }
-                }
-                view.setPadding(
-                    dp(20) + insetLeft,
-                    dp(24) + insetTop,
-                    dp(20) + insetRight,
-                    dp(24) + insetBottom
-                )
-                insets
+        // Permissions the app depends on.
+        root.addView(sectionTitle("BERECHTIGUNGEN"))
+        listenerRow = PermissionRow("Samsung-Timer lesen", "Benachrichtigungszugriff öffnen") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        root.addView(listenerRow.view, matchWrap())
+        notificationRow = PermissionRow("Benachrichtigungen senden", "Erlauben") { requestNotificationPermission() }
+        root.addView(notificationRow.view, matchWrap())
+
+        // Settings.
+        root.addView(sectionTitle("EINSTELLUNGEN"))
+        val settings = card()
+        mirrorSwitch = Switch(this).apply {
+            text = "Uhr-Timer als Benachrichtigung"
+            textSize = 16f
+            setTextColor(PhoneUi.BRIGHT)
+            isChecked = prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, checked).apply()
+                WatchTimerNotification.update(this@MainActivity, prefs.getString("remote_state", null))
             }
         }
-
-        root.addView(TextView(this).apply {
-            text = "GALAXY TIMER SYNC"
+        settings.addView(mirrorSwitch)
+        settings.addView(TextView(this).apply {
+            text = "Ein Timer der Uhr erscheint hier als Benachrichtigung mit Pause, Fortsetzen und " +
+                "Abbrechen. Für die Now Bar braucht One UI eventuell die Entwickleroption " +
+                "„Live-Benachrichtigungen für alle Apps“."
             textSize = 12f
-            letterSpacing = 0.18f
-            setTextColor(accent)
-            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(PhoneUi.MUTED)
+            setPadding(0, dp(6), 0, 0)
         })
-
-        root.addView(TextView(this).apply {
-            text = "Deine Timer"
-            textSize = 30f
-            setTextColor(bright)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, dp(4), 0, dp(14))
+        settings.addView(actionButton("Entwickleroptionen öffnen") {
+            runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
         })
+        root.addView(settings, matchWrap())
 
-        connection = TextView(this).apply {
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(surface, 12)
-        }
-        root.addView(connection, matchWrap())
-
-        root.addView(sectionTitle("SMARTPHONE"))
-        phoneCard = timerCard()
-        root.addView(phoneCard, matchWrap())
-
-        root.addView(sectionTitle("HANDY-DIAGNOSE"))
-        debugView = TextView(this).apply {
-            text = "Noch keine Timer-Diagnosedaten vorhanden."
-            textSize = 10f
-            typeface = Typeface.MONOSPACE
-            setTextColor(muted)
-            setTextIsSelectable(true)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = rounded(surface, 14)
-        }
-        root.addView(debugView, matchWrap())
-        root.addView(sectionTitle("DIAGNOSEAUFZEICHNUNG"))
-        diagnosticStatus = TextView(this).apply {
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(surface, 12)
-        }
-        root.addView(diagnosticStatus, matchWrap())
-        diagnosticButton = actionButton("Diagnose starten") { toggleDiagnosticRecording() }
-        root.addView(diagnosticButton, matchWrap())
-        root.addView(actionButton("Gesamten Bericht kopieren") { copyDiagnosticReport() }, matchWrap())
-        refreshDiagnosticControls()
-
-        root.addView(sectionTitle("GALAXY WATCH"))
-        watchCard = timerCard()
-        root.addView(watchCard, matchWrap())
-
-        root.addView(TextView(this).apply {
-            text = "Steuerung"
-            textSize = 18f
-            setTextColor(bright)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(22), 0, dp(8))
-        })
-
-        root.addView(actionButton("Uhr-Timer pausieren") { sendCommand("pause") })
-        root.addView(actionButton("Uhr-Timer fortsetzen") { sendCommand("resume") })
-        root.addView(actionButton("Uhr-Timer abbrechen") { sendCommand("cancel") })
-        commandStatus = TextView(this).apply {
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = rounded(surface, 12)
-        }
-        root.addView(commandStatus, matchWrap())
-
+        // Updates.
+        root.addView(sectionTitle("UPDATES"))
+        val updates = card()
         updateStatus = TextView(this).apply {
-            text = "Updates werden nur auf Knopfdruck gesucht."
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(4))
+            text = "Version ${installedVersion()} · Updates werden nur auf Knopfdruck gesucht."
+            textSize = 13f
+            setTextColor(PhoneUi.MUTED)
         }
-        root.addView(updateStatus, matchWrap())
         updateProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             visibility = View.GONE
         }
-        root.addView(updateProgress, matchWrap())
-        root.addView(actionButton("Nach Updates suchen") {
+        updates.addView(updateStatus)
+        updates.addView(updateProgress)
+        updates.addView(actionButton("Nach Updates suchen") {
             ReleaseUpdater.check(this, "phone", preferWifi = false, listener = updateListener)
         })
+        root.addView(updates, matchWrap())
 
+        root.addView(sectionTitle("FEHLERSUCHE"))
         root.addView(Button(this).apply {
-            text = mirrorToggleLabel()
-            setOnClickListener {
-                val enabled = !prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)
-                prefs.edit().putBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, enabled).apply()
-                WatchTimerNotification.update(this@MainActivity, prefs.getString("remote_state", null))
-                text = mirrorToggleLabel()
-            }
+            text = "Diagnose öffnen"
+            setOnClickListener { startActivity(Intent(this@MainActivity, DiagnosticsActivity::class.java)) }
         }, matchWrap())
 
-        root.addView(Button(this).apply {
-            text = "Benachrichtigungszugriff verwalten"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-        }, matchWrap())
-
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(root, ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ))
-        }
-        setContentView(scroll)
-        requestNotificationPermissionIfNeeded()
+        // Ask once on first start; later the permission row offers the way to the settings.
+        if (!hasNotificationPermission() && !hasAskedBefore()) requestNotificationPermission()
     }
 
     override fun onResume() {
         super.onResume()
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
-        refresh()
-        refreshDiagnosticControls()
-        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
-        if (sessionId.isNotBlank() && DiagnosticLog.isRecording(this) &&
-            prefs.getBoolean("diagnostic_watch_start_pending", false)) {
-            sendDiagnosticControl("start", sessionId)
-        } else if (sessionId.isNotBlank() && prefs.getBoolean("diagnostic_waiting_watch", false)) {
-            sendDiagnosticControl("stop", sessionId)
-        }
-        uiHandler.removeCallbacks(countdownTicker)
-        uiHandler.post(countdownTicker)
+        refreshPermissions()
+        refreshWatchConnection()
+        uiHandler.removeCallbacks(ticker)
+        uiHandler.post(ticker)
     }
 
     override fun onPause() {
-        uiHandler.removeCallbacks(countdownTicker)
+        uiHandler.removeCallbacks(ticker)
         prefs.unregisterOnSharedPreferenceChangeListener(preferenceListener)
         super.onPause()
     }
 
-    private fun refresh() {
-        val enabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
-
-        connection.text = if (enabled) "●  Benachrichtigungszugriff aktiv" else "○  Benachrichtigungszugriff fehlt"
-        connection.setTextColor(if (enabled) green else Color.rgb(255, 183, 91))
-
-        val localState = prefs.getString("local_state", null)
-        renderCard(phoneCard, localState, "Noch kein Handy-Timer erkannt")
-        renderCard(watchCard, prefs.getString("remote_state", null), "Noch kein Timer von der Uhr empfangen")
-        debugView.text = if (localState.isNullOrBlank()) {
-            "Noch keine Timer-Benachrichtigung empfangen."
-        } else {
-            runCatching { JSONObject(localState).toString(2) }.getOrElse { localState }
-        }
-        refreshControlStatus()
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        refreshPermissions()
+        // Show a timer that is already running on the watch right away.
+        WatchTimerNotification.update(this, prefs.getString("remote_state", null))
     }
 
-    private fun toggleDiagnosticRecording() {
-        when {
-            DiagnosticLog.isRecording(this) -> stopDiagnosticRecording()
-            prefs.getBoolean("diagnostic_waiting_watch", false) &&
-                prefs.getString("watch_session_report", null).isNullOrBlank() ->
-                requestWatchFinalReport(retry = true)
-            else -> startDiagnosticRecording()
-        }
-    }
-
-    private fun startDiagnosticRecording() {
-        val pendingReport = prefs.getString("watch_session_report", null)
-        if (prefs.getBoolean("diagnostic_waiting_watch", false) && pendingReport.isNullOrBlank()) {
-            requestWatchFinalReport(retry = true)
-            Toast.makeText(this, "Die Watch-Antwort steht noch aus. Die Anforderung wird erneut gesendet.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val sessionId = "phone-" + System.currentTimeMillis()
-        prefs.edit()
-            .remove("watch_session_report")
-            .putBoolean("diagnostic_waiting_watch", false)
-            .putBoolean("diagnostic_watch_start_pending", true)
-            .putString("diagnostic_session_id", sessionId)
-            .apply()
-        val buffered = DiagnosticLog.start(this, sessionId)
-        DiagnosticLog.record(
-            this, "phone", "Diagnoseaufzeichnung auf dem Handy gestartet; Vorpuffer=" + buffered + " Ereignisse",
-            type = "diagnostic_session", action = "start", result = "started"
+    private fun refreshPermissions() {
+        listenerRow.show(
+            SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
+            "Benachrichtigungszugriff aktiv",
+            "Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht"
         )
-        sendDiagnosticControl("start", sessionId)
-        refreshDiagnosticControls()
-        Toast.makeText(this, "Diagnose gestartet – Watch wird eingebunden", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun stopDiagnosticRecording() {
-        DiagnosticLog.record(
-            this, "phone", "Stopp angefordert; warte auf Watch-Abschlussbericht",
-            type = "diagnostic_session", action = "stop", result = "requested"
+        notificationRow.show(
+            hasNotificationPermission(),
+            "Erlaubt",
+            "Nicht erlaubt: der Uhr-Timer kann nicht als Benachrichtigung erscheinen"
         )
-        DiagnosticLog.stop(this)
-        prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
-        requestWatchFinalReport(retry = false)
-        refreshDiagnosticControls()
-        Toast.makeText(this, "Aufzeichnung beendet – Watch-Abschlussbericht wird angefordert", Toast.LENGTH_LONG).show()
     }
 
-    /** Sends the stop request to the watch; [retry] marks a manual repeat by the user. */
-    private fun requestWatchFinalReport(retry: Boolean) {
-        val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
-        if (sessionId.isBlank()) {
-            Toast.makeText(this, "Keine aktive Diagnose-Sitzung gefunden.", Toast.LENGTH_LONG).show()
-            return
-        }
-        prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
-        if (retry) {
-            DiagnosticLog.record(
-                this, "phone", "Watch-Abschlussbericht erneut angefordert",
-                type = "diagnostic_transport", action = "stop", result = "retry_requested"
-            )
-        }
-        sendDiagnosticControl("stop", sessionId)
-        refreshDiagnosticControls()
-        if (retry) {
-            Toast.makeText(this, "Stopp-Anforderung erneut an die Watch gesendet.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun sendDiagnosticControl(operation: String, sessionId: String) {
+    private fun refreshWatchConnection() {
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
-                if (nodes.isEmpty()) {
-                    DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' nicht gesendet: keine verbundene Watch")
-                    runOnUiThread { refreshDiagnosticControls() }
-                    return@addOnSuccessListener
-                }
-                nodes.forEach { node ->
-                    val phoneSentAt = System.currentTimeMillis()
-                    val phoneSentElapsed = android.os.SystemClock.elapsedRealtime()
-                    if (operation == "start") {
-                        prefs.edit()
-                            .putLong("diagnostic_phone_start_sent_epoch_ms", phoneSentAt)
-                            .putLong("diagnostic_phone_start_sent_elapsed_ms", phoneSentElapsed)
-                            .apply()
-                    }
-                    val payload = JSONObject()
-                        .put("operation", operation)
-                        .put("sessionId", sessionId)
-                        .put("phoneSentEpochMs", phoneSentAt)
-                        .put("phoneElapsedRealtimeMs", phoneSentElapsed)
-                        .toString()
-                    Wearable.getMessageClient(this)
-                        .sendMessage(node.id, SyncProtocol.PATH_DIAGNOSTIC_CONTROL, payload.toByteArray(Charsets.UTF_8))
-                        .addOnFailureListener { error ->
-                            DiagnosticLog.record(this, "phone", "Diagnosebefehl '" + operation + "' fehlgeschlagen: " + error.javaClass.simpleName + ": " + (error.message ?: "keine Details"))
-                            runOnUiThread { refreshDiagnosticControls() }
-                        }
+                watchConnection.text = if (nodes.isEmpty()) {
+                    "○  Keine Uhr verbunden"
+                } else {
+                    "●  Verbunden mit ${nodes.joinToString { it.displayName }}"
                 }
             }
-            .addOnFailureListener { error ->
-                DiagnosticLog.record(this, "phone", "Watch-Verbindung für Diagnosebefehl '" + operation + "' nicht verfügbar: " + error.javaClass.simpleName)
-                runOnUiThread { refreshDiagnosticControls() }
-            }
+            .addOnFailureListener { watchConnection.text = "○  Verbindung zur Uhr nicht prüfbar" }
     }
 
-    private fun refreshDiagnosticControls() {
-        if (!::diagnosticStatus.isInitialized || !::diagnosticButton.isInitialized) return
-        val recording = DiagnosticLog.isRecording(this)
-        val waiting = prefs.getBoolean("diagnostic_waiting_watch", false)
-        val watchReport = prefs.getString("watch_session_report", null)
-        val hasReport = !watchReport.isNullOrBlank()
-        val waitingForReport = waiting && !hasReport
-        diagnosticButton.text = when {
-            recording -> "Aufzeichnung beenden"
-            waitingForReport -> "Watch-Bericht erneut anfordern"
-            else -> "Diagnose starten"
-        }
-        val watchStartPending = prefs.getBoolean("diagnostic_watch_start_pending", false)
-        diagnosticStatus.text = when {
-            recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
-            recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
-            waitingForReport -> "Handy-Aufzeichnung beendet. Warte auf den Bericht der Watch. Bei Verbindungsproblemen tippe auf „Watch-Bericht erneut anfordern“."
-            hasReport && runCatching { JSONObject(watchReport!!).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
-                "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen."
-            hasReport -> "Watch-Bericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden."
-            else -> "Noch keine Aufzeichnung. Beim Start werden zusätzlich die letzten 30 Sekunden vor dem Start übernommen."
-        }
+    private fun refreshTimers() {
+        watchTimer.text = "Uhr: ${summary(prefs.getString("remote_state", null))}"
+        phoneTimer.text = "Handy: ${summary(prefs.getString("local_state", null))}"
     }
 
-    private fun copyDiagnosticReport() {
-        val watchReport = prefs.getString("watch_session_report", null)
-            ?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
-        @Suppress("DEPRECATION")
-        val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
-        val timeFormat = DateFormat.getTimeInstance()
-        val report = DiagnosticReport.build(
-            DiagnosticReport.Input(
-                sessionId = prefs.getString("diagnostic_session_id", "").orEmpty(),
-                phoneEvents = DiagnosticLog.sessionEvents(this),
-                watchReport = watchReport,
-                phoneDevice = Build.MODEL,
-                phoneAndroid = "${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT}",
-                phoneAppVersion = "${packageInfo.versionName} ($versionCode)",
-                phoneNotificationAccess = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java),
-                phoneEventsDropped = DiagnosticLog.sessionDroppedCount(this),
-                phoneTimerState = prefs.getString("local_state", null),
-                watchTimerState = prefs.getString("remote_state", null),
-                clockSync = DiagnosticReport.ClockSync(
-                    phoneAnchorEpochMs = prefs.getLong("diagnostic_clock_anchor_phone_epoch_ms", 0L),
-                    phoneAnchorElapsedMs = prefs.getLong("diagnostic_clock_anchor_phone_elapsed_ms", 0L),
-                    watchAnchorElapsedMs = prefs.getLong("diagnostic_clock_anchor_watch_elapsed_ms", 0L),
-                    offsetPhoneMinusWatchMs = prefs.getLong("diagnostic_clock_offset_phone_minus_watch_ms", 0L),
-                    uncertaintyMs = prefs.getLong("diagnostic_clock_uncertainty_ms", -1L)
-                ),
-                nowEpochMs = System.currentTimeMillis(),
-                formatTime = { timeFormat.format(Date(it)) }
+    private fun summary(raw: String?): String {
+        val state = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+        return TimerMirror.describe(TimerMirror.evaluate(state, System.currentTimeMillis()))
+    }
+
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return
+        if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) || !hasAskedBefore()) {
+            prefs.edit().putBoolean("notification_permission_asked", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        } else {
+            // Android no longer shows the dialog after repeated denials: open the app's settings.
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
-        )
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Diagnose", report))
-        Toast.makeText(this, "Kompakte Diagnose kopiert", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun renderCard(card: LinearLayout, raw: String?, empty: String) {
-        if (card === phoneCard) phoneRemainingView = null
-        if (card === watchCard) watchRemainingView = null
-        card.removeAllViews()
-        if (raw.isNullOrBlank()) {
-            addCardLine(card, empty, 16f, bright, true)
-            addCardLine(card, "Warte auf eine Timer-Benachrichtigung", 13f, muted)
-            return
-        }
-
-        try {
-            val json = JSONObject(raw)
-            val timerStatus = TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus"))
-            val removed = timerStatus == "notification_removed"
-            val remainingAtCapture = json.optLong("remainingAtCaptureMs", -1L)
-            val hasRunningState = json.has("timerChronometerRunning") &&
-                !json.isNull("timerChronometerRunning")
-            val timerRunning = hasRunningState && json.optBoolean("timerChronometerRunning")
-            val paused = timerStatus == "paused" ||
-                (!timerRunning && hasRunningState && remainingAtCapture >= 0L)
-            val finished = removed || timerStatus == "finished" || timerStatus == "notification_removed"
-            val statusLabel = when {
-                finished -> "BEENDET"
-                paused -> "PAUSIERT"
-                timerRunning -> "LÄUFT"
-                else -> "ERKANNT"
-            }
-            val statusColor = when {
-                finished -> muted
-                paused -> accent
-                timerRunning -> green
-                else -> muted
-            }
-            val title = listOf("title", "text", "bigText", "infoText", "summaryText")
-                .map { json.optString(it) }
-                .firstOrNull { it.isNotBlank() }
-                ?: if (finished) "Timer beendet oder entfernt" else "Timer erkannt"
-
-            addCardLine(card, statusLabel, 11f, statusColor, true)
-            addCardLine(card, title, 19f, bright, true)
-            val actions = json.optString("actions")
-            val secondaryInfo = json.optString("secondaryInfo")
-            val timerDisplayText = json.optString("timerDisplayText")
-            if (secondaryInfo.isNotBlank()) addCardLine(card, "Samsung-Anzeige: $secondaryInfo", 15f, accent, true)
-            if (timerDisplayText.isNotBlank()) addCardLine(card, "Timer-Anzeige der Watch: $timerDisplayText", 17f, accent, true)
-            if (hasRunningState) {
-                addCardLine(
-                    card,
-                    "Samsung-Timer: " + if (timerRunning) "läuft" else "pausiert",
-                    12f,
-                    if (timerRunning) green else accent
-                )
-            }
-            if (json.optBoolean("timerChronometerViewAvailable")) addCardLine(card, "Chronometer-Ansicht erkannt", 11f, muted)
-            if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
-            val capturedAt = json.optLong("capturedAtEpochMs", 0L)
-            if (remainingAtCapture >= 0L && capturedAt > 0L) {
-                val remainingView = TextView(this).apply {
-                    textSize = 22f
-                    setTextColor(accent)
-                    typeface = Typeface.DEFAULT_BOLD
-                    setPadding(0, dp(2), 0, dp(5))
-                }
-                card.addView(remainingView)
-                if (card === watchCard) watchRemainingView = remainingView else phoneRemainingView = remainingView
-                updateRemainingCountdown(remainingView, raw)
-            } else if (json.optBoolean("usesChronometer") && json.optBoolean("chronometerCountDown")) {
-                addCardLine(card, "Countdown erkannt – Restzeit nicht verfügbar", 14f, accent)
-            }
-            val timerMeta = buildList {
-                if (json.optBoolean("usesChronometer")) add("Chronometer")
-                if (json.optBoolean("chronometerCountDown")) add("Countdown")
-                if (json.optBoolean("ongoing")) add("Benachrichtigung aktiv")
-                if (json.optInt("progress", -1) >= 0) add("Fortschritt ${json.optInt("progress")}/${json.optInt("progressMax")}")
-            }
-            if (timerMeta.isNotEmpty()) addCardLine(card, timerMeta.joinToString(" · "), 12f, accent)
-            val time = json.optLong("postedAt", json.optLong("postTime", 0L))
-            if (time > 0) addCardLine(card, "Aktualisiert um " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time)), 12f, muted)
-            val pkg = json.optString("package")
-            if (pkg.isNotBlank()) addCardLine(card, pkg, 10f, muted)
-        } catch (_: Exception) {
-            addCardLine(card, "Timer-Status empfangen", 16f, bright, true)
-            addCardLine(card, "Diagnosedaten konnten nicht gelesen werden", 12f, muted)
         }
     }
 
+    private fun hasAskedBefore(): Boolean = prefs.getBoolean("notification_permission_asked", false)
 
-    private fun updateRemainingCountdown(view: TextView?, raw: String?) {
-        if (view == null || raw.isNullOrBlank()) return
-        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return
-        val runningKnown = json.has("timerChronometerRunning") &&
-            !json.isNull("timerChronometerRunning")
-        val paused = TimerStateLogic.isPaused(
-            TimerStateLogic.effectiveStatus(json.optString("status"), json.optString("timerStatus")),
-            runningKnown,
-            json.optBoolean("timerChronometerRunning")
-        )
-        val remainingNow = TimerStateLogic.remainingNowMs(
-            json.optLong("remainingAtCaptureMs", -1L),
-            json.optLong("capturedAtEpochMs", 0L),
-            paused,
-            System.currentTimeMillis()
-        )
-        if (remainingNow < 0L) return
-        view.text = "Noch übrig: ${TimerStateLogic.formatDuration(remainingNow)}" +
-            if (paused) " · pausiert" else ""
-    }
-
-    private fun timerCard(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-        background = rounded(surface, 18)
-    }
-
-    private fun addCardLine(card: LinearLayout, value: String, size: Float, color: Int, bold: Boolean = false) {
-        card.addView(TextView(this).apply {
-            text = value
-            textSize = size
-            setTextColor(color)
-            if (bold) typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(2), 0, dp(5))
-        })
-    }
-
-    private fun sectionTitle(value: String) = TextView(this).apply {
-        text = value
-        textSize = 11f
-        letterSpacing = 0.12f
-        setTextColor(muted)
-        typeface = Typeface.DEFAULT_BOLD
-        setPadding(0, dp(20), 0, dp(8))
-    }
-
-    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { action() }
-    }
-
-    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
-    }
-
-    private fun matchWrap() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = dp(8) }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    private fun refreshControlStatus() {
-        val remoteResults = listOf(
-            prefs.getString("last_watch_command_result", null),
-            prefs.getString("last_watch_command_state_result", null)
-        ).mapNotNull { raw -> runCatching { raw?.let { JSONObject(it) } }.getOrNull() }
-        val result = remoteResults.maxByOrNull { it.optLong("time", 0L) }
-            ?: runCatching {
-                prefs.getString("last_phone_to_watch_command_send_status", null)?.let { JSONObject(it) }
-            }.getOrNull()
-        commandStatus.text = result?.let { item ->
-            val stage = item.optString("status")
-            val command = item.optString("command")
-            val detail = item.optString("detail")
-            "Letzte Steuerung: $command – $stage" +
-                if (detail.isNotBlank()) "\n$detail" else ""
-        } ?: "Warte auf Rückmeldung der Watch."
-    }
-
-    private fun sendCommand(command: String) {
-        TimerCommandSender.send(this, TimerCommandSender.Sender.PHONE, command, "Handy-App") {
-            refreshControlStatus()
-        }
-    }
-
-    /** Android 13+: the mirror notification of the watch timer needs this permission. */
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
-        }
-    }
-
-    private fun mirrorToggleLabel(): String =
-        "Uhr-Timer als Benachrichtigung: " +
-            if (prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)) "an" else "aus"
-
+    private fun installedVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
 }

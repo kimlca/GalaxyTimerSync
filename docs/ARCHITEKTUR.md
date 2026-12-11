@@ -54,7 +54,9 @@ GalaxyTimerSync/
 |---|---|
 | `TimerNotificationListener` | Liest Samsung-Clock-Benachrichtigungen, leitet Restzeit und Laufstatus ab, sendet den Zustand an die Watch. Registriert außerdem den `MessageClient`-Listener für alle `/timer/...`-Nachrichten und führt Befehle der Watch aus. |
 | `WearableConnectionListenerService` | Empfängt Startbestätigung und Abschlussbericht der Watch-Diagnose (auch bei geschlossener App) und wiederholt offene Diagnosebefehle nach einer Wiederverbindung. |
-| `MainActivity` | Oberfläche: Statuskarten beider Timer, Steuerung des Watch-Timers, Diagnose starten/stoppen/kopieren, Updates |
+| `MainActivity` | Hauptmenü: Kurzstatus beider Timer, Berechtigungen (Benachrichtigungszugriff, Benachrichtigungen senden) mit Prüfung, Schalter für die Spiegel-Benachrichtigung, Updates, Einstieg in die Diagnose |
+| `DiagnosticsActivity` | Diagnosemenü: Statuskarten beider Timer mit allen Rohdaten, Test-Steuerung des Watch-Timers, Diagnose starten/stoppen/kopieren |
+| `PhoneUi` | Gemeinsame Farben und Bausteine (Karten, Überschriften, Schaltflächen, Insets) beider Bildschirme |
 | `DiagnosticReport` | Erstellt den kompakten gemeinsamen Diagnosebericht |
 | `WatchTimerNotification` | Spiegel-Benachrichtigung des Watch-Timers: Countdown-Chronometer, Aktionen, Anfrage als Android-16-Live-Update (Now Bar) |
 
@@ -66,7 +68,7 @@ GalaxyTimerSync/
 | `SamsungTimerAccessibilityService` | Beobachtet die Oberfläche der Samsung-Timer-App, liest Restzeit und Laufstatus und sendet sie live ans Handy. Klickt auf ausdrücklichen Befehl Pause/Fortsetzen/Abbrechen und öffnet dafür bei Bedarf die Samsung-Timer-App. |
 | `TimerAccessibilityParser` | Android-unabhängige Auswertung der Oberfläche: Countdown-Text, Ziffern-Views, Laufstatus, Zustandsschlüssel für die Diagnose |
 | `WearableConnectionListenerService` | Diagnosesitzung auf der Watch: Start bestätigen, Abschlussbericht bauen, senden und bis zur Bestätigung wiederholen |
-| `MainActivity` | Oberfläche: Zustand beider Timer, Steuerung des Handy-Timers, Samsung-Timer öffnen, Accessibility-Einstellungen, Updates |
+| `MainActivity` | Oberfläche in Compose for Wear OS (Material 3) für runde Displays: Hauptmenü mit Kurzstatus, Berechtigungen (Benachrichtigungszugriff mit ADB-Hilfe, Timer-Bedienung, Benachrichtigungen), Schalter „Handy-Timer anzeigen“ und Updates; Bildschirm „Diagnose“ mit Test-Steuerung des Handy-Timers, Samsung-Timer öffnen und allen Zustandsdetails |
 | `PhoneTimerNotification` | Spiegel-Benachrichtigung des Handy-Timers mit Wear-OS-Ongoing-Activity (Zifferblatt, One UI Watch Now Bar) |
 
 ## 3. Datenflüsse
