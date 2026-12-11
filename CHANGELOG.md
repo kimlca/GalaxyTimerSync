@@ -16,6 +16,7 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   pausiert: Ab Android 13 sind Apps mit Benachrichtigungszugriff oder Bedienungshilfe davon
   ausgenommen, und der Schalter in der App-Info ist ausgegraut. Die App erkennt das jetzt und
   zeigt „Geschützt“; die Startseite verlangt dafür keine Einrichtung mehr.
+- Watch: Der Fortschrittsbalken beim Update blieb leer, obwohl die Prozentangabe weiterlief.
 
 ## [0.1.13] – 2026-12-11
 

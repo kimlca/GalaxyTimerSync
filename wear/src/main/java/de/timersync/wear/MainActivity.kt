@@ -368,10 +368,12 @@ class MainActivity : ComponentActivity() {
             item {
                 DetailText(updateProgress?.describe() ?: updateStatus, spec)
             }
-            updateProgress?.let { progress ->
+            if (updateProgress != null) {
                 item {
                     LinearProgressIndicator(
-                        progress = { (progress.percent ?: 0) / 100f },
+                        // Must read the state inside the lambda: the indicator observes
+                        // it with snapshotFlow and never picks up a new lambda.
+                        progress = { (updateProgress?.percent ?: 0) / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp)
