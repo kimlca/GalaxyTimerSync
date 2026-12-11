@@ -18,6 +18,11 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
   dann auf den Vorlagen, ohne Pause- oder Abbrechen-Knopf. Jetzt öffnet sie die App wie ein Tipp
   auf das App-Symbol, der laufende Timer bleibt sichtbar. Die Diagnose nennt zusätzlich, wie
   viele Samsung-Timer-Benachrichtigungen und Aktionen die Uhr gerade sieht.
+- Das Handy zeigte einen Uhr-Timer weiter als laufend an, obwohl er auf der Uhr längst beendet
+  war; Pause und Abbrechen liefen dann ins Leere. Zeigt die Samsung-Timer-App auf der Uhr ihre
+  Vorlagen und gibt es keine Samsung-Timer-Benachrichtigung, meldet die Watch-App dem Handy jetzt
+  „kein Timer“, und die Anzeige verschwindet. Ein Befehl in diesem Zustand meldet „Auf der Watch
+  läuft kein Timer mehr“ statt einer Zeitüberschreitung.
 
 ## [1.0.0] – 2026-12-11
 

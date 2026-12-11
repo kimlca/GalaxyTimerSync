@@ -36,6 +36,24 @@ class TimerNotificationListener : NotificationListenerService() {
          * watch timer often does not repost its notification after Resume, so the
          * notification alone is not enough to see the state change.
          */
+        /**
+         * The Samsung timer app shows its start screen (presets). If Samsung has no
+         * timer notification either, no timer is left: tell the phone, which may still
+         * show one whose end or cancel was missed.
+         */
+        fun onTimerAppIdle() {
+            val listener = activeListener ?: return
+            listener.commandVerificationHandler.post { listener.clearIfNoTimer("Samsung-Timer-App zeigt die Vorlagen") }
+        }
+
+        /** Whether Samsung currently shows a timer notification on the watch (unknown: true). */
+        fun hasTimerNotification(): Boolean {
+            val listener = activeListener ?: return true
+            return runCatching {
+                listener.activeNotifications.orEmpty().any { listener.isTimerPackage(it.packageName) }
+            }.getOrDefault(true)
+        }
+
         fun onObservedRunningState(running: Boolean) {
             val listener = activeListener ?: return
             listener.commandVerificationHandler.post {
@@ -242,6 +260,7 @@ class TimerNotificationListener : NotificationListenerService() {
             armCommandVerification(command, baselineRunning, sourceNodeId)
         }
         val status = parsedResult.optString("status")
+        if (status == "no_timer") clearIfNoTimer("Befehl $command ohne Timer")
         recordAction(
             "Handy-Steuerung: Befehl=$command, Ergebnis=$status",
             command, status, parsedResult.optString("detail")
@@ -453,6 +472,16 @@ class TimerNotificationListener : NotificationListenerService() {
         Log.d(tag, "Samsung Timer notification captured: $captureSummary")
     }
 
+    /** Sends "no timer" to the phone if Samsung shows no timer notification and the phone may think otherwise. */
+    private fun clearIfNoTimer(reason: String) {
+        val active = runCatching {
+            activeNotifications.orEmpty().filter { isTimerPackage(it.packageName) }
+        }.getOrNull() ?: return
+        if (active.isNotEmpty() || lastSentView?.kind == TimerMirror.Kind.GONE) return
+        recordEvent("Kein Samsung-Timer mehr aktiv ($reason): melde dem Handy „kein Timer“")
+        publishStopped(SyncProtocol.WATCH_TIMER_PACKAGE, 0, "", reason)
+    }
+
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (!isTimerPackage(sbn.packageName)) return
         // The ringing timer's notification went away: it was stopped.
@@ -481,20 +510,26 @@ class TimerNotificationListener : NotificationListenerService() {
             remaining.maxByOrNull { it.postTime }?.let { onNotificationPosted(it) }
             return
         }
+        recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
+        publishStopped(sbn.packageName, sbn.id, sbn.key, "notification_removed")
+    }
+
+    /** Stores and sends "no timer" (status `notification_removed`, which the phone treats as gone). */
+    private fun publishStopped(packageName: String, id: Int, key: String, reason: String) {
         actions.clear()
         actionsUpdatedAtEpochMs = 0L
         val stopped = JSONObject()
             .put("source", "watch")
             .put("status", "notification_removed")
-            .put("package", sbn.packageName)
-            .put("id", sbn.id)
-            .put("key", sbn.key)
+            .put("reason", reason)
+            .put("package", packageName)
+            .put("id", id)
+            .put("key", key)
             .put("postedAt", System.currentTimeMillis())
             .toString()
         getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).edit().putString("local_state", stopped).apply()
         lastCaptureSummary = ""
         lastRemoteViewSummary = ""
-        recordEvent("Timer-Benachrichtigung entfernt: Paket=${sbn.packageName}, ID=${sbn.id}")
         lastSentView = TimerMirror.View(TimerMirror.Kind.GONE)
         sendToPhone(SyncProtocol.PATH_TIMER_STATE, stopped)
     }

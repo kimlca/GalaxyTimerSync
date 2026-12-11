@@ -125,6 +125,8 @@ object TimerCommandSender {
 
     /** Pure part of [feedback], unit-tested. */
     fun feedbackText(sendStatus: String, resultStatuses: List<String>, sender: Sender): String? = when {
+        "no_timer" in resultStatuses ->
+            "Auf ${if (sender == Sender.PHONE) "der Watch" else "dem Handy"} läuft kein Timer mehr"
         "no_state_change_observed" in resultStatuses -> "Keine Reaktion erkannt – bitte erneut versuchen"
         sendStatus == "sending" -> "Wird gesendet …"
         sendStatus == sender.noTargetStatus -> "${sender.target} nicht verbunden"
