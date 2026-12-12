@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,10 +39,10 @@ object NotificationDump {
                 })
             }
         })
-        put("extras", bundleToJson(n.extras))
+        put("extras", bundleToJson(n.extras, context))
     }
 
-    fun bundleToJson(bundle: Bundle?): JSONObject {
+    fun bundleToJson(bundle: Bundle?, context: Context? = null): JSONObject {
         val result = JSONObject()
         bundle ?: return result
         bundle.keySet().sorted().forEach { key ->
@@ -50,7 +51,8 @@ object NotificationDump {
             runCatching {
                 when (value) {
                     null -> result.put(key, JSONObject.NULL)
-                    is Bundle -> result.put(key, bundleToJson(value))
+                    is Bundle -> result.put(key, bundleToJson(value, context))
+                    is RemoteViews -> result.put(key, describeRemoteViews(value, context))
                     is CharSequence -> result.put(key, value.toString())
                     is String, is Number, is Boolean -> result.put(key, value)
                     is IntArray -> result.put(key, JSONArray(value.toList()))
@@ -64,6 +66,50 @@ object NotificationDump {
             }
         }
         return result
+    }
+
+    /**
+     * Layout and recorded calls of a RemoteViews (e.g. Samsung's chronometer for the
+     * chip and Now Bar), read through reflection: hidden API, so best effort only.
+     */
+    private fun describeRemoteViews(views: RemoteViews, context: Context?): JSONObject = JSONObject().apply {
+        put("package", views.`package`)
+        put("layout", resourceName(context, views.`package`, views.layoutId))
+        runCatching {
+            val field = RemoteViews::class.java.getDeclaredField("mActions").apply { isAccessible = true }
+            val actions = field.get(views) as? List<*>
+            put("actions", JSONArray().apply {
+                actions.orEmpty().filterNotNull().forEach { action -> put(describeAction(action, context, views.`package`)) }
+            })
+        }.onFailure { put("actions", "nicht lesbar: ${it.javaClass.simpleName}") }
+    }
+
+    private fun describeAction(action: Any, context: Context?, packageName: String): JSONObject = JSONObject().apply {
+        put("type", action.javaClass.simpleName)
+        var type: Class<*>? = action.javaClass
+        while (type != null && type != Any::class.java) {
+            type.declaredFields.filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }.forEach { field ->
+                runCatching {
+                    field.isAccessible = true
+                    val value = field.get(action)
+                    val name = field.name
+                    when {
+                        name == "mViewId" || name == "viewId" -> put(name, resourceName(context, packageName, value as Int))
+                        value == null -> Unit
+                        value is String || value is Number || value is Boolean || value is CharSequence ->
+                            put(name, value.toString())
+                    }
+                }
+            }
+            type = type.superclass
+        }
+    }
+
+    private fun resourceName(context: Context?, packageName: String, id: Int): String {
+        if (id == 0 || id == -1) return id.toString()
+        return runCatching {
+            context!!.createPackageContext(packageName, 0).resources.getResourceName(id)
+        }.getOrElse { "0x" + Integer.toHexString(id) }
     }
 
     private fun iconName(context: Context, packageName: String, icon: Icon?): Any {
