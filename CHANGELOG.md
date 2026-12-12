@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.1] – 2026-12-12
+
+> Pre-release. Cancelling a phone timer from the watch now also ends the mirror on the watch
+> right away.
+
 ### Fixed
 
 - Cancelling a phone timer from the watch stopped it on the phone, but the watch kept showing
@@ -339,7 +344,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0

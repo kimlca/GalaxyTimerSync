@@ -105,8 +105,8 @@ The verification needs no secrets. On failure, the test reports are uploaded as 
 The version of both apps is **only** in `gradle.properties`:
 
 ```properties
-timersync.versionCode=18
-timersync.versionName=1.1.0
+timersync.versionCode=19
+timersync.versionName=1.1.1
 ```
 
 - Increase `versionCode` by 1 for every release; the updater only installs higher codes.
