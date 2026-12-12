@@ -9,6 +9,18 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.9] – 2026-12-12
+
+> Pre-release. The status bar chip's width is fine-tuned to about 1 px; test version before
+> 2.0.0.
+
+### Changed
+
+- Phone: the status bar chip's width is fine-tuned. The narrowest space is wider than the
+  difference between two digits, so the chip still varied by up to half a space. A mix of
+  spaces of different widths before the colon now keeps it within about 1 px. The measuring
+  font is looked up as the family "sec" first (OneUISans on One UI 8).
+
 ## [1.1.8] – 2026-12-12
 
 > Pre-release. The status bar chip text is measured in Samsung's system font, so the padding
@@ -457,7 +469,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...HEAD
+[1.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...v1.1.6

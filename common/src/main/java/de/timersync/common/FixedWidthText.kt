@@ -7,17 +7,33 @@ package de.timersync.common
  */
 object FixedWidthText {
     /** Hair space: the narrowest space, for fine padding. */
-    const val HAIR_SPACE = ' '
+    const val HAIR_SPACE = '\u200A'
+
+    /** Six-per-em and four-per-em spaces: other widths, to fine-tune the total width. */
+    const val SIX_PER_EM_SPACE = '\u2006'
+    const val FOUR_PER_EM_SPACE = '\u2005'
+
+    /** Extra width every text gets, in hair spaces: room for the fine correction. */
+    private const val SLACK_SPACES = 3
+    private const val MAX_FINE_EACH = 4
 
     /**
      * Gives every digit of [text] the width of the widest digit, like tabular figures:
-     * each narrower digit gets narrow spaces on both sides. The padding sits inside the
-     * text, next to each digit, because a trim() on the receiving side would remove
-     * padding at the ends (Kotlin's trim() removes Unicode spaces such as the hair
-     * space). [measure] gives a string's width in the target font. Rounding is carried
-     * from digit to digit, so the whole text is never off by more than half a space.
+     * each narrower digit gets hair spaces on both sides. The padding sits inside the
+     * text, next to each digit. [measure] gives a string's width in the target font.
+     *
+     * A hair space is about a tenth of an em, coarser than the difference between two
+     * digits, so the per-digit padding alone is off by up to half a hair space. A small
+     * mix of [fineSpaces] of other widths before the colon then brings every text to the
+     * same total width (widest digits plus [SLACK_SPACES] hair spaces) within a fraction
+     * of that.
      */
-    fun tabular(text: String, measure: (String) -> Float, space: Char = HAIR_SPACE): String {
+    fun tabular(
+        text: String,
+        measure: (String) -> Float,
+        space: Char = HAIR_SPACE,
+        fineSpaces: List<Char> = listOf(HAIR_SPACE, SIX_PER_EM_SPACE, FOUR_PER_EM_SPACE),
+    ): String {
         if (text.none { it.isDigit() }) return text
         val spaceWidth = measure(space.toString())
         if (spaceWidth <= 0f) return text
@@ -43,7 +59,42 @@ object FixedWidthText {
             out.append(c)
             emit(missing / 2)
         }
-        return out.toString()
+        val padded = out.toString()
+
+        val fine = fineSpaces.distinct().map { it to measure(it.toString()) }.filter { it.second > 0f }
+        if (fine.isEmpty()) return padded
+        val target = measure(text.map { if (it.isDigit()) digitWidths.maxBy { e -> e.value }.key else it }
+            .joinToString("")) + SLACK_SPACES * spaceWidth
+        val correction = bestMix(target - measure(padded), fine)
+        if (correction.isEmpty()) return padded
+        val at = padded.indexOf(':').takeIf { it >= 0 } ?: (padded.length / 2)
+        return padded.substring(0, at) + correction + padded.substring(at)
+    }
+
+    /** The mix of up to [MAX_FINE_EACH] of each space whose width comes closest to [wanted]. */
+    private fun bestMix(wanted: Float, spaces: List<Pair<Char, Float>>): String {
+        var best = IntArray(spaces.size)
+        var bestError = Math.abs(wanted)
+        var bestCount = 0
+        val counts = IntArray(spaces.size)
+        fun search(index: Int) {
+            if (index == spaces.size) {
+                val width = counts.indices.sumOf { (counts[it] * spaces[it].second).toDouble() }.toFloat()
+                val error = Math.abs(wanted - width)
+                val count = counts.sum()
+                if (error < bestError - 0.01f || (error < bestError + 0.01f && count < bestCount)) {
+                    best = counts.copyOf(); bestError = error; bestCount = count
+                }
+                return
+            }
+            for (n in 0..MAX_FINE_EACH) {
+                counts[index] = n
+                search(index + 1)
+            }
+            counts[index] = 0
+        }
+        search(0)
+        return buildString { spaces.forEachIndexed { i, (c, _) -> repeat(best[i]) { append(c) } } }
     }
 
     /**

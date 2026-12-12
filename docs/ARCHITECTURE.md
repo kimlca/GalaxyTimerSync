@@ -221,9 +221,12 @@ mirror shortly after the expected end if no message comes any more.
   ticking Live Update chip. By default the app therefore writes the remaining time to the second
   into `chipExpandedText`. Every narrower digit gets hair spaces (U+200A) on both sides up to
   the width of the widest digit, like tabular figures (`FixedWidthText.tabular`), so the chip
-  keeps one width while the digits change. It is measured in Samsung's system font
-  (`ChipFont`: the SamsungOne file from `SystemFonts`, weight closest to 400, otherwise the
-  family "sec"): an app's `Typeface.DEFAULT` is Roboto, whose digits all have one width, so
+  keeps one width while the digits change. A hair space is coarser than the difference
+  between two digits, so a mix of hair, six-per-em and four-per-em spaces before the colon then
+  brings every text to the widest width plus three hair spaces (spread about 3 units at
+  100 px, about 1 px in the chip, instead of 10). It is measured in Samsung's system font
+  (`ChipFont`: the family "sec", on One UI 8 OneUISans, otherwise a SamsungOne file from
+  `SystemFonts`): an app's `Typeface.DEFAULT` is Roboto, whose digits all have one width, so
   1.1.6 and 1.1.7, which measured in it, never padded anything (measured on the S26 Ultra:
   every digit 56 px at 100 px). The diagnostics button "Chip width" switches to Unicode monospace digits or to no
   compensation; "Compare notifications" adds the measured widths (`chipFont`). The app posts
