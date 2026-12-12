@@ -9,6 +9,26 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.3] – 2026-12-12
+
+> Pre-release. Test variants for the Samsung timer card, to find out how the status bar chip
+> ticks; the chip shows the remaining minutes meanwhile.
+
+### Added
+
+- Diagnostics (Samsung phones): button "Samsung card: A/B/C" switches between three test
+  variants of the Samsung timer card, to find which one makes the status bar chip tick:
+  A = default (Live Update, MetricStyle, remaining minutes as chip text), B = like Samsung
+  Clock (no Live Update request, no MetricStyle, no chip text), C = Live Update without
+  MetricStyle and chip text.
+- "Compare notifications (Now Bar)" also lists the layout and, where Android allows it, the
+  recorded calls of RemoteViews such as Samsung's chronometer.
+
+### Fixed
+
+- Samsung timer card (experimental): since 1.1.2 the status bar chip showed only the hourglass.
+  It now shows the remaining minutes ("28 min"), updated once a minute.
+
 ## [1.1.2] – 2026-12-12
 
 > Pre-release. Fixes the display of the watch timer in the phone's status bar chip and Now Bar.
@@ -358,7 +378,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...v1.1.0

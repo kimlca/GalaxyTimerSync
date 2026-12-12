@@ -52,6 +52,22 @@ object WatchTimerNotification {
     /** Setting for Samsung's timer card, phone-only and off by default. */
     const val PREF_SAMSUNG_CARD = "samsung_timer_card"
 
+    /**
+     * Test variants of the Samsung card, chosen in the diagnostics, to find what makes
+     * One UI tick the status bar chip:
+     * 0 = Live Update with MetricStyle, remaining minutes as chip text;
+     * 1 = like Samsung Clock: no Live Update request, no MetricStyle, no chip text;
+     * 2 = Live Update without MetricStyle and without chip text.
+     */
+    const val PREF_SAMSUNG_CARD_VARIANT = "samsung_timer_card_variant"
+    const val SAMSUNG_CARD_VARIANTS = 3
+
+    fun samsungCardVariantName(variant: Int): String = when (variant) {
+        1 -> t("B · wie Samsung-Uhr", "B · like Samsung Clock")
+        2 -> t("C · ohne Metrik und Chiptext", "C · no metric, no chip text")
+        else -> t("A · Standard", "A · default")
+    }
+
     private const val SAMSUNG = "android.ongoingActivityNoti."
     private const val SAMSUNG_CLOCK_TAG = "timersync_clock"
     /** Solid chip colour: a neutral grey that reads on light and dark wallpapers. */
@@ -278,11 +294,16 @@ object WatchTimerNotification {
             )
             .setContentText(text)
 
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        val card = isSamsung() && prefs.getBoolean(PREF_SAMSUNG_CARD, false)
+        val variant = if (card) prefs.getInt(PREF_SAMSUNG_CARD_VARIANT, 0) else 0
+        val likeSamsung = variant == 1
         if (running) {
             builder.setWhen(view.endEpochMs)
                 .setShowWhen(true)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
+                // Samsung Clock's card has no standard chronometer (variant B).
+                .setUsesChronometer(!likeSamsung)
+                .setChronometerCountDown(!likeSamsung)
                 // Safety net if the watch stops sending (e.g. connection lost): drop the
                 // notification shortly after the timer should have ended.
                 .setTimeoutAfter(view.remainingMs + 5_000L)
@@ -293,18 +314,17 @@ object WatchTimerNotification {
         // Android 17: the system's own timer template, which shows the countdown large
         // and ticking in the notification, the status bar chip, the lock screen and the
         // Now Bar. Without it (older Android, or if it fails) the chronometer above stays.
-        val metricStyle = Build.VERSION.SDK_INT >= 37 && applyMetricStyle(builder, view, end)
+        val metricStyle = variant == 0 && Build.VERSION.SDK_INT >= 37 && applyMetricStyle(builder, view, end)
         val extras = Bundle().apply {
-            putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
+            if (!likeSamsung) putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
             // The chip would show a short critical text instead of the metric's clock.
             if (!running && !metricStyle) {
                 putCharSequence(EXTRA_SHORT_CRITICAL_TEXT, TimerStateLogic.formatDuration(view.remainingMs))
             }
         }
         builder.addExtras(extras)
-        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
-        if (isSamsung() && prefs.getBoolean(PREF_SAMSUNG_CARD, false)) {
-            samsungCard(context, view, name, text)?.let { builder.addExtras(it) }
+        if (card) {
+            samsungCard(context, view, name, text, chipText = variant == 0)?.let { builder.addExtras(it) }
         }
         return builder.build()
     }
@@ -356,16 +376,28 @@ object WatchTimerNotification {
      * (a RemoteViews Chronometer, so One UI updates it without the app). An
      * experiment: if it cannot be built, the notification goes without it.
      */
-    private fun samsungCard(context: Context, view: TimerMirror.View, title: String, text: String): Bundle? =
+    private fun samsungCard(
+        context: Context,
+        view: TimerMirror.View,
+        title: String,
+        text: String,
+        chipText: Boolean
+    ): Bundle? =
         try {
             val running = view.kind == TimerMirror.Kind.RUNNING
             Bundle().apply {
                 putInt("${SAMSUNG}style", 1)
                 putString("${SAMSUNG}primaryInfo", title)
                 putString("${SAMSUNG}secondaryInfo", text)
-                // Running: no chip text. With one, One UI shows that fixed text (it was the
-                // end time) instead of the ticking remaining time in the status bar chip.
-                if (!running) putString("${SAMSUNG}chipExpandedText", t("Pausiert", "Paused"))
+                // One UI shows this fixed text in the status bar chip, and only the hourglass
+                // without it. Running: the remaining minutes, posted again once a minute
+                // (minuteTick). Samsung's own Clock app ticks there by a means not known yet.
+                if (chipText) {
+                    putString(
+                        "${SAMSUNG}chipExpandedText",
+                        if (running) TimerMirror.minutesLeftShort(view.remainingMs) else t("Pausiert", "Paused")
+                    )
+                }
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's

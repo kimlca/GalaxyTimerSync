@@ -9,7 +9,7 @@ other device and can pause, resume or cancel the timer there.
 
 | | |
 |---|---|
-| **Version** | 1.1.2 (versionCode 20, pre-release), see [CHANGELOG](CHANGELOG.md) |
+| **Version** | 1.1.3 (versionCode 21, pre-release), see [CHANGELOG](CHANGELOG.md) |
 | **Status** | Development / test version. Green CI does not replace a test with a paired Samsung watch. |
 | **Platforms** | Phone with Android 8.0+ (API 26), Galaxy Watch with Wear OS 3+ (API 30) |
 | **Languages** | English; German when the system language is German |

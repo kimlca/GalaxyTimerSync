@@ -166,6 +166,19 @@ object TimerMirror {
         }
     }
 
+    /** Short form of [minutesLeftText] for Samsung's status bar chip: "28 Min." / "28 min". */
+    fun minutesLeftShort(remainingMs: Long): String {
+        val minutes = (remainingMs + 59_999L) / 60_000L
+        if (minutes < 1L) return Lang.t("< 1 Min.", "< 1 min")
+        val hours = minutes / 60L
+        val rest = minutes % 60L
+        return when {
+            hours == 0L -> Lang.t("$rest Min.", "$rest min")
+            rest == 0L -> Lang.t("$hours Std.", "$hours h")
+            else -> Lang.t("$hours Std. $rest Min.", "$hours h $rest min")
+        }
+    }
+
     /** Delay until [minutesLeftText] changes, a moment after the minute flips. */
     fun nextMinuteChangeInMs(remainingMs: Long): Long {
         if (remainingMs <= 0L) return -1L

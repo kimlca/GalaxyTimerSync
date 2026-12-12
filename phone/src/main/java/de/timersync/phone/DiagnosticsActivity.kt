@@ -117,6 +117,27 @@ class DiagnosticsActivity : Activity() {
         root.addView(diagnosticButton, matchWrap())
         root.addView(actionButton(t("Gesamten Bericht kopieren", "Copy full report")) { copyDiagnosticReport() }, matchWrap())
         root.addView(actionButton(t("Benachrichtigungen vergleichen (Now Bar)", "Compare notifications (Now Bar)")) { copyNotificationComparison() }, matchWrap())
+        if (WatchTimerNotification.isSamsung()) {
+            val prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
+            fun variantLabel() = t("Samsung-Karte: ", "Samsung card: ") +
+                WatchTimerNotification.samsungCardVariantName(prefs.getInt(WatchTimerNotification.PREF_SAMSUNG_CARD_VARIANT, 0))
+            lateinit var variantButton: android.widget.Button
+            variantButton = actionButton(variantLabel()) {
+                val next = (prefs.getInt(WatchTimerNotification.PREF_SAMSUNG_CARD_VARIANT, 0) + 1) %
+                    WatchTimerNotification.SAMSUNG_CARD_VARIANTS
+                prefs.edit().putInt(WatchTimerNotification.PREF_SAMSUNG_CARD_VARIANT, next).apply()
+                variantButton.text = variantLabel()
+                WatchTimerNotification.refresh(this)
+                if (!prefs.getBoolean(WatchTimerNotification.PREF_SAMSUNG_CARD, false)) {
+                    Toast.makeText(
+                        this,
+                        t("Wirkt nur mit eingeschalteter Samsung-Timerkarte", "Only applies with the Samsung timer card on"),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            root.addView(variantButton, matchWrap())
+        }
         refreshDiagnosticControls()
 
         root.addView(sectionTitle("GALAXY WATCH"))
