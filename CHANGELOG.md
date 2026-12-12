@@ -9,6 +9,21 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.5] – 2026-12-12
+
+> Pre-release. With the Samsung card the status bar chip shows the remaining time to the
+> second; the card is on for everyone on Samsung phones.
+
+### Fixed
+
+- Samsung card (default): the status bar chip showed only an hourglass. With Samsung's card One
+  UI always draws the chip itself and shows nothing but its fixed text, so the app now writes the
+  remaining time to the second there and posts it again every second while the screen is on.
+  The chip is blue like Android's own. The lock screen Now Bar keeps Samsung's ticking card.
+- The Samsung card in the Now Bar did not become the default for users who had tried the
+  experimental switch and left it off: the old setting was kept. The setting now has a new key,
+  so the card is on for everyone on Samsung phones until switched off again.
+
 ## [1.1.4] – 2026-12-12
 
 > Pre-release. New app icon; on Samsung phones the watch timer shows Samsung's card in the Now
@@ -394,7 +409,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...v1.1.2

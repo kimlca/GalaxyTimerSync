@@ -211,13 +211,15 @@ mirror shortly after the expected end if no message comes any more.
   and may take the notification out of the Now Bar; that is why it is a switch and only visible
   on Samsung phones. A normal Live Update cannot show a large ticking number in the title:
   custom layouts (`setCustomContentView`) rule out promotion as a Live Update.
-  By default the card sends only the Now Bar part: no `chipIcon`, `chipBgColor` or
-  `chipExpandedText`. One UI's own chip only shows a fixed `chipExpandedText` (or just the icon),
-  so without these keys the status bar chip stays Android's Live Update chip, which ticks through
-  `MetricStyle`. The diagnostics can switch to test variants: A (Samsung chip with the remaining
-  minutes as text), B (exactly like Samsung Clock: no Live Update request, no `MetricStyle`, no
-  chip text), C (Live Update without `MetricStyle` and chip text). Samsung Clock's own chip ticks
-  by a means not found yet.
+  As soon as the card is set (`style` = 1), One UI draws the status bar chip itself and shows
+  only the fixed `chipExpandedText`; without it just the icon (tested in 1.1.4), never Android's
+  ticking Live Update chip. By default the app therefore writes the remaining time to the second
+  into `chipExpandedText` and posts the notification again every second while the screen is on
+  (`PowerManager.isInteractive`); with the screen off it does not post, and the main-thread
+  handler does not run while the phone sleeps. The diagnostics can switch to test variants:
+  A (remaining minutes as chip text, once a minute), B (exactly like Samsung Clock: no Live
+  Update request, no `MetricStyle`, no chip text), C (Live Update without `MetricStyle` and chip
+  text). Samsung Clock's own chip ticks by a means not found yet.
 - **Watch:** the notification is published as an Ongoing Activity (`androidx.wear:wear-ongoing`).
   Its `Status.TimerPart` counts on the `elapsedRealtime` clock; while paused, the moment of
   stopping is passed along.
@@ -284,9 +286,10 @@ The app should add as little battery drain on the watch as possible. Therefore:
 - **No polling.** No service queries periodically; everything reacts to events (notifications,
   accessibility events, Data Layer messages).
 - **The system counts the countdown.** Mirror notification, Ongoing Activity and Now Bar use a
-  chronometer or `Status.TimerPart`; the app does not post every second. Only the phone's
-  mirror is posted again once a minute for its title (remaining minutes); that costs nothing on
-  the watch.
+  chronometer or `Status.TimerPart`; the app does not post every second. Exception on the
+  phone: with the Samsung card it posts the mirror every second while the screen is on, because
+  One UI's chip only shows a fixed text; without the card once a minute for the title. Neither
+  costs anything on the watch.
 - **Send only on change.** Phone and watch send `/timer/state` only when the display on the other
   side would change (status, name, end time > 1.5 s). A running timer therefore causes no
   per-second Bluetooth messages.

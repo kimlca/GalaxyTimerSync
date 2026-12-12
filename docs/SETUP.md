@@ -60,7 +60,7 @@ service `_adb-tls-connect._tcp` while Wireless debugging is on. `adb pair` and
 ```bash
 adb pair <IP>:<pairing port>      # type the code from the watch
 adb connect <IP>:<port>
-adb install watch-1.1.4.apk
+adb install watch-1.1.5.apk
 ```
 
 Later updates are installed by both apps themselves via **"Check for updates"**. Android
@@ -137,7 +137,7 @@ Developer options*. The name may differ between One UI versions.
 
 The setting **"Samsung timer card in the Now Bar"** (on by default on Samsung phones) shows the
 watch timer in the Now Bar like the Samsung Clock app: large ticking remaining time, white
-hourglass, Pause as an icon button. The status bar chip stays Android's ticking Live Update.
+hourglass, Pause as an icon button. The status bar chip shows the remaining time to the second.
 It uses undocumented Samsung fields; if the timer disappears from the Now Bar, switch it off.
 
 **Watch:** the phone timer appears there as an Ongoing Activity. Whether One UI Watch shows it
