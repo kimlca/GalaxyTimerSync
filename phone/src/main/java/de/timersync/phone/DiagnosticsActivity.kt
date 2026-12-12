@@ -137,6 +137,17 @@ class DiagnosticsActivity : Activity() {
                 }
             }
             root.addView(variantButton, matchWrap())
+            fun widthLabel() = t("Chip-Breite: ", "Chip width: ") +
+                WatchTimerNotification.chipWidthModeName(prefs.getInt(WatchTimerNotification.PREF_CHIP_WIDTH_MODE, 0))
+            lateinit var widthButton: android.widget.Button
+            widthButton = actionButton(widthLabel()) {
+                val next = (prefs.getInt(WatchTimerNotification.PREF_CHIP_WIDTH_MODE, 0) + 1) %
+                    WatchTimerNotification.CHIP_WIDTH_MODES
+                prefs.edit().putInt(WatchTimerNotification.PREF_CHIP_WIDTH_MODE, next).apply()
+                widthButton.text = widthLabel()
+                WatchTimerNotification.refresh(this)
+            }
+            root.addView(widthButton, matchWrap())
         }
         refreshDiagnosticControls()
 
@@ -414,6 +425,7 @@ class DiagnosticsActivity : Activity() {
             .put("device", "${Build.MODEL} Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT}")
             .put("samsungClock", samsung ?: "Benachrichtigungszugriff nicht verbunden")
             .put("galaxyTimerSync", ours)
+            .put("chipFont", runCatching { WatchTimerNotification.chipFontReport() }.getOrElse { it.toString() })
             .toString(1)
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Benachrichtigungen", text))

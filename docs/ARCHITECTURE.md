@@ -219,9 +219,14 @@ mirror shortly after the expected end if no message comes any more.
   As soon as the card is set (`style` = 1), One UI draws the status bar chip itself and shows
   only the fixed `chipExpandedText`; without it just the icon (tested in 1.1.4), never Android's
   ticking Live Update chip. By default the app therefore writes the remaining time to the second
-  into `chipExpandedText`, padded with hair spaces (U+200A) to the width it would have with the
-  widest digit in every place (`FixedWidthText`, measured with the system font), so the chip
-  keeps one width while the digits change; it posts the notification again every second while the screen is on
+  into `chipExpandedText`. Every narrower digit gets hair spaces (U+200A) on both sides up to
+  the width of the widest digit, like tabular figures (`FixedWidthText.tabular`, measured with
+  the system font), so the chip keeps one width while the digits change. The padding sits next
+  to each digit, not at the ends of the text: 1.1.6 padded only the ends, and the chip still
+  changed width, presumably because One UI trims the text (Kotlin's `trim()` removes Unicode
+  spaces). The diagnostics button "Chip width" switches to Unicode monospace digits or to no
+  compensation; "Compare notifications" adds the measured widths (`chipFont`). The app posts
+  the notification again every second while the screen is on
   (`PowerManager.isInteractive`); with the screen off it does not post, and the main-thread
   handler does not run while the phone sleeps. The diagnostics can switch to test variants:
   A (remaining minutes as chip text, once a minute), B (exactly like Samsung Clock: no Live

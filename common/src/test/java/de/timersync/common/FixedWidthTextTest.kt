@@ -1,42 +1,57 @@
 package de.timersync.common
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FixedWidthTextTest {
-    // A proportional font: "1" is narrow, "0" wide, the hair space 1 unit.
-    private val widths = mapOf('1' to 4f, '0' to 10f, ':' to 3f, FixedWidthText.HAIR_SPACE to 1f)
+    private val hair = FixedWidthText.HAIR_SPACE
+
+    // A proportional font: "1" is narrow, "0" wide, other digits 8, the hair space 1 unit.
+    private val widths = mapOf('1' to 4f, '0' to 10f, ':' to 3f, hair to 1f)
     private val measure: (String) -> Float = { s -> s.sumOf { (widths[it] ?: 8f).toDouble() }.toFloat() }
 
     @Test
-    fun everyTextGetsTheWidestWidth() {
-        val wide = FixedWidthText.pad("00:00", measure)
-        val narrow = FixedWidthText.pad("11:11", measure)
-        val mixed = FixedWidthText.pad("10:58", measure)
-        assertEquals(measure("00:00"), measure(wide), 0.5f)
-        assertEquals(measure("00:00"), measure(narrow), 0.5f)
-        assertEquals(measure("00:00"), measure(mixed), 0.5f)
+    fun everyTextGetsTheWidthOfTheWidestDigits() {
+        for (clock in listOf("00:00", "11:11", "10:58", "1:07:19")) {
+            val padded = FixedWidthText.tabular(clock, measure)
+            val widest = clock.map { if (it.isDigit()) '0' else it }.joinToString("")
+            assertEquals(clock, measure(widest), measure(padded), 0.5f)
+        }
     }
 
     @Test
-    fun paddingIsSplitAroundTheText() {
-        val padded = FixedWidthText.pad("11:11", measure)
-        assertEquals("11:11", padded.trim { it == FixedWidthText.HAIR_SPACE })
-        val before = padded.takeWhile { it == FixedWidthText.HAIR_SPACE }.length
-        val after = padded.takeLastWhile { it == FixedWidthText.HAIR_SPACE }.length
-        assertEquals(24, before + after)
-        assertEquals(12, before)
+    fun eachDigitKeepsItsPlace() {
+        // Narrow "1": 6 units missing, 3 before and 3 after it. "0" needs nothing.
+        assertEquals("$hair$hair${hair}1$hair$hair${hair}0:$hair$hair${hair}1$hair$hair${hair}0",
+            FixedWidthText.tabular("10:10", measure))
+    }
+
+    @Test
+    fun paddingSurvivesTrimAtTheEnds() {
+        val padded = FixedWidthText.tabular("11:11", measure)
+        val trimmed = padded.trim()
+        assertTrue(measure("00:00") - measure(trimmed) <= 6f)
+        assertTrue(trimmed.contains(hair))
+    }
+
+    @Test
+    fun roundingIsCarriedOver() {
+        // A hair space of 4 units: every "1" misses 6, i.e. 1.5 spaces. Per digit rounding
+        // would give 2 or 1; carried over the four digits it is 6 spaces = 24 units.
+        val coarse: (String) -> Float = { s -> s.sumOf { (if (it == hair) 4f else widths[it] ?: 8f).toDouble() }.toFloat() }
+        val padded = FixedWidthText.tabular("11:11", coarse)
+        assertEquals(coarse("00:00"), coarse(padded), 2f)
     }
 
     @Test
     fun textWithoutDigitsOrUnmeasurableSpaceStaysAsIs() {
-        assertEquals("Pausiert", FixedWidthText.pad("Pausiert", measure))
-        assertEquals("11:11", FixedWidthText.pad("11:11", { s -> if (s == FixedWidthText.HAIR_SPACE.toString()) 0f else measure(s) }))
+        assertEquals("Pausiert", FixedWidthText.tabular("Pausiert", measure))
+        assertEquals("11:11", FixedWidthText.tabular("11:11", { s -> if (s == hair.toString()) 0f else measure(s) }))
     }
 
     @Test
-    fun javaTrimKeepsThePadding() {
-        val padded = FixedWidthText.pad("11:11", measure)
-        assertEquals(padded, padded.trim { it <= ' ' })
+    fun monospaceDigitsReplaceOnlyDigits() {
+        assertEquals("𝟶𝟷:𝟿", FixedWidthText.monospaceDigits("01:9"))
     }
 }
