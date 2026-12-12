@@ -304,7 +304,7 @@ object WatchTimerNotification {
         builder.addExtras(extras)
         val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
         if (isSamsung() && prefs.getBoolean(PREF_SAMSUNG_CARD, false)) {
-            samsungCard(context, view, title, text, end)?.let { builder.addExtras(it) }
+            samsungCard(context, view, name, text)?.let { builder.addExtras(it) }
         }
         return builder.build()
     }
@@ -356,14 +356,16 @@ object WatchTimerNotification {
      * (a RemoteViews Chronometer, so One UI updates it without the app). An
      * experiment: if it cannot be built, the notification goes without it.
      */
-    private fun samsungCard(context: Context, view: TimerMirror.View, title: String, text: String, end: String): Bundle? =
+    private fun samsungCard(context: Context, view: TimerMirror.View, title: String, text: String): Bundle? =
         try {
             val running = view.kind == TimerMirror.Kind.RUNNING
             Bundle().apply {
                 putInt("${SAMSUNG}style", 1)
                 putString("${SAMSUNG}primaryInfo", title)
                 putString("${SAMSUNG}secondaryInfo", text)
-                putString("${SAMSUNG}chipExpandedText", if (running) end else t("Pausiert", "Paused"))
+                // Running: no chip text. With one, One UI shows that fixed text (it was the
+                // end time) instead of the ticking remaining time in the status bar chip.
+                if (!running) putString("${SAMSUNG}chipExpandedText", t("Pausiert", "Paused"))
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's

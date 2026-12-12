@@ -15,6 +15,9 @@ therefore carry exactly the heading `## [x.y.z]`.
   (e.g. "33 min") as its title, which looked like a remaining time that never updated. A set
   duration no longer counts as a timer name, and while the timer runs the title shows the
   remaining minutes ("28 min left"), updated once a minute.
+- Samsung timer card (experimental): the status bar chip showed the end time (e.g. "18:01")
+  instead of the ticking remaining time. The card no longer sets a chip text while the timer
+  runs. Its Now Bar title is the timer name again, since the Now Bar shows the ticking clock.
 
 ## [1.1.1] – 2026-12-12
 
