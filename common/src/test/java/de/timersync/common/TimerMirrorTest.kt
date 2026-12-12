@@ -98,9 +98,11 @@ class TimerMirrorTest {
             assertEquals("Noch 28 Min.", TimerMirror.minutesLeftText(27 * 60_000L + 3_000L))
             assertEquals("Noch 1 Std. 5 Min.", TimerMirror.minutesLeftText(65 * 60_000L))
             assertEquals("Noch < 1 Min.", TimerMirror.minutesLeftText(0L))
+            assertEquals("28 Min.", TimerMirror.minutesLeftShort(27 * 60_000L + 3_000L))
             Lang.forceGerman = false
             assertEquals("28 min left", TimerMirror.minutesLeftText(27 * 60_000L + 3_000L))
             assertEquals("2 h left", TimerMirror.minutesLeftText(120 * 60_000L))
+            assertEquals("1 h 5 min", TimerMirror.minutesLeftShort(65 * 60_000L))
         } finally {
             Lang.forceGerman = null
         }

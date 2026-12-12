@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Samsung timer card (experimental): since 1.1.2 the status bar chip showed only the hourglass.
+  It now shows the remaining minutes ("28 min"), updated once a minute.
+
 ## [1.1.2] – 2026-12-12
 
 > Pre-release. Fixes the display of the watch timer in the phone's status bar chip and Now Bar.

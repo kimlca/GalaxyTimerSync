@@ -363,9 +363,13 @@ object WatchTimerNotification {
                 putInt("${SAMSUNG}style", 1)
                 putString("${SAMSUNG}primaryInfo", title)
                 putString("${SAMSUNG}secondaryInfo", text)
-                // Running: no chip text. With one, One UI shows that fixed text (it was the
-                // end time) instead of the ticking remaining time in the status bar chip.
-                if (!running) putString("${SAMSUNG}chipExpandedText", t("Pausiert", "Paused"))
+                // One UI shows this fixed text in the status bar chip, and only the hourglass
+                // without it. Running: the remaining minutes, posted again once a minute
+                // (minuteTick). Samsung's own Clock app ticks there by a means not known yet.
+                putString(
+                    "${SAMSUNG}chipExpandedText",
+                    if (running) TimerMirror.minutesLeftShort(view.remainingMs) else t("Pausiert", "Paused")
+                )
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's
