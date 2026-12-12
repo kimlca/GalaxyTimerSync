@@ -9,6 +9,13 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Changed
+
+- Phone: the width padding of the status bar chip now sits entirely at the end of the
+  remaining time. The digits are no longer spread apart (1.1.8) and there is no gap before the
+  colon (1.1.9). An invisible word joiner at the end keeps the padding from being trimmed. The
+  chip still keeps its width within about 1 px.
+
 ## [1.1.9] – 2026-12-12
 
 > Pre-release. The status bar chip's width is fine-tuned to about 1 px; test version before

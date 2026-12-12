@@ -80,7 +80,7 @@ object WatchTimerNotification {
 
     /**
      * How the per-second chip text keeps one width, switchable in the diagnostics:
-     * 0 = default: hair spaces next to every narrower digit (like tabular figures);
+     * 0 = default: spaces of different widths at the end of the text;
      * 1 = Unicode monospace digits (one width for sure, but another font);
      * 2 = no compensation (as up to 1.1.5), for comparison.
      */
@@ -90,7 +90,7 @@ object WatchTimerNotification {
     fun chipWidthModeName(mode: Int): String = when (mode) {
         1 -> t("Monospace-Ziffern", "monospace digits")
         2 -> t("ohne Ausgleich", "no compensation")
-        else -> t("Standard · Ausgleich je Ziffer", "default · padding per digit")
+        else -> t("Standard · Ausgleich am Ende", "default · padding at the end")
     }
 
     fun samsungCardOn(context: Context): Boolean = isSamsung() &&
@@ -142,7 +142,7 @@ object WatchTimerNotification {
         return when (mode) {
             1 -> FixedWidthText.monospaceDigits(clock)
             2 -> clock
-            else -> runCatching { FixedWidthText.tabular(clock, ChipFont.paint::measureText) }.getOrDefault(clock)
+            else -> runCatching { FixedWidthText.pad(clock, ChipFont.paint::measureText) }.getOrDefault(clock)
         }
     }
 

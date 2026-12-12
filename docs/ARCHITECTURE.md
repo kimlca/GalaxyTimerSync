@@ -219,12 +219,13 @@ mirror shortly after the expected end if no message comes any more.
   As soon as the card is set (`style` = 1), One UI draws the status bar chip itself and shows
   only the fixed `chipExpandedText`; without it just the icon (tested in 1.1.4), never Android's
   ticking Live Update chip. By default the app therefore writes the remaining time to the second
-  into `chipExpandedText`. Every narrower digit gets hair spaces (U+200A) on both sides up to
-  the width of the widest digit, like tabular figures (`FixedWidthText.tabular`), so the chip
-  keeps one width while the digits change. A hair space is coarser than the difference
-  between two digits, so a mix of hair, six-per-em and four-per-em spaces before the colon then
-  brings every text to the widest width plus three hair spaces (spread about 3 units at
-  100 px, about 1 px in the chip, instead of 10). It is measured in Samsung's system font
+  into `chipExpandedText`, padded at its end so the chip keeps one width while the digits
+  change (`FixedWidthText.pad`): a mix of hair, six-per-em and four-per-em spaces (U+200A,
+  U+2006, U+2005) brings every text to the width it would have with the widest digit in every
+  place plus three hair spaces, within about 3 units at 100 px (about 1 px in the chip). A word
+  joiner (U+2060, invisible, not whitespace) ends the text so that a trim cannot remove the
+  padding. The digits themselves stay untouched: spaces between the digits (1.1.8) or before
+  the colon (1.1.9) looked odd. It is measured in Samsung's system font
   (`ChipFont`: the family "sec", on One UI 8 OneUISans, otherwise a SamsungOne file from
   `SystemFonts`): an app's `Typeface.DEFAULT` is Roboto, whose digits all have one width, so
   1.1.6 and 1.1.7, which measured in it, never padded anything (measured on the S26 Ultra:
