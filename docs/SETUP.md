@@ -60,7 +60,7 @@ service `_adb-tls-connect._tcp` while Wireless debugging is on. `adb pair` and
 ```bash
 adb pair <IP>:<pairing port>      # type the code from the watch
 adb connect <IP>:<port>
-adb install watch-1.1.3.apk
+adb install watch-1.1.4.apk
 ```
 
 Later updates are installed by both apps themselves via **"Check for updates"**. Android
