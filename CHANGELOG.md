@@ -11,6 +11,10 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ### Fixed
 
+- Samsung card (default): the status bar chip showed only an hourglass. With Samsung's card One
+  UI always draws the chip itself and shows nothing but its fixed text, so the app now writes the
+  remaining time to the second there and posts it again every second while the screen is on.
+  The chip is blue like Android's own. The lock screen Now Bar keeps Samsung's ticking card.
 - The Samsung card in the Now Bar did not become the default for users who had tried the
   experimental switch and left it off: the old setting was kept. The setting now has a new key,
   so the card is on for everyone on Samsung phones until switched off again.

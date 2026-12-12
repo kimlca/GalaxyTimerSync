@@ -189,12 +189,12 @@ class SettingsActivity : Activity() {
             settings.addView(TextView(this).apply {
                 text = t(
                     "Zeigt den Uhr-Timer in der Now Bar wie die Samsung-Uhr-App: große, laufende " +
-                        "Restzeit mit Pause-Knopf. Der Chip in der Statusleiste bleibt Androids " +
-                        "tickende Live-Benachrichtigung. Nutzt nicht dokumentierte Samsung-Felder; " +
+                        "Restzeit mit Pause-Knopf; der Chip in der Statusleiste zeigt die Restzeit " +
+                        "sekundengenau. Nutzt nicht dokumentierte Samsung-Felder; " +
                         "verschwindet der Timer aus der Now Bar, schalte das aus.",
                     "Shows the watch timer in the Now Bar like the Samsung Clock app: large, ticking " +
-                        "remaining time with a pause button. The status bar chip stays Android's " +
-                        "ticking Live Update. Uses undocumented Samsung fields; if the timer " +
+                        "remaining time with a pause button; the status bar chip shows the remaining " +
+                        "time to the second. Uses undocumented Samsung fields; if the timer " +
                         "disappears from the Now Bar, switch this off."
                 )
                 textSize = 12f

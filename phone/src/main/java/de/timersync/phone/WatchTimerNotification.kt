@@ -59,8 +59,10 @@ object WatchTimerNotification {
 
     /**
      * Variants of the Samsung card, switchable in the diagnostics:
-     * 0 = default: Samsung's card for the Now Bar, but no chip extras, so the status bar
-     *     chip stays Android's ticking Live Update chip (MetricStyle);
+     * 0 = default: Samsung's card; the status bar chip text is the remaining time to the
+     *     second, posted again every second while the screen is on. (With style = 1 One UI
+     *     always draws the chip itself and shows only its fixed text, so leaving the chip
+     *     keys out gives a bare hourglass, not Android's chip.)
      * 1 = A: card with Samsung chip (hourglass, remaining minutes as chip text);
      * 2 = B: like Samsung Clock: no Live Update request, no MetricStyle, no chip text;
      * 3 = C: Live Update without MetricStyle and without chip text.
@@ -72,7 +74,7 @@ object WatchTimerNotification {
         1 -> t("A · mit Samsung-Chip", "A · with Samsung chip")
         2 -> t("B · wie Samsung-Uhr", "B · like Samsung Clock")
         3 -> t("C · ohne Metrik und Chiptext", "C · no metric, no chip text")
-        else -> t("Standard · Now Bar von Samsung, Chip von Android", "Default · Samsung Now Bar, Android chip")
+        else -> t("Standard · Chip mit Sekunden", "Default · chip with seconds")
     }
 
     fun samsungCardOn(context: Context): Boolean = isSamsung() &&
@@ -81,8 +83,8 @@ object WatchTimerNotification {
 
     private const val SAMSUNG = "android.ongoingActivityNoti."
     private const val SAMSUNG_CLOCK_TAG = "timersync_clock"
-    /** Solid chip colour: a neutral grey that reads on light and dark wallpapers. */
-    private val CHIP_COLOR = android.graphics.Color.rgb(0x46, 0x4A, 0x52)
+    /** Solid chip colour: blue like Android's own Live Update chip, readable on any wallpaper. */
+    private val CHIP_COLOR = android.graphics.Color.rgb(0x1F, 0x6F, 0xEB)
     private const val TAG = "WatchTimerNotification"
 
     /** Whether the phone runs One UI, the only system that reads Samsung's card extras. */
@@ -96,9 +98,11 @@ object WatchTimerNotification {
     private var tickContext: Context? = null
 
     /**
-     * Reposts a running mirror when its remaining minutes change, so the title (which
-     * Samsung's Now Bar shows instead of the ticking clock) stays right. Once a minute,
-     * only while a watch timer runs.
+     * Reposts a running mirror while a watch timer runs. With Samsung's card (default)
+     * every second while the screen is on: One UI's status bar chip then shows only the
+     * fixed `chipExpandedText`, so the app writes the remaining time there itself (the
+     * Now Bar ticks on its own). Without the card once a minute, for the minutes in the
+     * title. The main-thread handler does not run while the phone sleeps.
      */
     private val minuteTick = Runnable {
         val context = tickContext ?: return@Runnable
@@ -106,15 +110,27 @@ object WatchTimerNotification {
         val now = System.currentTimeMillis()
         val current = view.copy(remainingMs = view.endEpochMs - now, computedAtEpochMs = now)
         if (current.remainingMs <= 0L || !canNotify(context)) return@Runnable
-        context.getSystemService(NotificationManager::class.java)
-            ?.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, build(context, current))
+        val screenOn = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        if (!chipTicksEverySecond(context) || screenOn) {
+            context.getSystemService(NotificationManager::class.java)
+                ?.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, build(context, current))
+        }
         scheduleMinuteTick(context, current)
     }
+
+    /** Samsung card in its default variant: the chip text is the remaining time to the second. */
+    private fun chipTicksEverySecond(context: Context): Boolean = samsungCardOn(context) &&
+        context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).getInt(PREF_SAMSUNG_CARD_VARIANT, 0) == 0
 
     private fun scheduleMinuteTick(context: Context, view: TimerMirror.View?) {
         handler.removeCallbacks(minuteTick)
         if (view?.kind != TimerMirror.Kind.RUNNING) return
-        val delay = TimerMirror.nextMinuteChangeInMs(view.remainingMs)
+        val delay = if (chipTicksEverySecond(context)) {
+            // Just after the displayed second changes.
+            if (view.remainingMs <= 0L) -1L else view.remainingMs % 1_000L + 30L
+        } else {
+            TimerMirror.nextMinuteChangeInMs(view.remainingMs)
+        }
         if (delay <= 0L) return
         tickContext = context.applicationContext
         handler.postDelayed(minuteTick, delay)
@@ -336,7 +352,12 @@ object WatchTimerNotification {
         }
         builder.addExtras(extras)
         if (card) {
-            samsungCard(context, view, name, text, samsungChip = variant != 0, chipText = variant == 1)
+            val chip = when (variant) {
+                0 -> if (running) TimerStateLogic.formatDuration(view.remainingMs) else t("Pausiert", "Paused")
+                1 -> if (running) TimerMirror.minutesLeftShort(view.remainingMs) else t("Pausiert", "Paused")
+                else -> null
+            }
+            samsungCard(context, view, name, text, samsungChip = variant <= 1, chipText = chip)
                 ?.let { builder.addExtras(it) }
         }
         return builder.build()
@@ -395,7 +416,7 @@ object WatchTimerNotification {
         title: String,
         text: String,
         samsungChip: Boolean,
-        chipText: Boolean
+        chipText: String?
     ): Bundle? =
         try {
             val running = view.kind == TimerMirror.Kind.RUNNING
@@ -404,19 +425,13 @@ object WatchTimerNotification {
                 putString("${SAMSUNG}primaryInfo", title)
                 putString("${SAMSUNG}secondaryInfo", text)
                 // One UI shows this fixed text in the status bar chip, and only the hourglass
-                // without it. Running: the remaining minutes, posted again once a minute
-                // (minuteTick). Samsung's own Clock app ticks there by a means not known yet.
-                if (chipText) {
-                    putString(
-                        "${SAMSUNG}chipExpandedText",
-                        if (running) TimerMirror.minutesLeftShort(view.remainingMs) else t("Pausiert", "Paused")
-                    )
-                }
+                // without it; minuteTick posts it again as the time runs. Samsung's own Clock
+                // app ticks there by a means not known yet.
+                chipText?.let { putString("${SAMSUNG}chipExpandedText", it) }
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's
-                // own timer chip. Left out by default: then the chip is Android's Live
-                // Update chip, which ticks; Samsung's chip shows only a fixed text.
+                // own timer chip (without the colour One UI draws it see-through).
                 val hourglass = Icon.createWithResource(context, CommonR.drawable.ic_stat_timer)
                 if (samsungChip) {
                     putParcelable("${SAMSUNG}chipIcon", hourglass)
