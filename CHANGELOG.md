@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.0] – 2026-12-12
+
+> Pre-release. The apps speak English unless the system language is German, the documentation
+> is in English, and the project is licensed under the GNU GPL v3.0.
+
 ### Added
 
 - English user interface. Both apps show English menus, buttons and notifications unless the
@@ -323,7 +328,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0
 [0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14
