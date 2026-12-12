@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.7] – 2026-12-12
+
+> Pre-release. The status bar chip pads every digit to one width; the diagnostics can switch
+> the width compensation.
+
 ### Fixed
 
 - Phone: the status bar chip of the Samsung card really keeps one width now. 1.1.6 padded only
@@ -438,7 +443,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...HEAD
+[1.1.7]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...v1.1.4
