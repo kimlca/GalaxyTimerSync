@@ -9,6 +9,18 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Phone: the status bar chip of the Samsung card keeps one width. The system font's digits
+  differ in width, so the chip grew and shrank every second and the icons to its right
+  appeared and disappeared. The remaining time is now padded with hair spaces to the width of
+  its widest digits.
+- Watch: a command from the phone (cancel, pause, resume) now takes effect while the watch
+  screen is off. Before, it only happened once the screen was turned on. The watch turns its
+  screen on briefly for such a command (new permissions `WAKE_LOCK` and `TURN_SCREEN_ON`; the
+  ADB setup also allows the `TURN_SCREEN_ON` app operation). The diagnostic report records it
+  as `screen_woken`.
+
 ## [1.1.5] – 2026-12-12
 
 > Pre-release. With the Samsung card the status bar chip shows the remaining time to the

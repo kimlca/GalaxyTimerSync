@@ -48,6 +48,13 @@ internal object WatchSetupCommands {
             val answer = adb.shell("dumpsys deviceidle whitelist +$PACKAGE").trim()
             Result(answer.isEmpty() || answer.startsWith("Added") || answer.contains(PACKAGE), answer.ifEmpty { null })
         },
+        // Lets a command from the phone turn the watch screen on (ScreenWaker); older
+        // watches do not know this operation and do not need it.
+        Step(t("Bildschirm für Handy-Befehle einschalten", "Turn the screen on for phone commands")) { adb ->
+            val answer = adb.shell("appops set $PACKAGE TURN_SCREEN_ON allow").trim()
+            if (answer.contains("Unknown operation", ignoreCase = true)) Result(true, answer.lineSequence().first())
+            else silent(answer)
+        },
     )
 
     /** Adds [component] to the colon-separated list of enabled accessibility services, keeping the others. */

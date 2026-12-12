@@ -113,6 +113,15 @@ class TimerNotificationListener : NotificationListenerService() {
                         actionsUpdatedAtEpochMs = 0L
                     }
                     val match = actions.entries.firstOrNull { (label, _) -> matches(command, label) }
+                    // With the watch screen off, a command from the phone only took effect once
+                    // the user raised the wrist: tapping the Samsung Timer app needs the screen
+                    // on, and Samsung's own actions may wait for it too. Turn it on briefly.
+                    if (command in TimerStateLogic.SUPPORTED_COMMANDS && ScreenWaker.wakeIfOff(this)) {
+                        recordAction(
+                            "Bildschirm für Handy-Befehl eingeschaltet", command, "screen_woken",
+                            if (match != null) "Samsung-Aktion „${match.key}“" else "Bedienung über die Timer-App"
+                        )
+                    }
                     var deferredControl = false
                     val accessibilityFallback = if (
                         match == null && command in TimerStateLogic.SUPPORTED_COMMANDS

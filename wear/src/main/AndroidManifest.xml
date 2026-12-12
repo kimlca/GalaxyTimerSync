@@ -12,6 +12,10 @@
 
     <!-- In-app updater: GitHub Releases API and APK download. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Turn the screen on briefly for a command from the phone that has to tap the
+         Samsung Timer app (ScreenWaker). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Mirror notification / Ongoing Activity of the phone timer. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
