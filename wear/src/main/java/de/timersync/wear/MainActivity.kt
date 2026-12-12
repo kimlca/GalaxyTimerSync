@@ -1,5 +1,6 @@
 package de.timersync.wear
 
+import de.timersync.common.Lang.t
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -95,7 +96,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var prefs: SharedPreferences
     private var setup by mutableStateOf(Setup())
     private var snapshot by mutableStateOf(Snapshot())
-    private var updateStatus by mutableStateOf("Updates werden nur auf Knopfdruck gesucht.")
+    private var updateStatus by mutableStateOf(t("Updates werden nur auf Knopfdruck gesucht.", "Updates are only checked when you tap the button."))
     private var updateProgress by mutableStateOf<DownloadProgress?>(null)
     private var timerUiMessage by mutableStateOf<String?>(null)
 
@@ -189,7 +190,7 @@ class MainActivity : ComponentActivity() {
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                ) { Text(if (active && view.label.isNotEmpty()) view.label else "Handy-Timer", maxLines = 1) }
+                ) { Text(if (active && view.label.isNotEmpty()) view.label else t("Handy-Timer", "Phone timer"), maxLines = 1) }
             }
             item {
                 Text(
@@ -203,15 +204,15 @@ class MainActivity : ComponentActivity() {
             item {
                 DetailText(
                     when (view.kind) {
-                        TimerMirror.Kind.RUNNING -> "endet um " +
+                        TimerMirror.Kind.RUNNING -> t("endet um ", "ends at ") +
                             DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(view.endEpochMs))
-                        TimerMirror.Kind.PAUSED -> "Pausiert"
-                        TimerMirror.Kind.UNCHANGED -> "Restzeit unbekannt"
-                        TimerMirror.Kind.GONE -> "Kein Timer auf dem Handy"
+                        TimerMirror.Kind.PAUSED -> t("Pausiert", "Paused")
+                        TimerMirror.Kind.UNCHANGED -> t("Restzeit unbekannt", "Remaining time unknown")
+                        TimerMirror.Kind.GONE -> t("Kein Timer auf dem Handy", "No timer on the phone")
                     } + when (view.others) {
                         0 -> ""
-                        1 -> "\n+1 weiterer Timer auf dem Handy"
-                        else -> "\n+${view.others} weitere Timer auf dem Handy"
+                        1 -> t("\n+1 weiterer Timer auf dem Handy", "\n+1 more timer on the phone")
+                        else -> t("\n+${view.others} weitere Timer auf dem Handy", "\n+${view.others} more timers on the phone")
                     },
                     spec,
                 )
@@ -223,7 +224,7 @@ class MainActivity : ComponentActivity() {
                         onClick = { sendCommand(if (running) "pause" else "resume") },
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                         transformation = SurfaceTransformation(spec),
-                        label = { Text(if (running) "Pause" else "Fortsetzen", maxLines = 1) },
+                        label = { Text(if (running) t("Pause", "Pause") else t("Fortsetzen", "Resume"), maxLines = 1) },
                     )
                 }
                 item {
@@ -232,7 +233,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                         transformation = SurfaceTransformation(spec),
                         colors = ButtonDefaults.filledTonalButtonColors(),
-                        label = { Text("Abbrechen", maxLines = 1) },
+                        label = { Text(t("Abbrechen", "Cancel"), maxLines = 1) },
                     )
                 }
             }
@@ -251,9 +252,9 @@ class MainActivity : ComponentActivity() {
                             contentColor = MaterialTheme.colorScheme.onTertiary,
                             secondaryContentColor = MaterialTheme.colorScheme.onTertiary,
                         ),
-                        label = { Text("Einrichtung prüfen", maxLines = 1) },
+                        label = { Text(t("Einrichtung prüfen", "Check setup"), maxLines = 1) },
                         secondaryLabel = {
-                            Text("Berechtigung fehlt", maxLines = 1)
+                            Text(t("Berechtigung fehlt", "Permission missing"), maxLines = 1)
                         },
                     )
                 }
@@ -265,7 +266,7 @@ class MainActivity : ComponentActivity() {
                     transformation = SurfaceTransformation(spec),
                     colors = ButtonDefaults.outlinedButtonColors(),
                     border = ButtonDefaults.outlinedButtonBorder(enabled = true),
-                    label = { Text("Einstellungen", maxLines = 1) },
+                    label = { Text(t("Einstellungen", "Settings"), maxLines = 1) },
                 )
             }
         }
@@ -280,18 +281,18 @@ class MainActivity : ComponentActivity() {
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                ) { Text("Einstellungen") }
+                ) { Text(t("Einstellungen", "Settings")) }
             }
-            item { SectionHeader("Berechtigungen", spec) }
+            item { SectionHeader(t("Berechtigungen", "Permissions"), spec) }
             item {
                 StatusButton(
-                    label = "Samsung-Timer lesen",
+                    label = t("Samsung-Timer lesen", "Read Samsung Timer"),
                     ok = s.listenerState == BackgroundHealth.ListenerState.CONNECTED,
-                    okText = "aktiv",
+                    okText = t("aktiv", "active"),
                     missingText = if (s.listenerState == BackgroundHealth.ListenerState.NOT_CONNECTED) {
-                        "nicht verbunden · neu angefordert"
+                        t("nicht verbunden · neu angefordert", "not connected · requested again")
                     } else {
-                        "fehlt · per ADB freigeben"
+                        t("fehlt · per ADB freigeben", "missing · grant via ADB")
                     },
                     spec = spec,
                     onClick = onOpenListenerHelp,
@@ -299,34 +300,37 @@ class MainActivity : ComponentActivity() {
             }
             item {
                 StatusButton(
-                    label = "Timer-Bedienung",
+                    label = t("Timer-Bedienung", "Timer control"),
                     ok = s.accessibilityEnabled,
-                    okText = "aktiv",
-                    missingText = "in Bedienungshilfen aktivieren",
+                    okText = t("aktiv", "active"),
+                    missingText = t("in Bedienungshilfen aktivieren", "turn on in accessibility"),
                     spec = spec,
                     onClick = ::openAccessibilitySettings,
                 )
             }
             item {
                 StatusButton(
-                    label = "Benachrichtigungen",
+                    label = t("Benachrichtigungen", "Notifications"),
                     ok = s.notificationsAllowed,
-                    okText = "erlaubt",
-                    missingText = "tippen zum Erlauben",
+                    okText = t("erlaubt", "allowed"),
+                    missingText = t("tippen zum Erlauben", "tap to allow"),
                     spec = spec,
                     onClick = ::requestOrOpenNotificationSettings,
                 )
             }
-            item { SectionHeader("Hintergrund", spec) }
+            item { SectionHeader(t("Hintergrund", "Background"), spec) }
             // Wear OS has neither a battery-optimisation screen nor a "pause if unused"
             // switch, so these are information only, except when the pause protection
             // is missing: that comes from the notification access.
             item {
                 DetailText(
                     if (s.batteryUnrestricted) {
-                        "Akku: nicht eingeschränkt"
+                        t("Akku: nicht eingeschränkt", "Battery: unrestricted")
                     } else {
-                        "Akku: Standard. Auf der Uhr nicht einstellbar und nicht nötig."
+                        t(
+                            "Akku: Standard. Auf der Uhr nicht einstellbar und nicht nötig.",
+                            "Battery: default. Not adjustable on the watch, and not needed."
+                        )
                     },
                     spec,
                 )
@@ -334,10 +338,10 @@ class MainActivity : ComponentActivity() {
             if (s.pauseExempt == false) {
                 item {
                     StatusButton(
-                        label = "Pausieren, wenn ungenutzt",
+                        label = t("Pausieren, wenn ungenutzt", "Pause when unused"),
                         ok = false,
                         okText = "",
-                        missingText = "an · Benachrichtigungszugriff erteilen",
+                        missingText = t("an · Benachrichtigungszugriff erteilen", "on · grant notification access"),
                         spec = spec,
                         onClick = onOpenListenerHelp,
                     )
@@ -346,23 +350,26 @@ class MainActivity : ComponentActivity() {
                 item {
                     DetailText(
                         if (s.pauseExemptBySystem) {
-                            "Pausieren, wenn ungenutzt: aus. Android nimmt Apps mit Benachrichtigungszugriff aus."
+                            t(
+                                "Pausieren, wenn ungenutzt: aus. Android nimmt Apps mit Benachrichtigungszugriff aus.",
+                                "Pause when unused: off. Android exempts apps with notification access."
+                            )
                         } else {
-                            "Pausieren, wenn ungenutzt: aus"
+                            t("Pausieren, wenn ungenutzt: aus", "Pause when unused: off")
                         },
                         spec,
                     )
                 }
             }
-            item { SectionHeader("Einstellungen", spec) }
+            item { SectionHeader(t("Einstellungen", "Settings"), spec) }
             item {
                 SwitchButton(
                     checked = s.mirrorEnabled,
                     onCheckedChange = ::setMirrorEnabled,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                    label = { Text("Handy-Timer anzeigen", maxLines = 2) },
-                    secondaryLabel = { Text("als Benachrichtigung", maxLines = 1) },
+                    label = { Text(t("Handy-Timer anzeigen", "Show phone timer"), maxLines = 2) },
+                    secondaryLabel = { Text(t("als Benachrichtigung", "as notification"), maxLines = 1) },
                 )
             }
             item {
@@ -371,8 +378,8 @@ class MainActivity : ComponentActivity() {
                     onCheckedChange = ::setEndAlertEnabled,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                    label = { Text("Timerende melden", maxLines = 2) },
-                    secondaryLabel = { Text("vibriert bei Ablauf", maxLines = 1) },
+                    label = { Text(t("Timerende melden", "Alert at timer end"), maxLines = 2) },
+                    secondaryLabel = { Text(t("vibriert bei Ablauf", "vibrates when done"), maxLines = 1) },
                 )
             }
             item { SectionHeader("Updates", spec) }
@@ -401,7 +408,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
                     colors = ButtonDefaults.filledTonalButtonColors(),
-                    label = { Text("Nach Updates suchen", maxLines = 2) },
+                    label = { Text(t("Nach Updates suchen", "Check for updates"), maxLines = 2) },
                 )
             }
             item {
@@ -411,8 +418,8 @@ class MainActivity : ComponentActivity() {
                     transformation = SurfaceTransformation(spec),
                     colors = ButtonDefaults.outlinedButtonColors(),
                     border = ButtonDefaults.outlinedButtonBorder(enabled = true),
-                    label = { Text("Diagnose", maxLines = 1) },
-                    secondaryLabel = { Text("Details & Tests", maxLines = 1) },
+                    label = { Text(t("Diagnose", "Diagnostics"), maxLines = 1) },
+                    secondaryLabel = { Text(t("Details & Tests", "Details & tests"), maxLines = 1) },
                 )
             }
         }
@@ -427,13 +434,13 @@ class MainActivity : ComponentActivity() {
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                ) { Text("Diagnose") }
+                ) { Text(t("Diagnose", "Diagnostics")) }
             }
-            item { SectionHeader("Handy-Timer steuern", spec) }
+            item { SectionHeader(t("Handy-Timer steuern", "Control phone timer"), spec) }
             listOf(
-                "pause" to "Pausieren",
-                "resume" to "Fortsetzen",
-                "cancel" to "Abbrechen",
+                "pause" to t("Pausieren", "Pause"),
+                "resume" to t("Fortsetzen", "Resume"),
+                "cancel" to t("Abbrechen", "Cancel"),
             ).forEach { (command, label) ->
                 item {
                     Button(
@@ -446,21 +453,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item { DetailText(commandStatusText(), spec) }
-            item { SectionHeader("Uhr-Timer", spec) }
+            item { SectionHeader(t("Uhr-Timer", "Watch timer"), spec) }
             item {
                 Button(
                     onClick = ::openSamsungTimer,
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
                     colors = ButtonDefaults.filledTonalButtonColors(),
-                    label = { Text("Samsung-Timer öffnen", maxLines = 2) },
+                    label = { Text(t("Samsung-Timer öffnen", "Open Samsung Timer"), maxLines = 2) },
                 )
             }
             timerUiMessage?.let { message -> item { DetailText(message, spec) } }
             item { DetailText(accessibilityText, spec) }
-            item { DetailText(formatState(s.localRaw, "Noch kein Timer erkannt."), spec) }
-            item { SectionHeader("Handy-Timer", spec) }
-            item { DetailText(formatState(s.remoteRaw, "Noch kein Handy-Timer empfangen."), spec) }
+            item { DetailText(formatState(s.localRaw, t("Noch kein Timer erkannt.", "No timer detected yet.")), spec) }
+            item { SectionHeader(t("Handy-Timer", "Phone timer"), spec) }
+            item { DetailText(formatState(s.remoteRaw, t("Noch kein Handy-Timer empfangen.", "No phone timer received yet.")), spec) }
         }
     }
 
@@ -471,12 +478,18 @@ class MainActivity : ComponentActivity() {
                 ListHeader(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
-                ) { Text("Freigabe per ADB") }
+                ) { Text(t("Freigabe per ADB", "Grant via ADB")) }
             }
             item {
                 DetailText(
-                    "Wear OS bietet für den Benachrichtigungszugriff keinen Schalter. " +
-                        "Einmalig am Computer ausführen (Uhr per WLAN-Debugging verbunden):",
+                    t(
+                        "Wear OS bietet für den Benachrichtigungszugriff keinen Schalter. Am einfachsten: " +
+                            "auf dem Handy Einstellungen → Uhr per WLAN einrichten. Oder einmalig am Computer " +
+                            "ausführen (Uhr per WLAN-Debugging verbunden):",
+                        "Wear OS has no switch for notification access. Easiest: on the phone, " +
+                            "Settings → Set up watch over Wi-Fi. Or run this once on a computer " +
+                            "(watch connected via Wireless debugging):"
+                    ),
                     spec,
                 )
             }
@@ -488,7 +501,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            item { DetailText("Anleitung: docs/EINRICHTUNG.md im Repository.", spec) }
+            item { DetailText(t("Anleitung: docs/SETUP.md im Repository.", "Guide: docs/SETUP.md in the repository."), spec) }
         }
     }
 
@@ -618,10 +631,10 @@ class MainActivity : ComponentActivity() {
         val lastObservation = prefs.getLong("accessibility_last_snapshot_at", 0L)
         return when {
             enabled && lastObservation > 0L ->
-                "Timer-Oberfläche: beobachtet · zuletzt " +
+                t("Timer-Oberfläche: beobachtet · zuletzt ", "Timer screen: observed · last ") +
                     DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(lastObservation))
-            enabled -> "Timer-Oberfläche: wartet auf geöffnete Samsung-Timer-App"
-            else -> "Timer-Oberfläche: Bedienungshilfe nicht aktiviert"
+            enabled -> t("Timer-Oberfläche: wartet auf geöffnete Samsung-Timer-App", "Timer screen: waiting for the Samsung Timer app to open")
+            else -> t("Timer-Oberfläche: Bedienungshilfe nicht aktiviert", "Timer screen: accessibility service not turned on")
         }
     }
 
@@ -642,7 +655,7 @@ class MainActivity : ComponentActivity() {
             val summaryText = json.optString("summaryText")
             val packageName = json.optString("package")
             val postedAt = json.optLong("postedAt", json.optLong("postTime", 0L))
-            val actionLabels = json.optString("actions").ifBlank { "Keine Aktionen auslesbar" }
+            val actionLabels = json.optString("actions").ifBlank { t("Keine Aktionen auslesbar", "No readable actions") }
             val secondaryInfo = json.optString("secondaryInfo")
             val timerDisplayText = json.optString("timerDisplayText")
             val runningKnown = json.has("timerChronometerRunning") &&
@@ -660,52 +673,60 @@ class MainActivity : ComponentActivity() {
                 System.currentTimeMillis()
             )
             val remainingText = if (remainingNow >= 0L) {
-                "Restzeit: ${TimerStateLogic.formatDuration(remainingNow)}" +
-                    if (paused) " (pausiert)" else ""
+                t("Restzeit: ", "Remaining: ") + TimerStateLogic.formatDuration(remainingNow) +
+                    if (paused) t(" (pausiert)", " (paused)") else ""
             } else {
-                "Restzeit nicht auslesbar"
+                t("Restzeit nicht auslesbar", "Remaining time not readable")
             }
             val flags = buildList {
-                if (json.optBoolean("usesChronometer")) add("Chronometer aktiv")
-                if (json.optBoolean("chronometerCountDown")) add("Countdown-Chronometer")
-                if (json.optBoolean("ongoing")) add("Laufende Benachrichtigung")
+                if (json.optBoolean("usesChronometer")) add(t("Chronometer aktiv", "Chronometer on"))
+                if (json.optBoolean("chronometerCountDown")) add(t("Countdown-Chronometer", "Countdown chronometer"))
+                if (json.optBoolean("ongoing")) add(t("Laufende Benachrichtigung", "Ongoing notification"))
                 if (json.optInt("progress", -1) >= 0) {
-                    add("Fortschritt ${json.optInt("progress")} / ${json.optInt("progressMax")}")
+                    add(t("Fortschritt ", "Progress ") + "${json.optInt("progress")} / ${json.optInt("progressMax")}")
                 }
-                if (json.optBoolean("progressIndeterminate")) add("Unbestimmter Fortschritt")
-            }.joinToString(", ").ifBlank { "Keine Chronometer-/Fortschrittsdaten" }
+                if (json.optBoolean("progressIndeterminate")) add(t("Unbestimmter Fortschritt", "Indeterminate progress"))
+            }.joinToString(", ").ifBlank { t("Keine Chronometer-/Fortschrittsdaten", "No chronometer/progress data") }
 
             val description = when (statusValue) {
-                "notification_removed" -> "Timer-Benachrichtigung entfernt"
+                "notification_removed" -> t("Timer-Benachrichtigung entfernt", "Timer notification removed")
                 else -> listOf(title, text, bigText, infoText, summaryText)
                     .filter { it.isNotBlank() }
                     .distinct()
                     .joinToString("\n")
-                    .ifBlank { "Benachrichtigung erkannt (kein sichtbarer Timertext)" }
+                    .ifBlank { t("Benachrichtigung erkannt (kein sichtbarer Timertext)", "Notification detected (no visible timer text)") }
             }
 
-            val source = if (json.optString("source") == "watch") "Uhr" else "Handy"
+            val source = if (json.optString("source") == "watch") t("Uhr", "Watch") else t("Handy", "Phone")
             val time = if (postedAt > 0L) {
                 DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(postedAt))
             } else {
-                "unbekannt"
+                t("unbekannt", "unknown")
             }
             val customBundle = json.optJSONObject("customDisplayBundle")
                 ?.toString()
                 ?.take(500)
-                ?.ifBlank { "leer" } ?: "nicht vorhanden"
+                ?.ifBlank { t("leer", "empty") } ?: t("nicht vorhanden", "none")
             val samsungDisplay = listOf(secondaryInfo, timerDisplayText)
                 .filter { it.isNotBlank() }
                 .distinct()
                 .joinToString(" · ")
-                .ifBlank { "nicht vorhanden" }
+                .ifBlank { t("nicht vorhanden", "none") }
             val samsungChronometer = when {
-                timerChronometerRunning -> "Samsung-Timer: läuft"
-                paused -> "Samsung-Timer: pausiert"
-                else -> "Samsung-Timer: Laufstatus nicht gemeldet"
+                timerChronometerRunning -> t("Samsung-Timer: läuft", "Samsung Timer: running")
+                paused -> t("Samsung-Timer: pausiert", "Samsung Timer: paused")
+                else -> t("Samsung-Timer: Laufstatus nicht gemeldet", "Samsung Timer: running state not reported")
             }
 
-            "$description\nQuelle: $source\nPaket: ${packageName.ifBlank { "unbekannt" }}\nAktionen: $actionLabels\nSamsung-Anzeige: $samsungDisplay\n$samsungChronometer\n$remainingText\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\nZuletzt aktualisiert: $time"
+            val pkg = packageName.ifBlank { t("unbekannt", "unknown") }
+            t(
+                "$description\nQuelle: $source\nPaket: $pkg\nAktionen: $actionLabels\nSamsung-Anzeige: $samsungDisplay\n" +
+                    "$samsungChronometer\n$remainingText\nTimer-Metadaten: $flags\nSamsung-Zusatzdaten: $customBundle\n" +
+                    "Zuletzt aktualisiert: $time",
+                "$description\nSource: $source\nPackage: $pkg\nActions: $actionLabels\nSamsung display: $samsungDisplay\n" +
+                    "$samsungChronometer\n$remainingText\nTimer metadata: $flags\nSamsung extras: $customBundle\n" +
+                    "Last updated: $time"
+            )
         } catch (_: Exception) {
             raw
         }
@@ -720,9 +741,9 @@ class MainActivity : ComponentActivity() {
         val shown = latest ?: parse(prefs.getString("last_watch_to_phone_command_send_status", null))
         return shown?.let { result ->
             val detail = result.optString("detail")
-            "Steuerung: ${result.optString("command")} – ${result.optString("status")}" +
+            t("Steuerung: ", "Command: ") + "${result.optString("command")} – ${result.optString("status")}" +
                 if (detail.isNotBlank()) "\n$detail" else ""
-        } ?: "Noch kein Befehl gesendet."
+        } ?: t("Noch kein Befehl gesendet.", "No command sent yet.")
     }
 
     // ---------------------------------------------------------------- actions
@@ -745,7 +766,8 @@ class MainActivity : ComponentActivity() {
     private fun openAccessibilitySettings() {
         runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
             .onFailure { error ->
-                timerUiMessage = "Bedienungshilfen konnten nicht geöffnet werden: ${error.javaClass.simpleName}"
+                timerUiMessage = t("Bedienungshilfen konnten nicht geöffnet werden: ", "Could not open accessibility settings: ") +
+                    error.javaClass.simpleName
             }
     }
 
@@ -800,7 +822,10 @@ class MainActivity : ComponentActivity() {
                 type = "timer_ui", action = "open", result = "launch_intent_missing",
                 detail = "package=$targetPackage"
             )
-            timerUiMessage = "Samsung-Timer konnte nicht direkt geöffnet werden: keine Launcher-Activity gefunden."
+            timerUiMessage = t(
+                "Samsung-Timer konnte nicht direkt geöffnet werden: keine Launcher-Activity gefunden.",
+                "Could not open Samsung Timer directly: no launcher activity found."
+            )
             return
         }
 
@@ -819,7 +844,7 @@ class MainActivity : ComponentActivity() {
                 type = "timer_ui", action = "open", result = "failed",
                 detail = error.message ?: ""
             )
-            timerUiMessage = "Samsung-Timer konnte nicht geöffnet werden: " + error.javaClass.simpleName
+            timerUiMessage = t("Samsung-Timer konnte nicht geöffnet werden: ", "Could not open Samsung Timer: ") + error.javaClass.simpleName
         }
     }
 

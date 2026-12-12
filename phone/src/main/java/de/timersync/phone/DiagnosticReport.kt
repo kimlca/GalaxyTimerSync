@@ -10,7 +10,7 @@ import org.json.JSONObject
  * the Watch report into one timeline aligned to the phone clock.
  *
  * Kept free of Android APIs (apart from org.json) so it can be unit tested.
- * The format is described in docs/DIAGNOSE.md.
+ * The format is described in docs/DIAGNOSTICS.md.
  */
 object DiagnosticReport {
     const val MAX_EVENTS = 40

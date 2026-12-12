@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.Lang.t
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
@@ -81,25 +82,32 @@ class SettingsActivity : Activity() {
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "phone")
         val root = setupScreen()
-        addHeader(root, "Einstellungen")
+        addHeader(root, t("Einstellungen", "Settings"))
 
         // Permissions the app depends on.
-        root.addView(sectionTitle("BERECHTIGUNGEN"))
-        listenerRow = PermissionRow("Samsung-Timer lesen", "Benachrichtigungszugriff öffnen") {
+        root.addView(sectionTitle(t("BERECHTIGUNGEN", "PERMISSIONS")))
+        listenerRow = PermissionRow(t("Samsung-Timer lesen", "Read Samsung timer"), t("Benachrichtigungszugriff öffnen", "Open notification access")) {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
         root.addView(listenerRow.view, matchWrap())
-        notificationRow = PermissionRow("Benachrichtigungen senden", "Erlauben") { requestNotificationPermission() }
+        notificationRow = PermissionRow(t("Benachrichtigungen senden", "Send notifications"), t("Erlauben", "Allow")) { requestNotificationPermission() }
         root.addView(notificationRow.view, matchWrap())
-        clockRow = PermissionRow("Samsung-Uhr-App lesen (optional)", "Bedienungshilfen öffnen") {
+        clockRow = PermissionRow(t("Samsung-Uhr-App lesen (optional)", "Read Samsung Clock app (optional)"), t("Bedienungshilfen öffnen", "Open accessibility")) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         clockRow.view.addView(TextView(this).apply {
-            text = "Ist die Samsung-Uhr-App offen, blendet Samsung seine Timer-Benachrichtigung aus. " +
-                "Mit dieser Bedienungshilfe liest die App die Restzeit dann direkt aus der Uhr-App, " +
-                "und die Watch verliert den Timer nicht. Unter „Installierte Apps“ → " +
-                "„Galaxy Timer Sync – Samsung-Uhr lesen“ einschalten. Ist der Schalter gesperrt: " +
-                "App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“."
+            text = t(
+                "Ist die Samsung-Uhr-App offen, blendet Samsung seine Timer-Benachrichtigung aus. " +
+                    "Mit dieser Bedienungshilfe liest die App die Restzeit dann direkt aus der Uhr-App, " +
+                    "und die Watch verliert den Timer nicht. Unter „Installierte Apps“ → " +
+                    "„Galaxy Timer Sync – Samsung-Uhr lesen“ einschalten. Ist der Schalter gesperrt: " +
+                    "App-Info → ⋮ → „Eingeschränkte Einstellungen zulassen“.",
+                "While the Samsung Clock app is open, Samsung hides its timer notification. " +
+                    "With this accessibility service the app reads the remaining time straight from " +
+                    "the Clock app, so the watch does not lose the timer. Under \"Installed apps\" switch on " +
+                    "\"Galaxy Timer Sync – Read Samsung Clock\". If the switch is locked: " +
+                    "App info → ⋮ → \"Allow restricted settings\"."
+            )
             textSize = 12f
             setTextColor(PhoneUi.MUTED)
             setPadding(0, dp(6), 0, 0)
@@ -107,30 +115,35 @@ class SettingsActivity : Activity() {
         root.addView(clockRow.view, matchWrap())
 
         // Background: so the app still reacts after days without being opened.
-        root.addView(sectionTitle("HINTERGRUND"))
-        batteryRow = PermissionRow("Akku: nicht eingeschränkt", "Freigeben") {
+        root.addView(sectionTitle(t("HINTERGRUND", "BACKGROUND")))
+        batteryRow = PermissionRow(t("Akku: nicht eingeschränkt", "Battery: unrestricted"), t("Freigeben", "Allow")) {
             BackgroundHealth.requestBatteryUnrestricted(this)
         }
         batteryRow.view.addView(TextView(this).apply {
-            text = "Zusätzlich empfohlen: Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → " +
-                "„Apps, die nie in den Standby-Modus versetzt werden“ → Galaxy Timer Sync hinzufügen. " +
-                "Diese Liste kann die App nicht selbst prüfen."
+            text = t(
+                "Zusätzlich empfohlen: Einstellungen → Akku → Hintergrund-Nutzungsbeschränkungen → " +
+                    "„Apps, die nie in den Standby-Modus versetzt werden“ → Galaxy Timer Sync hinzufügen. " +
+                    "Diese Liste kann die App nicht selbst prüfen.",
+                "Also recommended: Settings → Battery → Background usage limits → " +
+                    "\"Never sleeping apps\" → add Galaxy Timer Sync. " +
+                    "The app cannot check this list itself."
+            )
             textSize = 12f
             setTextColor(PhoneUi.MUTED)
             setPadding(0, dp(6), 0, 0)
         })
-        batteryRow.view.addView(actionButton("App-Info öffnen") { BackgroundHealth.openAppDetails(this) })
+        batteryRow.view.addView(actionButton(t("App-Info öffnen", "Open app info")) { BackgroundHealth.openAppDetails(this) })
         root.addView(batteryRow.view, matchWrap())
-        pauseRow = PermissionRow("Nicht pausieren, wenn ungenutzt", "Einstellung öffnen") {
+        pauseRow = PermissionRow(t("Nicht pausieren, wenn ungenutzt", "Do not pause when unused"), t("Einstellung öffnen", "Open setting")) {
             BackgroundHealth.openPauseSettings(this)
         }
         root.addView(pauseRow.view, matchWrap())
 
         // Settings.
-        root.addView(sectionTitle("EINSTELLUNGEN"))
+        root.addView(sectionTitle(t("EINSTELLUNGEN", "SETTINGS")))
         val settings = card()
         mirrorSwitch = Switch(this).apply {
-            text = "Uhr-Timer als Benachrichtigung"
+            text = t("Uhr-Timer als Benachrichtigung", "Watch timer as notification")
             textSize = 16f
             setTextColor(PhoneUi.BRIGHT)
             isChecked = prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)
@@ -141,7 +154,7 @@ class SettingsActivity : Activity() {
         }
         settings.addView(mirrorSwitch)
         settings.addView(Switch(this).apply {
-            text = "Bei Timerende benachrichtigen"
+            text = t("Bei Timerende benachrichtigen", "Notify when the timer ends")
             textSize = 16f
             setTextColor(PhoneUi.BRIGHT)
             setPadding(0, dp(12), 0, 0)
@@ -151,15 +164,19 @@ class SettingsActivity : Activity() {
             }
         })
         settings.addView(TextView(this).apply {
-            text = "Meldet mit Ton, wenn ein Timer der Uhr abgelaufen ist. Ausgelöst wird das vom " +
-                "tatsächlichen Ende auf der Uhr, nicht von einer Rechnung auf dem Handy."
+            text = t(
+                "Meldet mit Ton, wenn ein Timer der Uhr abgelaufen ist. Ausgelöst wird das vom " +
+                    "tatsächlichen Ende auf der Uhr, nicht von einer Rechnung auf dem Handy.",
+                "Alerts with sound when a watch timer has run out. It is triggered by the " +
+                    "actual end on the watch, not by a calculation on the phone."
+            )
             textSize = 12f
             setTextColor(PhoneUi.MUTED)
             setPadding(0, dp(6), 0, 0)
         })
         if (WatchTimerNotification.isSamsung()) {
             settings.addView(Switch(this).apply {
-                text = "Samsung-Timerkarte (experimentell)"
+                text = t("Samsung-Timerkarte (experimentell)", "Samsung timer card (experimental)")
                 textSize = 16f
                 setTextColor(PhoneUi.BRIGHT)
                 setPadding(0, dp(12), 0, 0)
@@ -170,38 +187,53 @@ class SettingsActivity : Activity() {
                 }
             })
             settings.addView(TextView(this).apply {
-                text = "Fragt One UI nach der Karte der Samsung-Uhr-App mit großer, laufender Restzeit. " +
-                    "Samsung zeigt sie eventuell nur für freigegebene Apps. Verschwindet der Timer " +
-                    "dadurch aus der Now Bar, schalte das wieder aus."
+                text = t(
+                    "Fragt One UI nach der Karte der Samsung-Uhr-App mit großer, laufender Restzeit. " +
+                        "Samsung zeigt sie eventuell nur für freigegebene Apps. Verschwindet der Timer " +
+                        "dadurch aus der Now Bar, schalte das wieder aus.",
+                    "Asks One UI for the card of the Samsung Clock app with a large, ticking remaining " +
+                        "time. Samsung may show it only for approved apps. If the timer disappears " +
+                        "from the Now Bar because of it, switch this off again."
+                )
                 textSize = 12f
                 setTextColor(PhoneUi.MUTED)
                 setPadding(0, dp(6), 0, 0)
             })
         }
         settings.addView(TextView(this).apply {
-            text = "Ein Timer der Uhr erscheint hier als Benachrichtigung mit Pause, Fortsetzen und " +
-                "Abbrechen. Für die Now Bar braucht One UI eventuell die Entwickleroption " +
-                "„Live-Benachrichtigungen für alle Apps“."
+            text = t(
+                "Ein Timer der Uhr erscheint hier als Benachrichtigung mit Pause, Fortsetzen und " +
+                    "Abbrechen. Für die Now Bar braucht One UI eventuell die Entwickleroption " +
+                    "„Live-Benachrichtigungen für alle Apps“.",
+                "A watch timer appears here as a notification with Pause, Resume and Cancel. " +
+                    "For the Now Bar, One UI may need the developer option " +
+                    "\"Live notifications for all apps\"."
+            )
             textSize = 12f
             setTextColor(PhoneUi.MUTED)
             setPadding(0, dp(6), 0, 0)
         })
-        settings.addView(actionButton("Entwickleroptionen öffnen") {
+        settings.addView(actionButton(t("Entwickleroptionen öffnen", "Open developer options")) {
             runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
         })
         root.addView(settings, matchWrap())
 
         // Watch app: install and set up over Wireless debugging, no computer needed.
-        root.addView(sectionTitle("UHR-APP"))
+        root.addView(sectionTitle(t("UHR-APP", "WATCH APP")))
         root.addView(card().apply {
             addView(TextView(this@SettingsActivity).apply {
-                text = "Watch-App ohne Computer installieren und auf der Uhr Benachrichtigungszugriff, " +
-                    "Bedienungshilfe und Akku freigeben. Die Uhr wird im WLAN automatisch gefunden; " +
-                    "du gibst nur den Kopplungscode ein."
+                text = t(
+                    "Watch-App ohne Computer installieren und auf der Uhr Benachrichtigungszugriff, " +
+                        "Bedienungshilfe und Akku freigeben. Die Uhr wird im WLAN automatisch gefunden; " +
+                        "du gibst nur den Kopplungscode ein.",
+                    "Install the watch app without a computer and grant notification access, the " +
+                        "accessibility service and the battery exemption on the watch. The watch is found " +
+                        "on the Wi-Fi automatically; you only type the pairing code."
+                )
                 textSize = 12f
                 setTextColor(PhoneUi.MUTED)
             })
-            addView(actionButton("Uhr per WLAN einrichten") {
+            addView(actionButton(t("Uhr per WLAN einrichten", "Set up watch over Wi-Fi")) {
                 startActivity(Intent(this@SettingsActivity, WatchSetupActivity::class.java))
             })
         }, matchWrap())
@@ -210,7 +242,10 @@ class SettingsActivity : Activity() {
         root.addView(sectionTitle("UPDATES"))
         val updates = card()
         updateStatus = TextView(this).apply {
-            text = "Version ${installedVersion()} · Updates werden nur auf Knopfdruck gesucht."
+            text = t(
+                "Version ${installedVersion()} · Updates werden nur auf Knopfdruck gesucht.",
+                "Version ${installedVersion()} · Updates are only checked when you tap the button."
+            )
             textSize = 13f
             setTextColor(PhoneUi.MUTED)
         }
@@ -220,14 +255,14 @@ class SettingsActivity : Activity() {
         }
         updates.addView(updateStatus)
         updates.addView(updateProgress)
-        updates.addView(actionButton("Nach Updates suchen") {
+        updates.addView(actionButton(t("Nach Updates suchen", "Check for updates")) {
             ReleaseUpdater.check(this, "phone", preferWifi = false, listener = updateListener)
         })
         root.addView(updates, matchWrap())
 
-        root.addView(sectionTitle("FEHLERSUCHE"))
+        root.addView(sectionTitle(t("FEHLERSUCHE", "TROUBLESHOOTING")))
         root.addView(Button(this).apply {
-            text = "Diagnose öffnen"
+            text = t("Diagnose öffnen", "Open diagnostics")
             setOnClickListener { startActivity(Intent(this@SettingsActivity, DiagnosticsActivity::class.java)) }
         }, matchWrap())
     }
@@ -247,42 +282,64 @@ class SettingsActivity : Activity() {
     private fun refreshPermissions() {
         when (PhonePermissions.listenerState(this)) {
             BackgroundHealth.ListenerState.CONNECTED ->
-                listenerRow.show(true, "Benachrichtigungszugriff aktiv", "")
+                listenerRow.show(true, t("Benachrichtigungszugriff aktiv", "Notification access active"), "")
             BackgroundHealth.ListenerState.NOT_CONNECTED -> listenerRow.show(
                 false, "",
-                "Erteilt, aber von Android nicht verbunden. Neu angefordert; sonst Zugriff aus- und wieder einschalten"
+                t(
+                    "Erteilt, aber von Android nicht verbunden. Neu angefordert; sonst Zugriff aus- und wieder einschalten",
+                    "Granted, but not connected by Android. Requested again; otherwise switch the access off and on"
+                )
             )
             BackgroundHealth.ListenerState.MISSING -> listenerRow.show(
                 false, "",
-                "Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht"
+                t(
+                    "Benachrichtigungszugriff fehlt: ohne ihn sieht die App den Samsung-Timer nicht",
+                    "Notification access is missing: without it the app cannot see the Samsung timer"
+                )
             )
         }
         batteryRow.show(
             BackgroundHealth.isBatteryUnrestricted(this),
-            "Nicht eingeschränkt",
-            "Eingeschränkt: One UI kann die App nach Tagen ohne Nutzung schlafen legen"
+            t("Nicht eingeschränkt", "Unrestricted"),
+            t(
+                "Eingeschränkt: One UI kann die App nach Tagen ohne Nutzung schlafen legen",
+                "Restricted: One UI may put the app to sleep after days without use"
+            )
         )
         val pauseExempt = BackgroundHealth.isExemptFromPausing(this)
         pauseRow.view.visibility = if (pauseExempt == null) View.GONE else View.VISIBLE
         pauseRow.show(
             pauseExempt != false,
             if (BackgroundHealth.isPausingExemptBySystem(this)) {
-                "Geschützt: Android pausiert Apps mit Benachrichtigungszugriff nie. " +
-                    "Darum ist der Schalter „App verwalten, wenn ungenutzt“ ausgegraut."
+                t(
+                    "Geschützt: Android pausiert Apps mit Benachrichtigungszugriff nie. " +
+                        "Darum ist der Schalter „App verwalten, wenn ungenutzt“ ausgegraut.",
+                    "Protected: Android never pauses apps with notification access. " +
+                        "That is why the switch \"Manage app if unused\" is greyed out."
+                )
             } else {
-                "Aus: Android pausiert die App nicht"
+                t("Aus: Android pausiert die App nicht", "Off: Android does not pause the app")
             },
-            "An: Android kann die App nach längerer Nichtnutzung pausieren. „App-Aktivität pausieren“ ausschalten"
+            t(
+                "An: Android kann die App nach längerer Nichtnutzung pausieren. „App-Aktivität pausieren“ ausschalten",
+                "On: Android may pause the app after a long time without use. Switch off \"Pause app activity\""
+            )
         )
         notificationRow.show(
             hasNotificationPermission(),
-            "Erlaubt",
-            "Nicht erlaubt: der Uhr-Timer kann nicht als Benachrichtigung erscheinen"
+            t("Erlaubt", "Allowed"),
+            t(
+                "Nicht erlaubt: der Uhr-Timer kann nicht als Benachrichtigung erscheinen",
+                "Not allowed: the watch timer cannot appear as a notification"
+            )
         )
         clockRow.show(
             SystemSettings.isAccessibilityServiceEnabled(this, ClockAccessibilityService::class.java),
-            "Aktiv",
-            "Aus: bei geöffneter Samsung-Uhr-App verliert die Watch den Handy-Timer"
+            t("Aktiv", "Active"),
+            t(
+                "Aus: bei geöffneter Samsung-Uhr-App verliert die Watch den Handy-Timer",
+                "Off: while the Samsung Clock app is open, the watch loses the phone timer"
+            )
         )
     }
 

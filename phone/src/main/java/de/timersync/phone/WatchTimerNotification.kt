@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.Lang.t
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -123,7 +124,10 @@ object WatchTimerNotification {
         val raw = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).getString(LAST_ENDED, null) ?: return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.activeNotifications.none { it.id == SyncProtocol.END_NOTIFICATION_ID }) return
-        postEnded(context, raw, note = "Beenden hat nicht geklappt – bitte an der Uhr stoppen")
+        postEnded(context, raw, note = t(
+            "Beenden hat nicht geklappt – bitte an der Uhr stoppen",
+            "Dismiss did not work – please stop it on the watch"
+        ))
     }
 
     private fun postEnded(context: Context, rawEnded: String, note: String?) {
@@ -144,7 +148,7 @@ object WatchTimerNotification {
         val text = note ?: if (label.isNotEmpty()) "$label · Galaxy Watch" else "Galaxy Watch"
         val notification = Notification.Builder(context, END_CHANNEL_ID)
             .setSmallIcon(CommonR.drawable.ic_stat_timer)
-            .setContentTitle("Uhr-Timer abgelaufen")
+            .setContentTitle(t("Uhr-Timer abgelaufen", "Watch timer finished"))
             .setContentText(text)
             .setContentIntent(open)
             .setAutoCancel(true)
@@ -157,7 +161,7 @@ object WatchTimerNotification {
             .setUsesChronometer(true)
             .setTimeoutAfter(5 * 60_000L)
             // Stops the ringing timer on the watch (TimerNotificationListener.dismissRingingTimer there).
-            .addAction(action(context, "dismiss", "Beenden", R.drawable.ic_action_cancel))
+            .addAction(action(context, "dismiss", t("Beenden", "Dismiss"), R.drawable.ic_action_cancel))
             .build()
         manager.notify(SyncProtocol.END_NOTIFICATION_ID, notification)
     }
@@ -168,9 +172,15 @@ object WatchTimerNotification {
     }
 
     private fun ensureEndChannel(manager: NotificationManager) {
-        if (manager.getNotificationChannel(END_CHANNEL_ID) != null) return
-        val channel = NotificationChannel(END_CHANNEL_ID, "Uhr-Timer abgelaufen", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Meldet, wenn ein Samsung-Timer der Galaxy Watch abgelaufen ist."
+        // Created again each time: that only updates name and description, so they follow
+        // the current language; the user's channel settings stay.
+        val channel = NotificationChannel(
+            END_CHANNEL_ID, t("Uhr-Timer abgelaufen", "Watch timer finished"), NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = t(
+                "Meldet, wenn ein Samsung-Timer der Galaxy Watch abgelaufen ist.",
+                "Alerts when a Samsung timer on the Galaxy Watch has run out."
+            )
             enableVibration(true)
             setShowBadge(false)
         }
@@ -182,11 +192,16 @@ object WatchTimerNotification {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private fun ensureChannel(manager: NotificationManager) {
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         // Default importance: Live Updates are not promoted from MIN channels. Sound and
         // vibration are off, the notification is updated silently.
-        val channel = NotificationChannel(CHANNEL_ID, "Timer der Uhr", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Zeigt einen laufenden Samsung-Timer der Galaxy Watch auf dem Handy an."
+        // Updating an existing channel only changes name and description (current language).
+        val channel = NotificationChannel(
+            CHANNEL_ID, t("Timer der Uhr", "Watch timer"), NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = t(
+                "Zeigt einen laufenden Samsung-Timer der Galaxy Watch auf dem Handy an.",
+                "Shows a running Samsung timer of the Galaxy Watch on the phone."
+            )
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
@@ -196,10 +211,10 @@ object WatchTimerNotification {
 
     private fun build(context: Context, view: TimerMirror.View): Notification {
         val running = view.kind == TimerMirror.Kind.RUNNING
-        val title = if (view.label.isNotEmpty()) view.label else "Uhr-Timer"
+        val title = if (view.label.isNotEmpty()) view.label else t("Uhr-Timer", "Watch timer")
         val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
-        val text = if (running) "Galaxy Watch · endet um $end"
-        else "Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}"
+        val text = if (running) t("Galaxy Watch · endet um $end", "Galaxy Watch · ends at $end")
+        else t("Pausiert · noch ", "Paused · ") + TimerStateLogic.formatDuration(view.remainingMs) + t("", " left")
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -215,10 +230,10 @@ object WatchTimerNotification {
             .setCategory(Notification.CATEGORY_STOPWATCH)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             // Same order as Samsung's own timer notification: Abbrechen, then Pause/Fortsetzen.
-            .addAction(action(context, "cancel", "Abbrechen", R.drawable.ic_action_cancel))
+            .addAction(action(context, "cancel", t("Abbrechen", "Cancel"), R.drawable.ic_action_cancel))
             .addAction(
-                if (running) action(context, "pause", "Pause", R.drawable.ic_action_pause)
-                else action(context, "resume", "Fortsetzen", R.drawable.ic_action_play)
+                if (running) action(context, "pause", t("Pause", "Pause"), R.drawable.ic_action_pause)
+                else action(context, "resume", t("Fortsetzen", "Resume"), R.drawable.ic_action_play)
             )
             .setContentText(text)
 
@@ -279,10 +294,10 @@ object WatchTimerNotification {
             val style = styleClass.getConstructor().newInstance()
             val addMetric = styleClass.getMethod("addMetric", metricClass)
             // Labels: Android asks for 10 characters or fewer.
-            addMetric.invoke(style, newMetric.newInstance(clock, if (running) "Restzeit" else "Pausiert"))
+            addMetric.invoke(style, newMetric.newInstance(clock, if (running) t("Restzeit", "Remaining") else t("Pausiert", "Paused")))
             if (running) {
                 val endText = fixedText.getConstructor(CharSequence::class.java).newInstance(end)
-                addMetric.invoke(style, newMetric.newInstance(endText, "Ende"))
+                addMetric.invoke(style, newMetric.newInstance(endText, t("Ende", "Ends")))
             }
             styleClass.getMethod("setCriticalMetric", Int::class.javaPrimitiveType).invoke(style, 0)
             builder.setStyle(style as Notification.Style)
@@ -307,7 +322,7 @@ object WatchTimerNotification {
                 putInt("${SAMSUNG}style", 1)
                 putString("${SAMSUNG}primaryInfo", title)
                 putString("${SAMSUNG}secondaryInfo", text)
-                putString("${SAMSUNG}chipExpandedText", if (running) end else "Pausiert")
+                putString("${SAMSUNG}chipExpandedText", if (running) end else t("Pausiert", "Paused"))
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's

@@ -51,10 +51,10 @@ object ReleaseUpdater {
      */
     fun check(activity: Activity, assetPrefix: String, preferWifi: Boolean, listener: Listener) {
         if (!running.compareAndSet(false, true)) {
-            listener.onStatus("Die Update-Prüfung läuft bereits.")
+            listener.onStatus(Lang.t("Die Update-Prüfung läuft bereits.", "The update check is already running."))
             return
         }
-        listener.onStatus("Suche nach veröffentlichten Updates …")
+        listener.onStatus(Lang.t("Suche nach veröffentlichten Updates …", "Looking for published updates …"))
         val appContext = activity.applicationContext
         executor.execute {
             fun post(message: String) = activity.runOnUiThread { listener.onStatus(message) }
@@ -64,20 +64,20 @@ object ReleaseUpdater {
             var wifi: WifiNetwork.Lease? = null
             try {
                 if (preferWifi) {
-                    post("Verbinde mit WLAN …")
+                    post(Lang.t("Verbinde mit WLAN …", "Connecting to Wi-Fi …"))
                     wifi = WifiNetwork.acquire(appContext, WIFI_TIMEOUT_MS)
                 }
                 val network = wifi?.network
                 val via = when {
                     !preferWifi -> ""
-                    network != null -> " über WLAN"
-                    else -> " über die Handyverbindung (kein WLAN verfügbar)"
+                    network != null -> Lang.t(" über WLAN", " over Wi-Fi")
+                    else -> Lang.t(" über die Handyverbindung (kein WLAN verfügbar)", " over the phone connection (no Wi-Fi available)")
                 }
-                if (preferWifi) post("Suche nach veröffentlichten Updates$via …")
+                if (preferWifi) post(Lang.t("Suche nach veröffentlichten Updates", "Looking for published updates") + "$via …")
 
                 val asset = findNewestAsset(network, assetPrefix)
                 if (asset == null) {
-                    post("Kein passendes APK-Release gefunden.")
+                    post(Lang.t("Kein passendes APK-Release gefunden.", "No matching APK release found."))
                     return@execute
                 }
 
@@ -85,7 +85,7 @@ object ReleaseUpdater {
                 val installedName = installedInfo.versionName.orEmpty()
                 // Skip the download if the tag already shows that nothing newer exists.
                 if (AppVersion.isNewer(asset.tag, installedName) == false) {
-                    post("Du hast bereits die aktuelle Version ($installedName).")
+                    post(Lang.t("Du hast bereits die aktuelle Version ($installedName).", "You already have the current version ($installedName)."))
                     return@execute
                 }
 
@@ -99,26 +99,29 @@ object ReleaseUpdater {
                         lastPercent = percent
                         lastReportAt = now
                         progress(current)
-                        post("Lade ${asset.tag}$via: ${current.describe()}")
+                        post(Lang.t("Lade ", "Downloading ") + "${asset.tag}$via: ${current.describe()}")
                     }
                 }
                 progress(null)
 
                 val archive = appContext.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
-                    ?: throw IllegalStateException("Die heruntergeladene APK ist ungültig.")
+                    ?: throw IllegalStateException(Lang.t("Die heruntergeladene APK ist ungültig.", "The downloaded APK is invalid."))
                 if (archive.packageName != appContext.packageName) {
-                    throw IllegalStateException("Das Release enthält nicht die App für dieses Gerät.")
+                    throw IllegalStateException(Lang.t("Das Release enthält nicht die App für dieses Gerät.", "The release does not contain the app for this device."))
                 }
                 if (versionCodeOf(archive) <= versionCodeOf(installedInfo)) {
                     apkFile.delete()
-                    post("Du hast bereits die aktuelle Version ($installedName).")
+                    post(Lang.t("Du hast bereits die aktuelle Version ($installedName).", "You already have the current version ($installedName)."))
                     return@execute
                 }
 
                 if (Build.VERSION.SDK_INT >= 26 && !appContext.packageManager.canRequestPackageInstalls()) {
                     apkFile.delete()
                     activity.runOnUiThread {
-                        listener.onStatus("Bitte erlaube zuerst Installationen aus dieser App und tippe danach erneut auf „Nach Updates suchen“.")
+                        listener.onStatus(Lang.t(
+                            "Bitte erlaube zuerst Installationen aus dieser App und tippe danach erneut auf „Nach Updates suchen“.",
+                            "Please allow installs from this app first, then tap \"Check for updates\" again."
+                        ))
                         activity.startActivity(
                             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                                 .setData(Uri.parse("package:${appContext.packageName}"))
@@ -127,12 +130,15 @@ object ReleaseUpdater {
                     return@execute
                 }
 
-                post("Bereite die Installation von ${asset.tag} vor …")
+                post(Lang.t("Bereite die Installation von ${asset.tag} vor …", "Preparing the installation of ${asset.tag} …"))
                 install(appContext, apkFile)
-                post("Update ${asset.tag} geladen. Android fragt jetzt nach der Installation.")
+                post(Lang.t(
+                    "Update ${asset.tag} geladen. Android fragt jetzt nach der Installation.",
+                    "Update ${asset.tag} downloaded. Android now asks to install it."
+                ))
             } catch (error: Exception) {
                 apkFile.delete()
-                post("Update-Prüfung fehlgeschlagen: ${error.message ?: error.javaClass.simpleName}")
+                post(Lang.t("Update-Prüfung fehlgeschlagen: ", "Update check failed: ") + (error.message ?: error.javaClass.simpleName))
             } finally {
                 progress(null)
                 wifi?.close()
@@ -149,7 +155,7 @@ object ReleaseUpdater {
      */
     fun downloadNewest(assetPrefix: String, target: File, onProgress: (DownloadProgress) -> Unit): String {
         val asset = findNewestAsset(null, assetPrefix)
-            ?: throw IllegalStateException("Kein passendes APK-Release gefunden.")
+            ?: throw IllegalStateException(Lang.t("Kein passendes APK-Release gefunden.", "No matching APK release found."))
         download(null, asset.downloadUrl, target, onProgress)
         return asset.tag
     }
@@ -167,7 +173,7 @@ object ReleaseUpdater {
         }
         val response = try {
             if (connection.responseCode !in 200..299) {
-                throw IllegalStateException("GitHub antwortete mit HTTP ${connection.responseCode}.")
+                throw IllegalStateException(Lang.t("GitHub antwortete mit HTTP ", "GitHub answered with HTTP ") + "${connection.responseCode}.")
             }
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
@@ -222,7 +228,10 @@ object ReleaseUpdater {
                 }
             }
             if (total != null && received != total) {
-                throw IllegalStateException("Download unvollständig ($received von $total Bytes).")
+                throw IllegalStateException(Lang.t(
+                    "Download unvollständig ($received von $total Bytes).",
+                    "Download incomplete ($received of $total bytes)."
+                ))
             }
         } finally {
             connection.disconnect()

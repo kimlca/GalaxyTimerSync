@@ -1,5 +1,6 @@
 package de.timersync.phone
 
+import de.timersync.common.Lang.t
 import de.timersync.common.BackgroundHealth
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
@@ -79,7 +80,7 @@ class DiagnosticsActivity : Activity() {
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "phone")
         val root = setupScreen()
-        addHeader(root, "Diagnose")
+        addHeader(root, t("Diagnose", "Diagnostics"))
 
         connection = TextView(this).apply {
             textSize = 13f
@@ -89,13 +90,13 @@ class DiagnosticsActivity : Activity() {
         }
         root.addView(connection, matchWrap())
 
-        root.addView(sectionTitle("SMARTPHONE"))
+        root.addView(sectionTitle(t("SMARTPHONE", "PHONE")))
         phoneCard = timerCard()
         root.addView(phoneCard, matchWrap())
 
-        root.addView(sectionTitle("HANDY-DIAGNOSE"))
+        root.addView(sectionTitle(t("HANDY-DIAGNOSE", "PHONE DIAGNOSTICS")))
         debugView = TextView(this).apply {
-            text = "Noch keine Timer-Diagnosedaten vorhanden."
+            text = t("Noch keine Timer-Diagnosedaten vorhanden.", "No timer diagnostic data yet.")
             textSize = 10f
             typeface = Typeface.MONOSPACE
             setTextColor(muted)
@@ -104,7 +105,7 @@ class DiagnosticsActivity : Activity() {
             background = rounded(surface, 14)
         }
         root.addView(debugView, matchWrap())
-        root.addView(sectionTitle("DIAGNOSEAUFZEICHNUNG"))
+        root.addView(sectionTitle(t("DIAGNOSEAUFZEICHNUNG", "DIAGNOSTIC RECORDING")))
         diagnosticStatus = TextView(this).apply {
             textSize = 13f
             setTextColor(muted)
@@ -112,10 +113,10 @@ class DiagnosticsActivity : Activity() {
             background = rounded(surface, 12)
         }
         root.addView(diagnosticStatus, matchWrap())
-        diagnosticButton = actionButton("Diagnose starten") { toggleDiagnosticRecording() }
+        diagnosticButton = actionButton(t("Diagnose starten", "Start diagnostics")) { toggleDiagnosticRecording() }
         root.addView(diagnosticButton, matchWrap())
-        root.addView(actionButton("Gesamten Bericht kopieren") { copyDiagnosticReport() }, matchWrap())
-        root.addView(actionButton("Benachrichtigungen vergleichen (Now Bar)") { copyNotificationComparison() }, matchWrap())
+        root.addView(actionButton(t("Gesamten Bericht kopieren", "Copy full report")) { copyDiagnosticReport() }, matchWrap())
+        root.addView(actionButton(t("Benachrichtigungen vergleichen (Now Bar)", "Compare notifications (Now Bar)")) { copyNotificationComparison() }, matchWrap())
         refreshDiagnosticControls()
 
         root.addView(sectionTitle("GALAXY WATCH"))
@@ -123,16 +124,16 @@ class DiagnosticsActivity : Activity() {
         root.addView(watchCard, matchWrap())
 
         root.addView(TextView(this).apply {
-            text = "Steuerung"
+            text = t("Steuerung", "Controls")
             textSize = 18f
             setTextColor(bright)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(22), 0, dp(8))
         })
 
-        root.addView(actionButton("Uhr-Timer pausieren") { sendCommand("pause") })
-        root.addView(actionButton("Uhr-Timer fortsetzen") { sendCommand("resume") })
-        root.addView(actionButton("Uhr-Timer abbrechen") { sendCommand("cancel") })
+        root.addView(actionButton(t("Uhr-Timer pausieren", "Pause watch timer")) { sendCommand("pause") })
+        root.addView(actionButton(t("Uhr-Timer fortsetzen", "Resume watch timer")) { sendCommand("resume") })
+        root.addView(actionButton(t("Uhr-Timer abbrechen", "Cancel watch timer")) { sendCommand("cancel") })
         commandStatus = TextView(this).apply {
             textSize = 12f
             setTextColor(muted)
@@ -142,8 +143,12 @@ class DiagnosticsActivity : Activity() {
         root.addView(commandStatus, matchWrap())
 
         root.addView(TextView(this).apply {
-            text = "Die Steuerung hier dient zum Testen. Im Alltag steuerst du den Timer über die " +
-                "Benachrichtigung „Uhr-Timer“."
+            text = t(
+                "Die Steuerung hier dient zum Testen. Im Alltag steuerst du den Timer über die " +
+                    "Benachrichtigung „Uhr-Timer“.",
+                "These controls are for testing. Day to day you control the timer from the " +
+                    "\"Watch timer\" notification."
+            )
             textSize = 12f
             setTextColor(muted)
             setPadding(0, dp(8), 0, dp(4))
@@ -175,14 +180,15 @@ class DiagnosticsActivity : Activity() {
     private fun refresh() {
         val enabled = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
 
-        connection.text = if (enabled) "●  Benachrichtigungszugriff aktiv" else "○  Benachrichtigungszugriff fehlt"
+        connection.text = if (enabled) t("●  Benachrichtigungszugriff aktiv", "●  Notification access active")
+        else t("○  Benachrichtigungszugriff fehlt", "○  Notification access missing")
         connection.setTextColor(if (enabled) green else Color.rgb(255, 183, 91))
 
         val localState = prefs.getString("local_state", null)
-        renderCard(phoneCard, localState, "Noch kein Handy-Timer erkannt")
-        renderCard(watchCard, prefs.getString("remote_state", null), "Noch kein Timer von der Uhr empfangen")
+        renderCard(phoneCard, localState, t("Noch kein Handy-Timer erkannt", "No phone timer detected yet"))
+        renderCard(watchCard, prefs.getString("remote_state", null), t("Noch kein Timer von der Uhr empfangen", "No timer received from the watch yet"))
         debugView.text = if (localState.isNullOrBlank()) {
-            "Noch keine Timer-Benachrichtigung empfangen."
+            t("Noch keine Timer-Benachrichtigung empfangen.", "No timer notification received yet.")
         } else {
             runCatching { JSONObject(localState).toString(2) }.getOrElse { localState }
         }
@@ -203,7 +209,7 @@ class DiagnosticsActivity : Activity() {
         val pendingReport = prefs.getString("watch_session_report", null)
         if (prefs.getBoolean("diagnostic_waiting_watch", false) && pendingReport.isNullOrBlank()) {
             requestWatchFinalReport(retry = true)
-            Toast.makeText(this, "Die Watch-Antwort steht noch aus. Die Anforderung wird erneut gesendet.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("Die Watch-Antwort steht noch aus. Die Anforderung wird erneut gesendet.", "The watch has not answered yet. The request is sent again."), Toast.LENGTH_LONG).show()
             return
         }
         val sessionId = "phone-" + System.currentTimeMillis()
@@ -220,7 +226,7 @@ class DiagnosticsActivity : Activity() {
         )
         sendDiagnosticControl("start", sessionId)
         refreshDiagnosticControls()
-        Toast.makeText(this, "Diagnose gestartet – Watch wird eingebunden", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, t("Diagnose gestartet – Watch wird eingebunden", "Diagnostics started – including the watch"), Toast.LENGTH_SHORT).show()
     }
 
     private fun stopDiagnosticRecording() {
@@ -232,14 +238,14 @@ class DiagnosticsActivity : Activity() {
         prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
         requestWatchFinalReport(retry = false)
         refreshDiagnosticControls()
-        Toast.makeText(this, "Aufzeichnung beendet – Watch-Abschlussbericht wird angefordert", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, t("Aufzeichnung beendet – Watch-Abschlussbericht wird angefordert", "Recording stopped – requesting the watch's final report"), Toast.LENGTH_LONG).show()
     }
 
     /** Sends the stop request to the watch; [retry] marks a manual repeat by the user. */
     private fun requestWatchFinalReport(retry: Boolean) {
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (sessionId.isBlank()) {
-            Toast.makeText(this, "Keine aktive Diagnose-Sitzung gefunden.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("Keine aktive Diagnose-Sitzung gefunden.", "No active diagnostic session found."), Toast.LENGTH_LONG).show()
             return
         }
         prefs.edit().putBoolean("diagnostic_waiting_watch", true).apply()
@@ -252,7 +258,7 @@ class DiagnosticsActivity : Activity() {
         sendDiagnosticControl("stop", sessionId)
         refreshDiagnosticControls()
         if (retry) {
-            Toast.makeText(this, "Stopp-Anforderung erneut an die Watch gesendet.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, t("Stopp-Anforderung erneut an die Watch gesendet.", "Stop request sent to the watch again."), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -301,19 +307,37 @@ class DiagnosticsActivity : Activity() {
         val hasReport = !watchReport.isNullOrBlank()
         val waitingForReport = waiting && !hasReport
         diagnosticButton.text = when {
-            recording -> "Aufzeichnung beenden"
-            waitingForReport -> "Watch-Bericht erneut anfordern"
-            else -> "Diagnose starten"
+            recording -> t("Aufzeichnung beenden", "Stop recording")
+            waitingForReport -> t("Watch-Bericht erneut anfordern", "Request watch report again")
+            else -> t("Diagnose starten", "Start diagnostics")
         }
         val watchStartPending = prefs.getBoolean("diagnostic_watch_start_pending", false)
         diagnosticStatus.text = when {
-            recording && watchStartPending -> "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht."
-            recording -> "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert."
-            waitingForReport -> "Handy-Aufzeichnung beendet. Warte auf den Bericht der Watch. Bei Verbindungsproblemen tippe auf „Watch-Bericht erneut anfordern“."
+            recording && watchStartPending -> t(
+                "Aufzeichnung läuft auf dem Handy. Die Watch hat den Start noch nicht bestätigt; die Übertragung wird beim nächsten Öffnen erneut versucht.",
+                "Recording on the phone. The watch has not confirmed the start yet; it is tried again the next time this screen opens."
+            )
+            recording -> t(
+                "Aufzeichnung läuft auf Handy und Watch. App-Aktionen und Timer-Ereignisse werden protokolliert.",
+                "Recording on phone and watch. App actions and timer events are logged."
+            )
+            waitingForReport -> t(
+                "Handy-Aufzeichnung beendet. Warte auf den Bericht der Watch. Bei Verbindungsproblemen tippe auf „Watch-Bericht erneut anfordern“.",
+                "Phone recording stopped. Waiting for the watch's report. If the connection fails, tap \"Request watch report again\"."
+            )
             hasReport && runCatching { JSONObject(watchReport!!).optBoolean("watchSessionMatched", true) == false }.getOrDefault(false) ->
-                "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen."
-            hasReport -> "Watch-Bericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden."
-            else -> "Noch keine Aufzeichnung. Beim Start werden zusätzlich die letzten 30 Sekunden vor dem Start übernommen."
+                t(
+                    "Watch-Diagnose nur teilweise erfasst. Der Notfallpuffer wurde trotzdem übertragen.",
+                    "Watch diagnostics only partly recorded. The emergency buffer was sent anyway."
+                )
+            hasReport -> t(
+                "Watch-Bericht ist vorhanden. Eine neue Aufzeichnung kann gestartet werden.",
+                "The watch report is here. A new recording can be started."
+            )
+            else -> t(
+                "Noch keine Aufzeichnung. Beim Start werden zusätzlich die letzten 30 Sekunden vor dem Start übernommen.",
+                "No recording yet. Starting one also keeps the last 30 seconds before the start."
+            )
         }
     }
 
@@ -351,7 +375,7 @@ class DiagnosticsActivity : Activity() {
         )
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Diagnose", report))
-        Toast.makeText(this, "Kompakte Diagnose kopiert", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, t("Kompakte Diagnose kopiert", "Compact diagnostics copied"), Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -375,7 +399,10 @@ class DiagnosticsActivity : Activity() {
         val count = samsung?.length() ?: 0
         Toast.makeText(
             this,
-            "Kopiert: $count Samsung- und ${ours.length()} eigene Benachrichtigung(en)",
+            t(
+                "Kopiert: $count Samsung- und ${ours.length()} eigene Benachrichtigung(en)",
+                "Copied: $count Samsung and ${ours.length()} own notification(s)"
+            ),
             Toast.LENGTH_LONG
         ).show()
     }
@@ -386,7 +413,7 @@ class DiagnosticsActivity : Activity() {
         card.removeAllViews()
         if (raw.isNullOrBlank()) {
             addCardLine(card, empty, 16f, bright, true)
-            addCardLine(card, "Warte auf eine Timer-Benachrichtigung", 13f, muted)
+            addCardLine(card, t("Warte auf eine Timer-Benachrichtigung", "Waiting for a timer notification"), 13f, muted)
             return
         }
 
@@ -402,10 +429,10 @@ class DiagnosticsActivity : Activity() {
                 (!timerRunning && hasRunningState && remainingAtCapture >= 0L)
             val finished = removed || timerStatus == "finished" || timerStatus == "notification_removed"
             val statusLabel = when {
-                finished -> "BEENDET"
-                paused -> "PAUSIERT"
-                timerRunning -> "LÄUFT"
-                else -> "ERKANNT"
+                finished -> t("BEENDET", "FINISHED")
+                paused -> t("PAUSIERT", "PAUSED")
+                timerRunning -> t("LÄUFT", "RUNNING")
+                else -> t("ERKANNT", "DETECTED")
             }
             val statusColor = when {
                 finished -> muted
@@ -416,25 +443,25 @@ class DiagnosticsActivity : Activity() {
             val title = listOf("title", "text", "bigText", "infoText", "summaryText")
                 .map { json.optString(it) }
                 .firstOrNull { it.isNotBlank() }
-                ?: if (finished) "Timer beendet oder entfernt" else "Timer erkannt"
+                ?: if (finished) t("Timer beendet oder entfernt", "Timer finished or removed") else t("Timer erkannt", "Timer detected")
 
             addCardLine(card, statusLabel, 11f, statusColor, true)
             addCardLine(card, title, 19f, bright, true)
             val actions = json.optString("actions")
             val secondaryInfo = json.optString("secondaryInfo")
             val timerDisplayText = json.optString("timerDisplayText")
-            if (secondaryInfo.isNotBlank()) addCardLine(card, "Samsung-Anzeige: $secondaryInfo", 15f, accent, true)
-            if (timerDisplayText.isNotBlank()) addCardLine(card, "Timer-Anzeige der Watch: $timerDisplayText", 17f, accent, true)
+            if (secondaryInfo.isNotBlank()) addCardLine(card, t("Samsung-Anzeige: ", "Samsung display: ") + secondaryInfo, 15f, accent, true)
+            if (timerDisplayText.isNotBlank()) addCardLine(card, t("Timer-Anzeige der Watch: ", "Watch timer display: ") + timerDisplayText, 17f, accent, true)
             if (hasRunningState) {
                 addCardLine(
                     card,
-                    "Samsung-Timer: " + if (timerRunning) "läuft" else "pausiert",
+                    "Samsung Timer: " + if (timerRunning) t("läuft", "running") else t("pausiert", "paused"),
                     12f,
                     if (timerRunning) green else accent
                 )
             }
-            if (json.optBoolean("timerChronometerViewAvailable")) addCardLine(card, "Chronometer-Ansicht erkannt", 11f, muted)
-            if (actions.isNotBlank()) addCardLine(card, "Aktionen: $actions", 13f, muted)
+            if (json.optBoolean("timerChronometerViewAvailable")) addCardLine(card, t("Chronometer-Ansicht erkannt", "Chronometer view detected"), 11f, muted)
+            if (actions.isNotBlank()) addCardLine(card, t("Aktionen: ", "Actions: ") + actions, 13f, muted)
             val capturedAt = json.optLong("capturedAtEpochMs", 0L)
             if (remainingAtCapture >= 0L && capturedAt > 0L) {
                 val remainingView = TextView(this).apply {
@@ -447,22 +474,22 @@ class DiagnosticsActivity : Activity() {
                 if (card === watchCard) watchRemainingView = remainingView else phoneRemainingView = remainingView
                 updateRemainingCountdown(remainingView, raw)
             } else if (json.optBoolean("usesChronometer") && json.optBoolean("chronometerCountDown")) {
-                addCardLine(card, "Countdown erkannt – Restzeit nicht verfügbar", 14f, accent)
+                addCardLine(card, t("Countdown erkannt – Restzeit nicht verfügbar", "Countdown detected – remaining time unavailable"), 14f, accent)
             }
             val timerMeta = buildList {
                 if (json.optBoolean("usesChronometer")) add("Chronometer")
                 if (json.optBoolean("chronometerCountDown")) add("Countdown")
-                if (json.optBoolean("ongoing")) add("Benachrichtigung aktiv")
-                if (json.optInt("progress", -1) >= 0) add("Fortschritt ${json.optInt("progress")}/${json.optInt("progressMax")}")
+                if (json.optBoolean("ongoing")) add(t("Benachrichtigung aktiv", "Notification active"))
+                if (json.optInt("progress", -1) >= 0) add(t("Fortschritt ", "Progress ") + "${json.optInt("progress")}/${json.optInt("progressMax")}")
             }
             if (timerMeta.isNotEmpty()) addCardLine(card, timerMeta.joinToString(" · "), 12f, accent)
             val time = json.optLong("postedAt", json.optLong("postTime", 0L))
-            if (time > 0) addCardLine(card, "Aktualisiert um " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time)), 12f, muted)
+            if (time > 0) addCardLine(card, t("Aktualisiert um ", "Updated at ") + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(time)), 12f, muted)
             val pkg = json.optString("package")
             if (pkg.isNotBlank()) addCardLine(card, pkg, 10f, muted)
         } catch (_: Exception) {
-            addCardLine(card, "Timer-Status empfangen", 16f, bright, true)
-            addCardLine(card, "Diagnosedaten konnten nicht gelesen werden", 12f, muted)
+            addCardLine(card, t("Timer-Status empfangen", "Timer state received"), 16f, bright, true)
+            addCardLine(card, t("Diagnosedaten konnten nicht gelesen werden", "Diagnostic data could not be read"), 12f, muted)
         }
     }
 
@@ -484,8 +511,8 @@ class DiagnosticsActivity : Activity() {
             System.currentTimeMillis()
         )
         if (remainingNow < 0L) return
-        view.text = "Noch übrig: ${TimerStateLogic.formatDuration(remainingNow)}" +
-            if (paused) " · pausiert" else ""
+        view.text = t("Noch übrig: ", "Remaining: ") + TimerStateLogic.formatDuration(remainingNow) +
+            if (paused) t(" · pausiert", " · paused") else ""
     }
 
     private fun timerCard(): LinearLayout = LinearLayout(this).apply {
@@ -517,9 +544,9 @@ class DiagnosticsActivity : Activity() {
             val stage = item.optString("status")
             val command = item.optString("command")
             val detail = item.optString("detail")
-            "Letzte Steuerung: $command – $stage" +
+            t("Letzte Steuerung: ", "Last command: ") + "$command – $stage" +
                 if (detail.isNotBlank()) "\n$detail" else ""
-        } ?: "Warte auf Rückmeldung der Watch."
+        } ?: t("Warte auf Rückmeldung der Watch.", "Waiting for the watch's answer.")
     }
 
     private fun sendCommand(command: String) {

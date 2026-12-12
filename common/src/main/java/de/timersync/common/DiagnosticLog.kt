@@ -22,7 +22,7 @@ import org.json.JSONObject
  * buffer as pre-roll; at most two sessions are kept.
  *
  * Event fields: device ("phone"/"watch"), event (human readable text), type,
- * action, result and detail; see docs/DIAGNOSE.md.
+ * action, result and detail; see docs/DIAGNOSTICS.md.
  */
 object DiagnosticLog {
     const val CAPABILITY_NAME = SyncProtocol.CAPABILITY

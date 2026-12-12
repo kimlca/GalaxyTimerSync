@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English is the default; values-de/strings.xml has the German texts. -->
 <resources>
-    <string name="app_name">Galaxy Timer Sync</string>
-    <string name="notification_listener_label">Galaxy Timer Sync – Samsung-Timer lesen</string>
-    <string name="clock_accessibility_label">Galaxy Timer Sync – Samsung-Uhr lesen</string>
-    <string name="clock_accessibility_description">Liest die Restzeit, solange die Samsung-Uhr-App geöffnet ist. Samsung blendet dann seine Timer-Benachrichtigung aus, und die Galaxy Watch würde den Timer sonst verlieren. Auf einen Befehl der Watch tippt der Dienst nur auf Pause, Fortsetzen oder Abbrechen der Samsung-Uhr. Andere Apps werden weder gelesen noch bedient.</string>
+    <string name="app_name" translatable="false">Galaxy Timer Sync</string>
+    <string name="settings_title">Settings</string>
+    <string name="watch_setup_title">Set up watch over Wi-Fi</string>
+    <string name="diagnostics_title">Diagnostics</string>
+    <string name="notification_listener_label">Galaxy Timer Sync – Read Samsung timer</string>
+    <string name="clock_accessibility_label">Galaxy Timer Sync – Read Samsung Clock</string>
+    <string name="clock_accessibility_description">Reads the remaining time while the Samsung Clock app is open. Samsung then hides its timer notification, and the Galaxy Watch would otherwise lose the timer. On a command from the watch the service only taps Pause, Resume or Cancel in Samsung Clock. No other apps are read or controlled.</string>
 </resources>

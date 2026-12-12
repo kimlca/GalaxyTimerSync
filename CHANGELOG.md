@@ -1,14 +1,33 @@
 # Changelog
 
-Alle nennenswerten Änderungen an Galaxy Timer Sync. Das Format orientiert sich an
-[Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionsnummern an
-[Semantic Versioning](https://semver.org/lang/de/) (vor 1.0 können sich Protokoll und
-Verhalten jederzeit ändern).
+All notable changes to Galaxy Timer Sync. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the version numbers
+[Semantic Versioning](https://semver.org/). Entries up to 1.0.1 are in German.
 
-Der Release-Workflow übernimmt den Abschnitt der jeweiligen Version als Release-Notiz.
-Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
+The release workflow uses the section of each version as the release note. Sections must
+therefore carry exactly the heading `## [x.y.z]`.
 
-## [Unveröffentlicht]
+## [Unreleased]
+
+## [1.1.0] – 2026-12-12
+
+> Pre-release. The apps speak English unless the system language is German, the documentation
+> is in English, and the project is licensed under the GNU GPL v3.0.
+
+### Added
+
+- English user interface. Both apps show English menus, buttons and notifications unless the
+  system language is German; then they stay German. On Android 13 and newer the language can
+  also be set per app (Settings → Apps → Galaxy Timer Sync → Language). Diagnostic log entries
+  and the diagnostic report stay German.
+- License: GNU General Public License v3.0 (`LICENSE`).
+
+### Changed
+
+- README and documentation are in English. The files in `docs/` were renamed:
+  `ARCHITECTURE.md`, `DIAGNOSTICS.md`, `SETUP.md`, `DEVELOPMENT.md`, `HARDWARE_TEST.md`,
+  `PROTOCOL.md`.
+- Release notes created by the release workflow are in English.
 
 ## [1.0.1] – 2026-12-11
 
@@ -309,7 +328,8 @@ Abschnitte müssen daher genau die Überschrift `## [x.y.z]` tragen.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unveröffentlicht]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.14...v1.0.0
 [0.1.14]: https://github.com/kimlca/GalaxyTimerSync/compare/v0.1.13...v0.1.14

@@ -1,5 +1,7 @@
 package de.timersync.phone.adb
 
+import de.timersync.common.Lang.t
+
 /** Runs a shell command on the connected device and returns its output. */
 internal fun interface AdbShell {
     fun shell(command: String): String
@@ -7,7 +9,7 @@ internal fun interface AdbShell {
 
 /**
  * The ADB commands that set up the watch app, the same ones the manual
- * instructions in docs/EINRICHTUNG.md list for a computer.
+ * instructions in docs/SETUP.md list for a computer.
  */
 internal object WatchSetupCommands {
     const val PACKAGE = "de.timersync.phone"
@@ -30,10 +32,10 @@ internal object WatchSetupCommands {
             ?.substringAfter('=')?.trim()?.takeIf { it.isNotEmpty() }
 
     fun permissionSteps(): List<Step> = listOf(
-        Step("Benachrichtigungszugriff") { adb ->
+        Step(t("Benachrichtigungszugriff", "Notification access")) { adb ->
             silent(adb.shell("cmd notification allow_listener $LISTENER"))
         },
-        Step("Bedienungshilfe „Timer-Bedienung“") { adb ->
+        Step(t("Bedienungshilfe „Timer-Bedienung“", "Accessibility service \"Timer control\"")) { adb ->
             val current = adb.shell("settings get secure enabled_accessibility_services").trim()
             val updated = withService(current, ACCESSIBILITY)
             if (updated != current) {
@@ -42,7 +44,7 @@ internal object WatchSetupCommands {
             }
             silent(adb.shell("settings put secure accessibility_enabled 1"))
         },
-        Step("Akku nicht eingeschränkt") { adb ->
+        Step(t("Akku nicht eingeschränkt", "Battery unrestricted")) { adb ->
             val answer = adb.shell("dumpsys deviceidle whitelist +$PACKAGE").trim()
             Result(answer.isEmpty() || answer.startsWith("Added") || answer.contains(PACKAGE), answer.ifEmpty { null })
         },
