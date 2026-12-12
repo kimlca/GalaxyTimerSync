@@ -22,6 +22,11 @@ therefore carry exactly the heading `## [x.y.z]`.
   also force the Samsung font or the app font, and "Compare notifications" shows which font
   was chosen.
 
+### Fixed
+
+- Phone: opening the card from the status bar chip briefly showed "2…" instead of the remaining
+  time. The card's clock no longer cuts its text short with an ellipsis.
+
 ## [1.1.9] – 2026-12-12
 
 > Pre-release. The status bar chip's width is fine-tuned to about 1 px; test version before

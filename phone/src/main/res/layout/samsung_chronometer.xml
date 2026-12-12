@@ -2,7 +2,9 @@
 <!-- Ticking clock for Samsung's "Live Notification" timer card (WatchTimerNotification.samsungCard).
      Sent only with the experimental setting "Samsung-Timerkarte" on. The tag must match
      android.ongoingActivityNoti.chronometerRemoteViewTag; the text takes the system's
-     notification title style, as in Samsung's own timer card. -->
+     notification title style, as in Samsung's own timer card. No ellipsis: when the status bar
+     chip opens into the card, the clock is first measured at the chip's narrow width and showed
+     "2…" until the next tick re-measured it. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
@@ -12,6 +14,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:maxLines="1"
+        android:ellipsize="none"
         android:tag="timersync_clock"
         android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
 </FrameLayout>
