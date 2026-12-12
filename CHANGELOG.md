@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.10] – 2026-12-12
+
+> Pre-release. The status bar chip's padding sits at the end and follows the font in use; the
+> card no longer shows "2…" when opened.
+
 ### Changed
 
 - Phone: the width padding of the status bar chip now sits entirely at the end of the
@@ -487,7 +492,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.10...HEAD
+[1.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...v1.1.10
 [1.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...v1.1.7
