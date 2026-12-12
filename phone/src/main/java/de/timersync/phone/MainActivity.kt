@@ -14,6 +14,7 @@ import android.widget.TextView
 import com.google.android.gms.wearable.Wearable
 import de.timersync.common.BackgroundHealth
 import de.timersync.common.DiagnosticLog
+import de.timersync.common.Lang.t
 import de.timersync.common.SyncProtocol
 import de.timersync.common.TimerCommandSender
 import de.timersync.common.TimerMirror
@@ -64,7 +65,7 @@ class MainActivity : Activity() {
         prefs = getSharedPreferences(SyncProtocol.PREFS, MODE_PRIVATE)
         DiagnosticLog.advertiseCapability(this, "phone")
         val root = setupScreen()
-        addHeader(root, "Uhr-Timer")
+        addHeader(root, t("Uhr-Timer", "Watch timer"))
 
         val timerCard = card().apply { gravity = Gravity.CENTER_HORIZONTAL }
         connection = TextView(this).apply {
@@ -90,11 +91,11 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(12))
         }
-        pauseResume = actionButton("Pause") { send(if (view.kind == TimerMirror.Kind.RUNNING) "pause" else "resume") }
+        pauseResume = actionButton(t("Pause", "Pause")) { send(if (view.kind == TimerMirror.Kind.RUNNING) "pause" else "resume") }
         controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             // Same order as Samsung's timer: Abbrechen on the left, Pause/Fortsetzen on the right.
-            addView(actionButton("Abbrechen") { send("cancel") },
+            addView(actionButton(t("Abbrechen", "Cancel")) { send("cancel") },
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = dp(8)
                 })
@@ -121,17 +122,17 @@ class MainActivity : Activity() {
         }
         setupHint = card().apply {
             addView(TextView(this@MainActivity).apply {
-                text = "Einrichtung unvollständig"
+                text = t("Einrichtung unvollständig", "Setup incomplete")
                 textSize = 16f
                 setTextColor(PhoneUi.WARNING)
             })
             addView(setupProblems)
-            addView(actionButton("Einstellungen öffnen") { openSettings() })
+            addView(actionButton(t("Einstellungen öffnen", "Open settings")) { openSettings() })
         }
         root.addView(setupHint, matchWrap())
 
         root.addView(View(this), LinearLayout.LayoutParams(1, dp(16)))
-        root.addView(actionButton("Einstellungen") { openSettings() }, matchWrap())
+        root.addView(actionButton(t("Einstellungen", "Settings")) { openSettings() }, matchWrap())
 
         // Ask once on first start; later the settings offer the way to the system settings.
         if (!PhonePermissions.canPostNotifications(this) && !PhonePermissions.hasAskedBefore(prefs)) {
@@ -177,23 +178,26 @@ class MainActivity : Activity() {
         when (view.kind) {
             TimerMirror.Kind.RUNNING -> {
                 time.text = TimerStateLogic.formatDuration(view.remainingMs)
-                stateLine.text = "Läuft · endet um " +
+                stateLine.text = t("Läuft · endet um ", "Running · ends at ") +
                     DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(view.endEpochMs))
-                pauseResume.text = "Pause"
+                pauseResume.text = t("Pause", "Pause")
             }
             TimerMirror.Kind.PAUSED -> {
                 time.text = TimerStateLogic.formatDuration(view.remainingMs)
-                stateLine.text = "Pausiert"
-                pauseResume.text = "Fortsetzen"
+                stateLine.text = t("Pausiert", "Paused")
+                pauseResume.text = t("Fortsetzen", "Resume")
             }
             TimerMirror.Kind.UNCHANGED -> {
                 time.text = "00:00"
-                stateLine.text = "Timer erkannt, Restzeit unbekannt"
-                pauseResume.text = "Pause"
+                stateLine.text = t("Timer erkannt, Restzeit unbekannt", "Timer found, remaining time unknown")
+                pauseResume.text = t("Pause", "Pause")
             }
             TimerMirror.Kind.GONE -> {
                 time.text = "00:00"
-                stateLine.text = "Kein Timer auf der Uhr.\nStarte einen in der Timer-App der Uhr."
+                stateLine.text = t(
+                    "Kein Timer auf der Uhr.\nStarte einen in der Timer-App der Uhr.",
+                    "No timer on the watch.\nStart one in the watch's timer app."
+                )
             }
         }
         time.setTextColor(if (active) PhoneUi.BRIGHT else PhoneUi.MUTED)
@@ -206,12 +210,12 @@ class MainActivity : Activity() {
     private fun refreshConnection() {
         Wearable.getNodeClient(this).connectedNodes
             .addOnSuccessListener { nodes ->
-                connection.text = if (nodes.isEmpty()) "○  Keine Uhr verbunden"
+                connection.text = if (nodes.isEmpty()) t("○  Keine Uhr verbunden", "○  No watch connected")
                 else "●  ${nodes.joinToString { it.displayName }}"
                 connection.setTextColor(if (nodes.isEmpty()) PhoneUi.WARNING else PhoneUi.GREEN)
             }
             .addOnFailureListener {
-                connection.text = "○  Verbindung zur Uhr nicht prüfbar"
+                connection.text = t("○  Verbindung zur Uhr nicht prüfbar", "○  Cannot check the watch connection")
                 connection.setTextColor(PhoneUi.WARNING)
             }
     }

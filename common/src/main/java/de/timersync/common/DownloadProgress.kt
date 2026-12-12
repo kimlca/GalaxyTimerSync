@@ -15,16 +15,16 @@ data class DownloadProgress(val bytes: Long, val totalBytes: Long?) {
             ((bytes.coerceIn(0, total) * 100) / total).toInt()
         }
 
-    /** Short German text, e.g. `45 % · 1,8 von 4,2 MB`. */
+    /** Short text, e.g. `45 % · 1,8 von 4,2 MB` (German) or `45 % · 1.8 of 4.2 MB`. */
     fun describe(): String {
         val percent = percent
         return if (percent == null || totalBytes == null) {
             "${megabytes(bytes)} MB"
         } else {
-            "$percent % · ${megabytes(bytes)} von ${megabytes(totalBytes)} MB"
+            "$percent % · ${megabytes(bytes)}" + Lang.t(" von ", " of ") + "${megabytes(totalBytes)} MB"
         }
     }
 
     private fun megabytes(value: Long): String =
-        String.format(Locale.GERMANY, "%.1f", value / 1_048_576.0)
+        String.format(if (Lang.german) Locale.GERMANY else Locale.US, "%.1f", value / 1_048_576.0)
 }

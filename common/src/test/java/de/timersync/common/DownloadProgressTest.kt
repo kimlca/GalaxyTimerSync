@@ -1,11 +1,17 @@
 package de.timersync.common
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DownloadProgressTest {
     private val mb = 1_048_576L
+
+    @After
+    fun resetLanguage() {
+        Lang.forceGerman = null
+    }
 
     @Test
     fun percentWithKnownSize() {
@@ -26,7 +32,15 @@ class DownloadProgressTest {
 
     @Test
     fun germanDescription() {
+        Lang.forceGerman = true
         assertEquals("45 % · 1,8 von 4,0 MB", DownloadProgress(1_887_437, 4 * mb).describe())
         assertEquals("2,5 MB", DownloadProgress(5 * mb / 2, null).describe())
+    }
+
+    @Test
+    fun englishDescription() {
+        Lang.forceGerman = false
+        assertEquals("45 % · 1.8 of 4.0 MB", DownloadProgress(1_887_437, 4 * mb).describe())
+        assertEquals("2.5 MB", DownloadProgress(5 * mb / 2, null).describe())
     }
 }

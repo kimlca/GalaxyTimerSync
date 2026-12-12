@@ -24,10 +24,10 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 }
             }
             PackageInstaller.STATUS_SUCCESS ->
-                Toast.makeText(context, "Galaxy Timer Sync wurde aktualisiert.", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, Lang.t("Galaxy Timer Sync wurde aktualisiert.", "Galaxy Timer Sync was updated."), Toast.LENGTH_LONG).show()
             else -> {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-                    ?: "Installation fehlgeschlagen"
+                    ?: Lang.t("Installation fehlgeschlagen", "Installation failed")
                 Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         }

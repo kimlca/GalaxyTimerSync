@@ -1,5 +1,6 @@
 package de.timersync.wear
 
+import de.timersync.common.Lang.t
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -63,7 +64,7 @@ object PhoneTimerNotification {
         ensureChannel(context)
 
         val running = view.kind == TimerMirror.Kind.RUNNING
-        val title = if (view.label.isNotEmpty()) "Handy-Timer · ${view.label}" else "Handy-Timer"
+        val title = t("Handy-Timer", "Phone timer") + if (view.label.isNotEmpty()) " · ${view.label}" else ""
         val open = PendingIntent.getActivity(
             context, 0,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -79,15 +80,15 @@ object PhoneTimerNotification {
             .setLocalOnly(true)
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(action(context, if (running) "pause" else "resume", if (running) "Pause" else "Fortsetzen"))
-            .addAction(action(context, "cancel", "Abbrechen"))
+            .addAction(action(context, if (running) "pause" else "resume", if (running) t("Pause", "Pause") else t("Fortsetzen", "Resume")))
+            .addAction(action(context, "cancel", t("Abbrechen", "Cancel")))
 
         // Ongoing Activity times count on the elapsed-realtime clock, not wall time.
         val nowElapsed = SystemClock.elapsedRealtime()
         val endElapsed = nowElapsed + view.remainingMs
         val timerPart = if (running) {
             val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
-            builder.setContentText("Handy · endet um $end" + othersText(view))
+            builder.setContentText(t("Handy · endet um $end", "Phone · ends at $end") + othersText(view))
                 .setWhen(view.endEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
@@ -95,12 +96,14 @@ object PhoneTimerNotification {
                 .setTimeoutAfter(view.remainingMs + 5_000L)
             Status.TimerPart(endElapsed)
         } else {
-            builder.setContentText("Pausiert · noch ${TimerStateLogic.formatDuration(view.remainingMs)}" + othersText(view))
+            builder.setContentText(
+                t("Pausiert · noch ", "Paused · ") + TimerStateLogic.formatDuration(view.remainingMs) + t("", " left") + othersText(view)
+            )
                 .setShowWhen(false)
             Status.TimerPart(endElapsed, nowElapsed)
         }
         val status = Status.Builder()
-            .addTemplate(if (running) "#t#" else "Pause #t#")
+            .addTemplate(if (running) "#t#" else t("Pause #t#", "Paused #t#"))
             .addPart("t", timerPart)
             .build()
         OngoingActivity.Builder(context, SyncProtocol.MIRROR_NOTIFICATION_ID, builder)
@@ -143,8 +146,8 @@ object PhoneTimerNotification {
         )
         val notification = NotificationCompat.Builder(context, END_CHANNEL_ID)
             .setSmallIcon(CommonR.drawable.ic_stat_timer)
-            .setContentTitle("Handy-Timer abgelaufen")
-            .setContentText(if (label.isNotEmpty()) "$label · Handy" else "Handy")
+            .setContentTitle(t("Handy-Timer abgelaufen", "Phone timer finished"))
+            .setContentText(if (label.isNotEmpty()) "$label · " + t("Handy", "Phone") else t("Handy", "Phone"))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setLocalOnly(true)
@@ -163,15 +166,21 @@ object PhoneTimerNotification {
 
     private fun othersText(view: TimerMirror.View): String = when (view.others) {
         0 -> ""
-        1 -> " · +1 weiterer Timer"
-        else -> " · +${view.others} weitere Timer"
+        1 -> t(" · +1 weiterer Timer", " · +1 more timer")
+        else -> t(" · +${view.others} weitere Timer", " · +${view.others} more timers")
     }
 
     private fun ensureEndChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(END_CHANNEL_ID) != null) return
-        val channel = NotificationChannel(END_CHANNEL_ID, "Handy-Timer abgelaufen", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Meldet, wenn ein Samsung-Timer des Handys abgelaufen ist."
+        // Created again each time: that only updates name and description, so they follow
+        // the current language; the user's channel settings stay.
+        val channel = NotificationChannel(
+            END_CHANNEL_ID, t("Handy-Timer abgelaufen", "Phone timer finished"), NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = t(
+                "Meldet, wenn ein Samsung-Timer des Handys abgelaufen ist.",
+                "Alerts when a Samsung timer on the phone has run out."
+            )
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 400)
             setShowBadge(false)
@@ -181,9 +190,14 @@ object PhoneTimerNotification {
 
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(CHANNEL_ID, "Timer des Handys", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Zeigt einen laufenden Samsung-Timer des Handys auf der Uhr an."
+        // Updating an existing channel only changes name and description (current language).
+        val channel = NotificationChannel(
+            CHANNEL_ID, t("Timer des Handys", "Phone timer"), NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = t(
+                "Zeigt einen laufenden Samsung-Timer des Handys auf der Uhr an.",
+                "Shows a running Samsung timer of the phone on the watch."
+            )
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)

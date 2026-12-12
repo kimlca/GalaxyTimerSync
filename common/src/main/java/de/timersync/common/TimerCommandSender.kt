@@ -125,12 +125,19 @@ object TimerCommandSender {
 
     /** Pure part of [feedback], unit-tested. */
     fun feedbackText(sendStatus: String, resultStatuses: List<String>, sender: Sender): String? = when {
-        "no_timer" in resultStatuses ->
-            "Auf ${if (sender == Sender.PHONE) "der Watch" else "dem Handy"} läuft kein Timer mehr"
-        "no_state_change_observed" in resultStatuses -> "Keine Reaktion erkannt – bitte erneut versuchen"
-        sendStatus == "sending" -> "Wird gesendet …"
-        sendStatus == sender.noTargetStatus -> "${sender.target} nicht verbunden"
-        sendStatus == "send_failed" || sendStatus == "connection_lookup_failed" -> "Senden fehlgeschlagen"
+        "no_timer" in resultStatuses -> if (sender == Sender.PHONE) {
+            Lang.t("Auf der Watch läuft kein Timer mehr", "No timer is running on the watch any more")
+        } else {
+            Lang.t("Auf dem Handy läuft kein Timer mehr", "No timer is running on the phone any more")
+        }
+        "no_state_change_observed" in resultStatuses ->
+            Lang.t("Keine Reaktion erkannt – bitte erneut versuchen", "No reaction seen – please try again")
+        sendStatus == "sending" -> Lang.t("Wird gesendet …", "Sending …")
+        sendStatus == sender.noTargetStatus ->
+            if (sender == Sender.PHONE) Lang.t("Watch nicht verbunden", "Watch not connected")
+            else Lang.t("Handy nicht verbunden", "Phone not connected")
+        sendStatus == "send_failed" || sendStatus == "connection_lookup_failed" ->
+            Lang.t("Senden fehlgeschlagen", "Sending failed")
         else -> null
     }
 }

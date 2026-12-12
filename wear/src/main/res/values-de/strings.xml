@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_listener_label">Galaxy Timer Sync – Samsung-Timer lesen</string>
+    <string name="accessibility_service_label">Galaxy Timer Sync – Samsung-Timer steuern</string>
+    <string name="accessibility_service_description">Liest die sichtbare Oberfläche der originalen Samsung-Timer-App, um die Restzeit und den Laufstatus an das gekoppelte Handy zu senden. Auf einen ausdrücklichen Befehl vom Handy tippt der Dienst ausschließlich auf die Samsung-Timer-Schaltflächen Pause, Fortsetzen oder Abbrechen und öffnet dafür bei Bedarf die Samsung-Timer-App. Andere Apps werden weder gelesen noch bedient.</string>
+</resources>

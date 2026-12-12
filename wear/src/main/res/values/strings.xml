@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English is the default; values-de/strings.xml has the German texts. -->
 <resources>
-    <string name="app_name">Galaxy Timer Sync</string>
-    <string name="notification_listener_label">Galaxy Timer Sync – Samsung-Timer lesen</string>
-    <string name="accessibility_service_label">Galaxy Timer Sync – Samsung-Timer steuern</string>
-    <string name="accessibility_service_description">Liest die sichtbare Oberfläche der originalen Samsung-Timer-App, um die Restzeit und den Laufstatus an das gekoppelte Handy zu senden. Auf einen ausdrücklichen Befehl vom Handy tippt der Dienst ausschließlich auf die Samsung-Timer-Schaltflächen Pause, Fortsetzen oder Abbrechen und öffnet dafür bei Bedarf die Samsung-Timer-App. Andere Apps werden weder gelesen noch bedient.</string>
+    <string name="app_name" translatable="false">Galaxy Timer Sync</string>
+    <string name="notification_listener_label">Galaxy Timer Sync – Read Samsung Timer</string>
+    <string name="accessibility_service_label">Galaxy Timer Sync – Control Samsung Timer</string>
+    <string name="accessibility_service_description">Reads the visible screen of the original Samsung Timer app to send the remaining time and running state to the paired phone. On an explicit command from the phone the service only taps the Samsung Timer buttons Pause, Resume or Cancel, opening the Samsung Timer app if needed. No other apps are read or controlled.</string>
 </resources>
