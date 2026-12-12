@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.3] – 2026-12-12
+
+> Pre-release. Test variants for the Samsung timer card, to find out how the status bar chip
+> ticks; the chip shows the remaining minutes meanwhile.
+
 ### Added
 
 - Diagnostics (Samsung phones): button "Samsung card: A/B/C" switches between three test
@@ -373,7 +378,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...HEAD
+[1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...v1.1.0
