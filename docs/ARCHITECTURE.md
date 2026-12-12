@@ -345,7 +345,7 @@ watch's certificate is not checked: trust comes from the code, and adbd decides 
 curve arithmetic is BigInteger-based and not constant-time; it runs once per pairing with a
 one-time key. Unit tests check the points M and N and multiples of them against BoringSSL's
 precomputed tables, and pairing and the ADB flow against a simulated watch. On real devices
-(Galaxy S26 Ultra, Galaxy Watch, Android 17) pairing, installation and permissions work since
+(Galaxy S26 Ultra, Galaxy Watch Ultra 2, Android 17) pairing, installation and permissions work since
 0.1.14.
 
 ## 4. Lifecycle and threads

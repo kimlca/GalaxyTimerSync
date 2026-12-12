@@ -14,7 +14,7 @@ other device and can pause, resume or cancel the timer there.
 | **Platforms** | Phone with Android 8.0+ (API 26), Galaxy Watch with Wear OS 3+ (API 30) |
 | **Languages** | English; German when the system language is German |
 | **License** | [GNU GPL v3.0](LICENSE) |
-| **Tested on** | Galaxy S26 Ultra (SM-S948B) and Galaxy Watch SM-L715F, both Android 17, see [Tested devices](#tested-devices) |
+| **Tested on** | Galaxy S26 Ultra (SM-S948B) and Galaxy Watch Ultra 2 (SM-L715F), both Android 17, see [Tested devices](#tested-devices) |
 
 ## Features
 
@@ -111,7 +111,7 @@ One UI versions and other system languages than German and English are untested.
 | Device | Model | System | Samsung app |
 |---|---|---|---|
 | Phone | Galaxy S26 Ultra (SM-S948B) | Android 17 (API 37), One UI | Samsung Clock (`com.sec.android.app.clockpackage`) |
-| Watch | Galaxy Watch (SM-L715F) | Wear OS on Android 17 (API 37), One UI Watch | Samsung Timer (`com.samsung.android.watch.timer`) |
+| Watch | Galaxy Watch Ultra 2 (SM-L715F) | Wear OS on Android 17 (API 37), One UI Watch | Samsung Timer (`com.samsung.android.watch.timer`) |
 
 Tested on these devices:
 
