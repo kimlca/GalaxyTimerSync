@@ -80,17 +80,28 @@ object WatchTimerNotification {
 
     /**
      * How the per-second chip text keeps one width, switchable in the diagnostics:
-     * 0 = default: hair spaces next to every narrower digit (like tabular figures);
+     * 0 = default: spaces of different widths at the end of the text, measured in the font
+     *     the status bar uses (ChipFont: the user's font style, else Samsung's system font);
      * 1 = Unicode monospace digits (one width for sure, but another font);
-     * 2 = no compensation (as up to 1.1.5), for comparison.
+     * 2 = no compensation (as up to 1.1.5), for comparison;
+     * 3 = padding measured in Samsung's system font, whatever the font style;
+     * 4 = padding measured in the app's default font.
      */
     const val PREF_CHIP_WIDTH_MODE = "samsung_chip_width_mode"
-    const val CHIP_WIDTH_MODES = 3
+    const val CHIP_WIDTH_MODES = 5
 
     fun chipWidthModeName(mode: Int): String = when (mode) {
         1 -> t("Monospace-Ziffern", "monospace digits")
         2 -> t("ohne Ausgleich", "no compensation")
-        else -> t("Standard · Ausgleich je Ziffer", "default · padding per digit")
+        3 -> t("gemessen in Samsung-Schrift", "measured in Samsung font")
+        4 -> t("gemessen in App-Schrift", "measured in app font")
+        else -> t("Standard · automatisch", "default · automatic")
+    }
+
+    private fun chipFontMode(widthMode: Int): Int = when (widthMode) {
+        3 -> ChipFont.SAMSUNG
+        4 -> ChipFont.APP_DEFAULT
+        else -> ChipFont.AUTO
     }
 
     fun samsungCardOn(context: Context): Boolean = isSamsung() &&
@@ -142,12 +153,18 @@ object WatchTimerNotification {
         return when (mode) {
             1 -> FixedWidthText.monospaceDigits(clock)
             2 -> clock
-            else -> runCatching { FixedWidthText.tabular(clock, ChipFont.paint::measureText) }.getOrDefault(clock)
+            else -> runCatching {
+                FixedWidthText.pad(clock, ChipFont.paint(chipFontMode(mode))::measureText)
+            }.getOrDefault(clock)
         }
     }
 
-    /** For the notification comparison in the diagnostics. */
-    fun chipFontReport(): org.json.JSONObject = ChipFont.report()
+    /** For the notification comparison in the diagnostics, in the font the chip uses now. */
+    fun chipFontReport(context: Context): org.json.JSONObject = ChipFont.report(
+        chipFontMode(
+            context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE).getInt(PREF_CHIP_WIDTH_MODE, 0)
+        )
+    )
 
     /** Samsung card in its default variant: the chip text is the remaining time to the second. */
     private fun chipTicksEverySecond(context: Context): Boolean = samsungCardOn(context) &&

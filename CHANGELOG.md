@@ -9,6 +9,29 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.10] – 2026-12-12
+
+> Pre-release. The status bar chip's padding sits at the end and follows the font in use; the
+> card no longer shows "2…" when opened.
+
+### Changed
+
+- Phone: the width padding of the status bar chip now sits entirely at the end of the
+  remaining time. The digits are no longer spread apart (1.1.8) and there is no gap before the
+  colon (1.1.9). An invisible word joiner at the end keeps the padding from being trimmed. The
+  chip still keeps its width within about 1 px.
+- Phone: the chip padding follows the font the status bar uses. With a font style of your own
+  (Samsung settings → Font style) it is measured in that font, otherwise in Samsung's system
+  font; a font whose digits all have one width, such as Roboto, gets no padding. A change of
+  the font style applies without restarting the app. The diagnostics button "Chip width" can
+  also force the Samsung font or the app font, and "Compare notifications" shows which font
+  was chosen.
+
+### Fixed
+
+- Phone: opening the card from the status bar chip briefly showed "2…" instead of the remaining
+  time. The card's clock no longer cuts its text short with an ellipsis.
+
 ## [1.1.9] – 2026-12-12
 
 > Pre-release. The status bar chip's width is fine-tuned to about 1 px; test version before
@@ -469,7 +492,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.10...HEAD
+[1.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...v1.1.10
 [1.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...v1.1.7

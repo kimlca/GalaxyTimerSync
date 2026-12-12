@@ -7,65 +7,77 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The font the status bar chip text is measured in. Apps get Roboto as Typeface.DEFAULT,
- * whose digits all have the same width, but One UI's status bar draws in Samsung's own
- * system font (SamsungOne), whose digits differ in width. Measured in Roboto the chip
- * text was never padded (1.1.6, 1.1.7), so the chip kept changing width.
+ * The font the status bar chip text is measured in, chosen like One UI's status bar does:
+ * - With a font style of the user's own (Samsung settings → Font style) every app, the
+ *   status bar included, draws in it; the app's Typeface.DEFAULT is then that font.
+ * - With the default style apps get Roboto, but the status bar draws in Samsung's system
+ *   font, the family "sec" (One UI 8: OneUISans, whose digits differ in width).
+ * - Elsewhere (no "sec" family) Typeface.DEFAULT.
+ * Measured in Roboto alone (1.1.6, 1.1.7) the chip text was never padded. Chosen anew on
+ * every use, so a change of the font style applies without restarting the app.
  */
 internal object ChipFont {
     private const val SIZE = 100f
-    private val SAMSUNG_FILE = Regex("samsung ?one", RegexOption.IGNORE_CASE)
-    private val FAMILY_NAMES = listOf("sec", "samsungone", "samsung-one", "sec-roboto-light")
+    private val SAMSUNG_FAMILIES = listOf("sec", "samsungone", "samsung-one")
+    /** Roboto's digits are all 1150/2048 em wide. */
+    private const val ROBOTO_DIGIT = 1150f / 2048f * SIZE
+
+    /** Diagnostics override: 0 = automatic, 1 = Samsung font, 2 = the app's default font. */
+    const val AUTO = 0
+    const val SAMSUNG = 1
+    const val APP_DEFAULT = 2
 
     private class Choice(val typeface: Typeface, val source: String)
 
-    private val choice: Choice by lazy { find() }
+    private val measuring = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = SIZE }
 
-    val paint: Paint by lazy {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = choice.typeface
-            textSize = SIZE
+    /** A paint in the font the status bar chip draws in, as far as it can be told. */
+    @Synchronized
+    fun paint(mode: Int = AUTO): Paint {
+        val choice = choose(mode)
+        if (measuring.typeface !== choice.typeface) measuring.typeface = choice.typeface
+        return measuring
+    }
+
+    private fun choose(mode: Int): Choice {
+        val samsung = samsungFamily()
+        return when {
+            mode == APP_DEFAULT -> Choice(Typeface.DEFAULT, "Typeface.DEFAULT (forced)")
+            mode == SAMSUNG && samsung != null -> Choice(samsung.first, "family \"${samsung.second}\" (forced)")
+            !isStockRoboto(Typeface.DEFAULT) -> Choice(Typeface.DEFAULT, "Typeface.DEFAULT (own font style)")
+            samsung != null -> Choice(samsung.first, "family \"${samsung.second}\"")
+            else -> Choice(Typeface.DEFAULT, "Typeface.DEFAULT")
         }
     }
 
-    /**
-     * The family "sec" first (One UI 8: OneUISans, measured on the S26 Ultra in 1.1.8): it
-     * keeps the system fallback chain for the spaces. A single font file only if no family
-     * fits.
-     */
-    private fun find(): Choice {
-        for (name in FAMILY_NAMES) {
+    /** Samsung's system font family, if the system has one. */
+    private fun samsungFamily(): Pair<Typeface, String>? {
+        for (name in SAMSUNG_FAMILIES) {
             val typeface = runCatching { Typeface.create(name, Typeface.NORMAL) }.getOrNull() ?: continue
-            if (typeface != Typeface.DEFAULT && proportionalDigits(typeface)) return Choice(typeface, "family \"$name\"")
+            // An unknown family name gives Typeface.DEFAULT itself.
+            if (typeface !== Typeface.DEFAULT && typeface != Typeface.DEFAULT) return typeface to name
         }
-        if (Build.VERSION.SDK_INT >= 29) {
-            runCatching { samsungSystemFont() }.getOrNull()?.let { return it }
-        }
-        return Choice(Typeface.DEFAULT, "Typeface.DEFAULT")
+        return null
     }
 
-    /** Samsung's system font file, regular weight and upright, closest to weight 400. */
-    @android.annotation.TargetApi(29)
-    private fun samsungSystemFont(): Choice? {
-        val font = android.graphics.fonts.SystemFonts.getAvailableFonts()
-            .filter { it.file?.name?.let(SAMSUNG_FILE::containsMatchIn) == true }
-            .filter { it.style.slant == android.graphics.fonts.FontStyle.FONT_SLANT_UPRIGHT }
-            .minByOrNull { kotlin.math.abs(it.style.weight - 400) }
-            ?: return null
-        val typeface = Typeface.CustomFallbackBuilder(
-            android.graphics.fonts.FontFamily.Builder(font).build()
-        ).build()
-        return Choice(typeface, "file ${font.file?.name} weight ${font.style.weight}")
+    /** Whether [typeface] looks like stock Roboto: every digit the same, Roboto's width. */
+    private fun isStockRoboto(typeface: Typeface): Boolean {
+        val widths = digitWidths(typeface)
+        return widths.max() - widths.min() < 0.5f && kotlin.math.abs(widths.first() - ROBOTO_DIGIT) < 1.5f
     }
 
-    private fun proportionalDigits(typeface: Typeface): Boolean {
+    private fun digitWidths(typeface: Typeface): List<Float> {
         val paint = Paint().apply { this.typeface = typeface; textSize = SIZE }
-        return ('0'..'9').map { paint.measureText(it.toString()) }.distinct().size > 1
+        return ('0'..'9').map { paint.measureText(it.toString()) }
     }
+
 
     /** For the notification comparison: the chosen font, its widths, and Samsung's font files. */
-    fun report(): JSONObject = JSONObject().apply {
-        put("source", choice.source)
+    fun report(mode: Int = AUTO): JSONObject = JSONObject().apply {
+        val paint = paint(mode)
+        put("source", choose(mode).source)
+        put("appDefaultIsRoboto", isStockRoboto(Typeface.DEFAULT))
+        put("samsungFamily", samsungFamily()?.second ?: JSONObject.NULL)
         put("sizePx", SIZE.toDouble())
         put("digits", JSONObject().apply {
             ('0'..'9').forEach { put(it.toString(), paint.measureText(it.toString()).toDouble()) }
@@ -75,8 +87,8 @@ internal object ChipFont {
         put("fourPerEmSpace", paint.measureText("\u2005").toDouble())
         put("colon", paint.measureText(":").toDouble())
         listOf("00:00", "11:11", "08:47").forEach { clock ->
-            val padded = de.timersync.common.FixedWidthText.tabular(clock, paint::measureText)
-            put("tabular $clock", JSONObject()
+            val padded = de.timersync.common.FixedWidthText.pad(clock, paint::measureText)
+            put("padded $clock", JSONObject()
                 .put("width", paint.measureText(padded).toDouble())
                 .put("codePoints", padded.map { "U+%04X".format(it.code) }.joinToString(" ")))
         }
