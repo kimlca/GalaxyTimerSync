@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Changed
+
+- New app icon: the hourglass inside two orange sync arrows on navy, so it no longer looks like
+  Samsung's own timer icon. The themed (monochrome) icon follows the same shape.
+
 ## [1.1.3] – 2026-12-12
 
 > Pre-release. Test variants for the Samsung timer card, to find out how the status bar chip

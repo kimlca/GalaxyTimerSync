@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launcher icon palette: blue dial, white hourglass, orange sand, navy caps. -->
-    <color name="ic_launcher_background">#1A56DB</color>
-    <color name="ic_launcher_bezel">#3D74EE</color>
+    <!-- Launcher icon palette: navy background, orange sync arrows, white hourglass, orange sand, blue caps. -->
+    <color name="ic_launcher_background">#0F1B3D</color>
+    <color name="ic_launcher_ring">#FF6A13</color>
     <color name="ic_launcher_face">#FFFFFF</color>
     <color name="ic_launcher_accent">#FF6A13</color>
-    <color name="ic_launcher_hand">#0F2A6B</color>
+    <color name="ic_launcher_caps">#3D74EE</color>
 </resources>
