@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes a GitHub release with signed phone and watch APKs.
-# Trigger: a push to main that changes .release-request.json (see docs/ENTWICKLUNG.md).
+# Trigger: a push to main that changes .release-request.json (see docs/DEVELOPMENT.md).
 
 on:
   push:
@@ -124,9 +124,9 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md || true
           if [ ! -s release-notes.md ]; then
-            echo "Automatisch erstellter Galaxy Timer Sync Release." > release-notes.md
+            echo "Automatically created Galaxy Timer Sync release." > release-notes.md
           fi
-          printf '\n---\nPhone-App: `phone-%s.apk` · Watch-App: `watch-%s.apk`. Beide Geräte müssen dieselbe Version verwenden.\n' "$VERSION" "$VERSION" >> release-notes.md
+          printf '\n---\nPhone app: `phone-%s.apk` · Watch app: `watch-%s.apk`. Both devices must use the same version.\n' "$VERSION" "$VERSION" >> release-notes.md
 
       - name: Create GitHub release
         if: steps.request.outputs.skip != 'true'

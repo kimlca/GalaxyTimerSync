@@ -3,7 +3,7 @@ package de.timersync.common
 /**
  * Names shared by the phone and the Watch app. Both apps must agree on these
  * values; changing one is a protocol change and requires releasing both apps
- * together (see docs/PROTOKOLL.md).
+ * together (see docs/PROTOCOL.md).
  */
 object SyncProtocol {
     /** Samsung Clock on the phone. */
