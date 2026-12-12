@@ -78,6 +78,21 @@ object WatchTimerNotification {
         else -> t("Standard · Chip mit Sekunden", "Default · chip with seconds")
     }
 
+    /**
+     * How the per-second chip text keeps one width, switchable in the diagnostics:
+     * 0 = default: hair spaces next to every narrower digit (like tabular figures);
+     * 1 = Unicode monospace digits (one width for sure, but another font);
+     * 2 = no compensation (as up to 1.1.5), for comparison.
+     */
+    const val PREF_CHIP_WIDTH_MODE = "samsung_chip_width_mode"
+    const val CHIP_WIDTH_MODES = 3
+
+    fun chipWidthModeName(mode: Int): String = when (mode) {
+        1 -> t("Monospace-Ziffern", "monospace digits")
+        2 -> t("ohne Ausgleich", "no compensation")
+        else -> t("Standard · Ausgleich je Ziffer", "default · padding per digit")
+    }
+
     fun samsungCardOn(context: Context): Boolean = isSamsung() &&
         context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
             .getBoolean(PREF_SAMSUNG_CARD, SAMSUNG_CARD_DEFAULT)
@@ -127,10 +142,36 @@ object WatchTimerNotification {
         }
     }
 
-    /** The remaining time for the chip, padded to one width so the chip does not change size. */
-    private fun chipClockText(remainingMs: Long): String {
+    /** The remaining time for the chip, kept at one width so the chip does not change size. */
+    private fun chipClockText(context: Context, remainingMs: Long): String {
         val clock = TimerStateLogic.formatDuration(remainingMs)
-        return runCatching { FixedWidthText.pad(clock, chipPaint::measureText) }.getOrDefault(clock)
+        val mode = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+            .getInt(PREF_CHIP_WIDTH_MODE, 0)
+        return when (mode) {
+            1 -> FixedWidthText.monospaceDigits(clock)
+            2 -> clock
+            else -> runCatching { FixedWidthText.tabular(clock, chipPaint::measureText) }.getOrDefault(clock)
+        }
+    }
+
+    /**
+     * For the notification comparison in the diagnostics: digit and space widths in the
+     * font the chip text is measured with, and the chip text as code points.
+     */
+    fun chipFontReport(): org.json.JSONObject = org.json.JSONObject().apply {
+        put("typeface", "Typeface.DEFAULT, 100 px")
+        put("digits", org.json.JSONObject().apply {
+            ('0'..'9').forEach { put(it.toString(), chipPaint.measureText(it.toString()).toDouble()) }
+        })
+        put("hairSpace", chipPaint.measureText(FixedWidthText.HAIR_SPACE.toString()).toDouble())
+        put("thinSpace", chipPaint.measureText("\u2009").toDouble())
+        put("colon", chipPaint.measureText(":").toDouble())
+        listOf("00:00", "11:11", "08:47").forEach { clock ->
+            val padded = FixedWidthText.tabular(clock, chipPaint::measureText)
+            put("tabular $clock", org.json.JSONObject()
+                .put("width", chipPaint.measureText(padded).toDouble())
+                .put("codePoints", padded.map { "U+%04X".format(it.code) }.joinToString(" ")))
+        }
     }
 
     /** Samsung card in its default variant: the chip text is the remaining time to the second. */
@@ -370,7 +411,7 @@ object WatchTimerNotification {
             val chip = when (variant) {
                 // Fixed width: the font's digits differ in width, so the notification icons
                 // right of the chip moved every second.
-                0 -> if (running) chipClockText(view.remainingMs) else t("Pausiert", "Paused")
+                0 -> if (running) chipClockText(context, view.remainingMs) else t("Pausiert", "Paused")
                 1 -> if (running) TimerMirror.minutesLeftShort(view.remainingMs) else t("Pausiert", "Paused")
                 else -> null
             }

@@ -9,6 +9,18 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Phone: the status bar chip of the Samsung card really keeps one width now. 1.1.6 padded only
+  the ends of the remaining time, and One UI apparently trims that padding away. Now every
+  narrower digit gets hair spaces on both sides, like digits of equal width.
+
+### Added
+
+- Phone diagnostics: button "Chip width" switches between padding per digit (default), Unicode
+  monospace digits and no compensation. "Compare notifications" also copies the measured digit
+  widths (`chipFont`).
+
 ## [1.1.6] – 2026-12-12
 
 > Pre-release. The status bar chip keeps one width, and commands from the phone reach the
