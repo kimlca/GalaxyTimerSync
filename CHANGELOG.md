@@ -9,6 +9,13 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The watch timer in the phone's Now Bar on the lock screen showed Samsung's set duration
+  (e.g. "33 min") as its title, which looked like a remaining time that never updated. A set
+  duration no longer counts as a timer name, and while the timer runs the title shows the
+  remaining minutes ("28 min left"), updated once a minute.
+
 ## [1.1.1] – 2026-12-12
 
 > Pre-release. Cancelling a phone timer from the watch now also ends the mirror on the watch

@@ -178,7 +178,7 @@ Every `/timer/state` received from the other device also goes to `WatchTimerNoti
 
 | Result | Display |
 |---|---|
-| running | Ongoing notification with a countdown chronometer (`setWhen` = end time, `setChronometerCountDown`), actions Cancel and Pause (order as in Samsung's app). The system counts by itself; the app does not post every second. |
+| running | Ongoing notification with a countdown chronometer (`setWhen` = end time, `setChronometerCountDown`), actions Cancel and Pause (order as in Samsung's app). The system counts by itself; the app does not post every second. On the phone the title carries the remaining minutes ("28 min left") and is posted again once a minute, because Samsung's Now Bar on the lock screen shows the title instead of the ticking clock. |
 | paused | Remaining time standing still in the text, actions Resume and Cancel |
 | finished/removed | Notification is removed |
 | unclear (no remaining time) | Display stays unchanged |
@@ -277,7 +277,9 @@ The app should add as little battery drain on the watch as possible. Therefore:
 - **No polling.** No service queries periodically; everything reacts to events (notifications,
   accessibility events, Data Layer messages).
 - **The system counts the countdown.** Mirror notification, Ongoing Activity and Now Bar use a
-  chronometer or `Status.TimerPart`; the app does not post every second.
+  chronometer or `Status.TimerPart`; the app does not post every second. Only the phone's
+  mirror is posted again once a minute for its title (remaining minutes); that costs nothing on
+  the watch.
 - **Send only on change.** Phone and watch send `/timer/state` only when the display on the other
   side would change (status, name, end time > 1.5 s). A running timer therefore causes no
   per-second Bluetooth messages.

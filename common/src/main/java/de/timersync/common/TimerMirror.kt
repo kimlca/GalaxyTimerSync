@@ -40,6 +40,16 @@ object TimerMirror {
     private val GONE_STATUSES = setOf("notification_removed", "finished", "stopped", "cancelled")
     private val CLOCK_TEXT = Regex("""^\d{1,2}(:\d{2}){1,2}$""")
 
+    /**
+     * A set duration such as "33 min", "1 Std. 5 Min." or "5 m 30 s": Samsung's title of
+     * a timer without a name. It is not a name and, shown as a title, looks like a
+     * remaining time that does not update.
+     */
+    private val DURATION_TEXT = Regex(
+        """^(\d+\s*(h|hr|hrs|hour|hours|std|stunde|stunden|m|min|mins|minute|minuten|minutes|s|sec|secs|sek|second|seconds|sekunde|sekunden)\.?[\s,]*)+$""",
+        RegexOption.IGNORE_CASE
+    )
+
     fun evaluate(state: JSONObject?, nowEpochMs: Long): View {
         if (state == null) return View(Kind.GONE)
         val status = TimerStateLogic.effectiveStatus(state.optString("status"), state.optString("timerStatus"))
@@ -140,6 +150,29 @@ object TimerMirror {
         }
     }
 
+    /**
+     * Remaining time in whole minutes, rounded up, for the notification title: the
+     * Now Bar on Samsung's lock screen shows the title, not the ticking clock.
+     */
+    fun minutesLeftText(remainingMs: Long): String {
+        val minutes = (remainingMs + 59_999L) / 60_000L
+        if (minutes < 1L) return Lang.t("Noch < 1 Min.", "< 1 min left")
+        val hours = minutes / 60L
+        val rest = minutes % 60L
+        return when {
+            hours == 0L -> Lang.t("Noch $rest Min.", "$rest min left")
+            rest == 0L -> Lang.t("Noch $hours Std.", "$hours h left")
+            else -> Lang.t("Noch $hours Std. $rest Min.", "$hours h $rest min left")
+        }
+    }
+
+    /** Delay until [minutesLeftText] changes, a moment after the minute flips. */
+    fun nextMinuteChangeInMs(remainingMs: Long): Long {
+        if (remainingMs <= 0L) return -1L
+        val minutes = (remainingMs + 59_999L) / 60_000L
+        return remainingMs - (minutes - 1L) * 60_000L + 200L
+    }
+
     /** Samsung's timer name, if the state carries one that is not just the time. */
     private fun labelOf(state: JSONObject): String {
         val candidates = listOf(
@@ -149,7 +182,7 @@ object TimerMirror {
         )
         return candidates
             .map { it.trim() }
-            .firstOrNull { it.isNotEmpty() && !CLOCK_TEXT.matches(it) }
+            .firstOrNull { it.isNotEmpty() && !CLOCK_TEXT.matches(it) && !DURATION_TEXT.matches(it) }
             ?.take(40)
             .orEmpty()
     }
