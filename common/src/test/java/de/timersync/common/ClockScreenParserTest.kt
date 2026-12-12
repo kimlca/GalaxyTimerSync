@@ -76,6 +76,20 @@ class ClockScreenParserTest {
     }
 
     @Test
+    fun presetListWithPlainTextsIsIdle() {
+        // After Abbrechen: the timer tab with presets whose texts are not clickable themselves.
+        val screen = ClockScreenParser.parse(
+            tabs + tab("Timer", true) + listOf(
+                Node(text = "00:01:00", heightPx = 60),
+                Node(text = "00:05:00", heightPx = 60),
+                Node(text = "00:10:00", heightPx = 60),
+                Node(text = "Starten", clickable = true),
+            )
+        )
+        assertEquals(Kind.IDLE, screen.kind)
+    }
+
+    @Test
     fun clockTexts() {
         assertEquals(66_000L, ClockScreenParser.clockTextMs("01:06"))
         assertEquals(-1L, ClockScreenParser.clockTextMs("1 min"))

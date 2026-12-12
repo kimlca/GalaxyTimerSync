@@ -9,6 +9,17 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Fixed
+
+- Cancelling a phone timer from the watch stopped it on the phone, but the watch kept showing
+  it for up to half a minute. When Samsung Clock came to the front at the same moment, the phone
+  app took the removed notification for a timer hidden by the open Clock app and kept mirroring
+  it. A notification that goes away within 10 s after a cancel sent by the app now always counts
+  as cancelled.
+- The empty timer tab of Samsung Clock with its presets was read as "several timers", so a
+  hidden timer was only dropped after leaving the Clock app. It is now recognised as "no timer".
+- A cancel from the watch was confirmed too early when Samsung only updated its group summary.
+
 ## [1.1.0] – 2026-12-12
 
 > Pre-release. The apps speak English unless the system language is German, the documentation
