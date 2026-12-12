@@ -24,7 +24,8 @@ object FixedWidthText {
     /**
      * Pads [text] at its end to the width of the same text with the widest digit in
      * every place, plus a little slack. The digits stay as they are; a mix of [spaces]
-     * of different widths gets the total within a fraction of the narrowest space.
+     * of different widths gets the total within a fraction of the narrowest space. A font
+     * whose digits all have one width gets no padding.
      * [measure] gives a string's width in the target font.
      */
     fun pad(
@@ -35,7 +36,10 @@ object FixedWidthText {
         if (text.none { it.isDigit() }) return text
         val widths = spaces.distinct().map { it to measure(it.toString()) }.filter { it.second > 0f }
         if (widths.isEmpty()) return text
-        val widest = ('0'..'9').maxBy { measure(it.toString()) }
+        val digitWidths = ('0'..'9').associateWith { measure(it.toString()) }
+        // A font with digits of one width (Roboto) needs no padding.
+        if (digitWidths.values.max() - digitWidths.values.min() < 0.5f) return text
+        val widest = digitWidths.maxBy { it.value }.key
         val slack = SLACK_HAIR_SPACES * widths.minOf { it.second }
         val target = measure(text.map { if (it.isDigit()) widest else it }.joinToString("")) + slack
         val mix = bestMix(target - measure(text), widths)

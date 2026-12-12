@@ -425,7 +425,7 @@ class DiagnosticsActivity : Activity() {
             .put("device", "${Build.MODEL} Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT}")
             .put("samsungClock", samsung ?: "Benachrichtigungszugriff nicht verbunden")
             .put("galaxyTimerSync", ours)
-            .put("chipFont", runCatching { WatchTimerNotification.chipFontReport() }.getOrElse { it.toString() })
+            .put("chipFont", runCatching { WatchTimerNotification.chipFontReport(this) }.getOrElse { it.toString() })
             .toString(1)
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Benachrichtigungen", text))

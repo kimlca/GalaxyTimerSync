@@ -56,4 +56,12 @@ class FixedWidthTextTest {
     fun monospaceDigitsReplaceOnlyDigits() {
         assertEquals("𝟶𝟷:𝟿", FixedWidthText.monospaceDigits("01:9"))
     }
+
+    @Test
+    fun fontWithEqualDigitsGetsNoPadding() {
+        // Roboto: every digit 1150/2048 em.
+        val roboto: (String) -> Float = { s -> s.sumOf { (if (it.isDigit()) 56.15f else 10f).toDouble() }.toFloat() }
+        assertEquals("11:11", FixedWidthText.pad("11:11", roboto))
+        assertEquals("08:47", FixedWidthText.pad("08:47", roboto))
+    }
 }
