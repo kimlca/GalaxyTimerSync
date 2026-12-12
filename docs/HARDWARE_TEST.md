@@ -111,7 +111,7 @@ developer option, and whether the watch showed it at the bottom edge.
 | H3 | Let a phone timer run to the end | Mirror disappears at the latest when it rings |
 | H4 | Watch: leave the Samsung Timer app open for 5 min, timer running | Phone always shows the right remaining time; no per-second events in the diagnostic report |
 | H5 | "Force stop" the app on phone and watch in app info, then start a timer on the other device | Mirror notification appears without opening an app |
-| H6 | Phone: *Settings* → "Samsung timer card (experimental)" on, start a watch timer | Expanded notification or Now Bar shows a large running remaining time like Samsung's timer, or is unchanged. Status bar chip: white hourglass on solid grey. Now Bar (lock screen): white hourglass instead of the colourful app icon, Pause button on the right. If the entry disappears from the Now Bar: note it and switch the option off again |
+| H6 | Phone: *Settings* → "Samsung timer card in the Now Bar" on (default), start a watch timer | Now Bar (lock screen): large ticking remaining time, white hourglass instead of the colourful app icon, Pause button on the right. Status bar chip: ticking remaining time (Android's Live Update chip), not just an hourglass or a fixed time. If the entry disappears from the Now Bar: note it and switch the option off |
 | H7 | Let a phone timer (1 min) run out | Watch vibrates with "Phone timer finished", at the same time as the phone rings; counts up from the end |
 | H8 | Let a watch timer (1 min) run out | Phone shows "Watch timer finished" with sound, at the same time as the watch |
 | H9 | Cancel a phone timer 10 s before the end | No end alert on the watch |

@@ -128,7 +128,7 @@ class DiagnosticsActivity : Activity() {
                 prefs.edit().putInt(WatchTimerNotification.PREF_SAMSUNG_CARD_VARIANT, next).apply()
                 variantButton.text = variantLabel()
                 WatchTimerNotification.refresh(this)
-                if (!prefs.getBoolean(WatchTimerNotification.PREF_SAMSUNG_CARD, false)) {
+                if (!WatchTimerNotification.samsungCardOn(this)) {
                     Toast.makeText(
                         this,
                         t("Wirkt nur mit eingeschalteter Samsung-Timerkarte", "Only applies with the Samsung timer card on"),

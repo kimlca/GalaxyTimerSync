@@ -9,11 +9,12 @@ other device and can pause, resume or cancel the timer there.
 
 | | |
 |---|---|
-| **Version** | 1.1.3 (versionCode 21, pre-release), see [CHANGELOG](CHANGELOG.md) |
+| **Version** | 1.1.4 (versionCode 22, pre-release), see [CHANGELOG](CHANGELOG.md) |
 | **Status** | Development / test version. Green CI does not replace a test with a paired Samsung watch. |
 | **Platforms** | Phone with Android 8.0+ (API 26), Galaxy Watch with Wear OS 3+ (API 30) |
 | **Languages** | English; German when the system language is German |
 | **License** | [GNU GPL v3.0](LICENSE) |
+| **Tested on** | Galaxy S26 Ultra (SM-S948B) and Galaxy Watch Ultra 2 (SM-L715F), both Android 17, see [Tested devices](#tested-devices) |
 
 ## Features
 
@@ -23,10 +24,10 @@ other device and can pause, resume or cancel the timer there.
 | Show the watch's timer state on the phone, live from the Samsung Timer screen | done |
 | Pause / resume / cancel the watch timer from the phone | done, tested on device (0.1.10) |
 | Pause / resume / cancel the phone timer from the watch | done, tested on device (0.1.10) |
-| The other device's timer as a live-counting notification with Pause/Resume/Cancel (phone: Android 16 Live Update for the Now Bar; watch: Ongoing Activity) | done, device test pending |
+| The other device's timer as a live-counting notification with Pause/Resume/Cancel (phone: Android 16 Live Update for the Now Bar; watch: Ongoing Activity) | done, tested on device (1.1.x) |
 | Alert when the other device's timer runs out (triggered by the real end there) | done, device test pending |
 | Several timers on the phone at once: one is mirrored, "+N more", the end of each timer is reported | done, device test pending |
-| Home screen like the timer app (large remaining time, Pause/Resume/Cancel), settings and diagnostics below; watch app for round displays | done, device test pending |
+| Home screen like the timer app (large remaining time, Pause/Resume/Cancel), settings and diagnostics below; watch app for round displays | done, tested on device (1.1.x) |
 | Battery-friendly: no polling, sends only on changes, throttled accessibility processing | done |
 | Joint diagnostic recording on both devices with a compact report | done |
 | Updates from GitHub Releases at the tap of a button | done |
@@ -101,6 +102,31 @@ Later updates are installed by each app itself via "Check for updates".
 
 Requires JDK 17 and the Android SDK (platform 35). More in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Tested devices
+
+Galaxy Timer Sync has been tested on this pair only. Other Galaxy phones and watches, older
+One UI versions and other system languages than German and English are untested.
+
+| Device | Model | System | Samsung app |
+|---|---|---|---|
+| Phone | Galaxy S26 Ultra (SM-S948B) | Android 17 (API 37), One UI | Samsung Clock (`com.sec.android.app.clockpackage`) |
+| Watch | Galaxy Watch Ultra 2 (SM-L715F) | Wear OS on Android 17 (API 37), One UI Watch | Samsung Timer (`com.samsung.android.watch.timer`) |
+
+Tested on these devices:
+
+- Sync of the timer state in both directions
+- Pause, resume and cancel from the other device, including a timer that already ended on the
+  watch
+- Mirror notification on both devices: on the phone in the Now Bar and the status bar chip,
+  on the watch as an Ongoing Activity
+- Setting up the watch over Wi-Fi from the phone (pairing, installation, permissions)
+- Updates from GitHub Releases on both devices
+- Joint diagnostic recording and report
+
+Not yet confirmed on a device: the English UI, several timers at once on the phone, the alert
+at the timer end, and stopping a ringing watch timer from the phone. The full test plan is in
+[docs/HARDWARE_TEST.md](docs/HARDWARE_TEST.md).
 
 ## Known limits
 

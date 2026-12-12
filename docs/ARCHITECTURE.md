@@ -198,7 +198,7 @@ mirror shortly after the expected end if no message comes any more.
   the notification, status bar chip, lock screen and Now Bar; plus "Ends" as fixed text. With
   `MetricStyle` the short critical text for the chip is left out, because it would otherwise
   replace the clock. If the reflection fails, the notification stays as on Android 16.
-- **Phone, Samsung timer card (experimental, off by default):** with the switch in the settings
+- **Phone, Samsung timer card (on by default on Samsung phones):** with the switch in the settings
   the notification also carries Samsung's private extras `android.ongoingActivityNoti.*`
   (`style` = 1, `primaryInfo`/`secondaryInfo`, `chipExpandedText`, Now Bar variants and
   `chronometerRemoteView`, a RemoteViews `Chronometer` from `layout/samsung_chronometer.xml` with
@@ -211,6 +211,13 @@ mirror shortly after the expected end if no message comes any more.
   and may take the notification out of the Now Bar; that is why it is a switch and only visible
   on Samsung phones. A normal Live Update cannot show a large ticking number in the title:
   custom layouts (`setCustomContentView`) rule out promotion as a Live Update.
+  By default the card sends only the Now Bar part: no `chipIcon`, `chipBgColor` or
+  `chipExpandedText`. One UI's own chip only shows a fixed `chipExpandedText` (or just the icon),
+  so without these keys the status bar chip stays Android's Live Update chip, which ticks through
+  `MetricStyle`. The diagnostics can switch to test variants: A (Samsung chip with the remaining
+  minutes as text), B (exactly like Samsung Clock: no Live Update request, no `MetricStyle`, no
+  chip text), C (Live Update without `MetricStyle` and chip text). Samsung Clock's own chip ticks
+  by a means not found yet.
 - **Watch:** the notification is published as an Ongoing Activity (`androidx.wear:wear-ongoing`).
   Its `Status.TimerPart` counts on the `elapsedRealtime` clock; while paused, the moment of
   stopping is passed along.
@@ -338,7 +345,7 @@ watch's certificate is not checked: trust comes from the code, and adbd decides 
 curve arithmetic is BigInteger-based and not constant-time; it runs once per pairing with a
 one-time key. Unit tests check the points M and N and multiples of them against BoringSSL's
 precomputed tables, and pairing and the ADB flow against a simulated watch. On real devices
-(Galaxy S26 Ultra, Galaxy Watch, Android 17) pairing, installation and permissions work since
+(Galaxy S26 Ultra, Galaxy Watch Ultra 2, Android 17) pairing, installation and permissions work since
 0.1.14.
 
 ## 4. Lifecycle and threads

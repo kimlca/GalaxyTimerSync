@@ -9,6 +9,22 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.4] – 2026-12-12
+
+> Pre-release. New app icon; on Samsung phones the watch timer shows Samsung's card in the Now
+> Bar and Android's ticking chip in the status bar by default.
+
+### Changed
+
+- Samsung phones: the Samsung timer card is now on by default and renamed "Samsung timer card in
+  the Now Bar". It only shapes the Now Bar (large ticking remaining time with a pause button);
+  the status bar chip stays Android's Live Update chip with the exact ticking remaining time.
+  The earlier variants stay available in the diagnostics as A, B and C for comparison. With the
+  card on, the notification title is the timer name again.
+
+- New app icon: the hourglass inside two orange sync arrows on navy, so it no longer looks like
+  Samsung's own timer icon. The themed (monochrome) icon follows the same shape.
+
 ## [1.1.3] – 2026-12-12
 
 > Pre-release. Test variants for the Samsung timer card, to find out how the status bar chip
@@ -378,7 +394,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...HEAD
+[1.1.4]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...v1.1.1
