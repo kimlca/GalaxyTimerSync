@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.6] – 2026-12-12
+
+> Pre-release. The status bar chip keeps one width, and commands from the phone reach the
+> watch while its screen is off.
+
 ### Fixed
 
 - Phone: the status bar chip of the Samsung card keeps one width. The system font's digits
@@ -421,7 +426,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3
