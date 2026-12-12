@@ -9,6 +9,12 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Samsung card in the Now Bar did not become the default for users who had tried the
+  experimental switch and left it off: the old setting was kept. The setting now has a new key,
+  so the card is on for everyone on Samsung phones until switched off again.
+
 ## [1.1.4] – 2026-12-12
 
 > Pre-release. New app icon; on Samsung phones the watch timer shows Samsung's card in the Now

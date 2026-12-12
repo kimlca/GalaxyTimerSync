@@ -49,8 +49,12 @@ object WatchTimerNotification {
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
-    /** Setting for Samsung's timer card, phone-only; on by default on Samsung phones. */
-    const val PREF_SAMSUNG_CARD = "samsung_timer_card"
+    /**
+     * Setting for Samsung's timer card, phone-only; on by default on Samsung phones.
+     * A new key since 1.1.5: the old "samsung_timer_card" was the experimental switch,
+     * often left off from testing, and would have kept the new default from applying.
+     */
+    const val PREF_SAMSUNG_CARD = "samsung_now_bar_card"
     const val SAMSUNG_CARD_DEFAULT = true
 
     /**
