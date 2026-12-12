@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.5] – 2026-12-12
+
+> Pre-release. With the Samsung card the status bar chip shows the remaining time to the
+> second; the card is on for everyone on Samsung phones.
+
 ### Fixed
 
 - Samsung card (default): the status bar chip showed only an hourglass. With Samsung's card One
@@ -404,7 +409,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...HEAD
+[1.1.5]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3
 [1.1.2]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...v1.1.2
