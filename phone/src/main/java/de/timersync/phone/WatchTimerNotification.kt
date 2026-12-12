@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.widget.RemoteViews
+import de.timersync.common.FixedWidthText
 import de.timersync.common.SyncProtocol
 import de.timersync.common.TimerCommandReceiver
 import de.timersync.common.TimerCommandSender
@@ -116,6 +117,20 @@ object WatchTimerNotification {
                 ?.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, build(context, current))
         }
         scheduleMinuteTick(context, current)
+    }
+
+    /** Measures in the system font, which the status bar chip uses. */
+    private val chipPaint by lazy {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = android.graphics.Typeface.DEFAULT
+            textSize = 100f
+        }
+    }
+
+    /** The remaining time for the chip, padded to one width so the chip does not change size. */
+    private fun chipClockText(remainingMs: Long): String {
+        val clock = TimerStateLogic.formatDuration(remainingMs)
+        return runCatching { FixedWidthText.pad(clock, chipPaint::measureText) }.getOrDefault(clock)
     }
 
     /** Samsung card in its default variant: the chip text is the remaining time to the second. */
@@ -353,7 +368,9 @@ object WatchTimerNotification {
         builder.addExtras(extras)
         if (card) {
             val chip = when (variant) {
-                0 -> if (running) TimerStateLogic.formatDuration(view.remainingMs) else t("Pausiert", "Paused")
+                // Fixed width: the font's digits differ in width, so the notification icons
+                // right of the chip moved every second.
+                0 -> if (running) chipClockText(view.remainingMs) else t("Pausiert", "Paused")
                 1 -> if (running) TimerMirror.minutesLeftShort(view.remainingMs) else t("Pausiert", "Paused")
                 else -> null
             }

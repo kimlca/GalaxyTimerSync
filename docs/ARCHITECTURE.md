@@ -152,6 +152,11 @@ sequenceDiagram
 
 Order on the watch:
 
+0. On the watch, if its screen is off, `ScreenWaker` first turns it on for up to 8 s
+   (`SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP`, permissions `WAKE_LOCK` and
+   `TURN_SCREEN_ON`; diagnostic result `screen_woken`). Otherwise a command from the phone only
+   took effect once the wearer raised the wrist: the Samsung Timer app's window does not appear
+   with the screen off.
 1. Current notification action or recognised RemoteViews PendingIntent with a matching label or
    resource ID. Unknown PendingIntents are never triggered; actions older than 10 minutes count
    as stale.
@@ -214,7 +219,9 @@ mirror shortly after the expected end if no message comes any more.
   As soon as the card is set (`style` = 1), One UI draws the status bar chip itself and shows
   only the fixed `chipExpandedText`; without it just the icon (tested in 1.1.4), never Android's
   ticking Live Update chip. By default the app therefore writes the remaining time to the second
-  into `chipExpandedText` and posts the notification again every second while the screen is on
+  into `chipExpandedText`, padded with hair spaces (U+200A) to the width it would have with the
+  widest digit in every place (`FixedWidthText`, measured with the system font), so the chip
+  keeps one width while the digits change; it posts the notification again every second while the screen is on
   (`PowerManager.isInteractive`); with the screen off it does not post, and the main-thread
   handler does not run while the phone sleeps. The diagnostics can switch to test variants:
   A (remaining minutes as chip text, once a minute), B (exactly like Samsung Clock: no Live
@@ -341,7 +348,8 @@ distributed via JitPack, which is why none of it is included.
    reads the installed version; if it is current, the installation is skipped.
 5. **Permissions:** `cmd notification allow_listener`, `settings put secure
    enabled_accessibility_services` (existing services are kept),
-   `dumpsys deviceidle whitelist +de.timersync.phone`.
+   `dumpsys deviceidle whitelist +de.timersync.phone`, `appops set de.timersync.phone
+   TURN_SCREEN_ON allow` (an unknown operation on older watches counts as done).
 
 Key and certificate are stored in `files/adb/` of the phone app (like `~/.android/adbkey`). The
 watch's certificate is not checked: trust comes from the code, and adbd decides by our key. The

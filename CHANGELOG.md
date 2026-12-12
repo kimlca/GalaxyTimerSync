@@ -9,6 +9,23 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.6] – 2026-12-12
+
+> Pre-release. The status bar chip keeps one width, and commands from the phone reach the
+> watch while its screen is off.
+
+### Fixed
+
+- Phone: the status bar chip of the Samsung card keeps one width. The system font's digits
+  differ in width, so the chip grew and shrank every second and the icons to its right
+  appeared and disappeared. The remaining time is now padded with hair spaces to the width of
+  its widest digits.
+- Watch: a command from the phone (cancel, pause, resume) now takes effect while the watch
+  screen is off. Before, it only happened once the screen was turned on. The watch turns its
+  screen on briefly for such a command (new permissions `WAKE_LOCK` and `TURN_SCREEN_ON`; the
+  ADB setup also allows the `TURN_SCREEN_ON` app operation). The diagnostic report records it
+  as `screen_woken`.
+
 ## [1.1.5] – 2026-12-12
 
 > Pre-release. With the Samsung card the status bar chip shows the remaining time to the
@@ -409,7 +426,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...HEAD
+[1.1.6]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...v1.1.5
 [1.1.4]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.3...v1.1.4
 [1.1.3]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...v1.1.3

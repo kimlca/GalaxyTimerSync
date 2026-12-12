@@ -128,6 +128,8 @@ developer option, and whether the watch showed it at the bottom edge.
 | H20 | Let a watch timer (1 min) run out, tap **Dismiss** in "Watch timer finished" on the phone | Watch stops ringing, the alert on the phone disappears. Otherwise: the alert shows "Dismiss did not work", copy the diagnostic report (it contains the buttons found) |
 | H21 | Let a watch timer run out, stop it on the watch | The alert on the phone disappears |
 | H22 | Use normally for a day | Battery use of the watch app in the watch's battery settings unremarkable |
+| H23 | Watch timer running, watch screen off (arm down). Cancel it on the phone | Watch screen turns on, the watch timer is cancelled within a few seconds without touching the watch. Diagnostic report: `screen_woken` |
+| H24 | Watch timer running with the Samsung card: watch the status bar for 20 s | The chip keeps its width; the icons to its right do not appear and disappear |
 
 ## I. Set up the watch over Wi-Fi
 

@@ -49,6 +49,7 @@ class WatchSetupCommandsTest {
                     "'com.other/.Service:de.timersync.phone/de.timersync.wear.SamsungTimerAccessibilityService'",
                 "settings put secure accessibility_enabled 1",
                 "dumpsys deviceidle whitelist +de.timersync.phone",
+                "appops set de.timersync.phone TURN_SCREEN_ON allow",
             ),
             commands
         )
@@ -60,5 +61,11 @@ class WatchSetupCommandsTest {
         val result = WatchSetupCommands.permissionSteps().first().run(shell)
         assertFalse(result.ok)
         assertEquals("Error: component not found", result.detail)
+    }
+
+    @Test
+    fun screenStepIsFineOnWatchesWithoutTheOperation() {
+        val shell = AdbShell { "Error: Unknown operation string: TURN_SCREEN_ON\n" }
+        assertTrue(WatchSetupCommands.permissionSteps().last().run(shell).ok)
     }
 }
