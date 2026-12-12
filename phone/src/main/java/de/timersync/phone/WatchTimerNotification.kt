@@ -49,24 +49,31 @@ object WatchTimerNotification {
     private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     private const val EXTRA_SHORT_CRITICAL_TEXT = "android.shortCriticalText"
 
-    /** Setting for Samsung's timer card, phone-only and off by default. */
+    /** Setting for Samsung's timer card, phone-only; on by default on Samsung phones. */
     const val PREF_SAMSUNG_CARD = "samsung_timer_card"
+    const val SAMSUNG_CARD_DEFAULT = true
 
     /**
-     * Test variants of the Samsung card, chosen in the diagnostics, to find what makes
-     * One UI tick the status bar chip:
-     * 0 = Live Update with MetricStyle, remaining minutes as chip text;
-     * 1 = like Samsung Clock: no Live Update request, no MetricStyle, no chip text;
-     * 2 = Live Update without MetricStyle and without chip text.
+     * Variants of the Samsung card, switchable in the diagnostics:
+     * 0 = default: Samsung's card for the Now Bar, but no chip extras, so the status bar
+     *     chip stays Android's ticking Live Update chip (MetricStyle);
+     * 1 = A: card with Samsung chip (hourglass, remaining minutes as chip text);
+     * 2 = B: like Samsung Clock: no Live Update request, no MetricStyle, no chip text;
+     * 3 = C: Live Update without MetricStyle and without chip text.
      */
-    const val PREF_SAMSUNG_CARD_VARIANT = "samsung_timer_card_variant"
-    const val SAMSUNG_CARD_VARIANTS = 3
+    const val PREF_SAMSUNG_CARD_VARIANT = "samsung_timer_card_mode"
+    const val SAMSUNG_CARD_VARIANTS = 4
 
     fun samsungCardVariantName(variant: Int): String = when (variant) {
-        1 -> t("B · wie Samsung-Uhr", "B · like Samsung Clock")
-        2 -> t("C · ohne Metrik und Chiptext", "C · no metric, no chip text")
-        else -> t("A · Standard", "A · default")
+        1 -> t("A · mit Samsung-Chip", "A · with Samsung chip")
+        2 -> t("B · wie Samsung-Uhr", "B · like Samsung Clock")
+        3 -> t("C · ohne Metrik und Chiptext", "C · no metric, no chip text")
+        else -> t("Standard · Now Bar von Samsung, Chip von Android", "Default · Samsung Now Bar, Android chip")
     }
+
+    fun samsungCardOn(context: Context): Boolean = isSamsung() &&
+        context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+            .getBoolean(PREF_SAMSUNG_CARD, SAMSUNG_CARD_DEFAULT)
 
     private const val SAMSUNG = "android.ongoingActivityNoti."
     private const val SAMSUNG_CLOCK_TAG = "timersync_clock"
@@ -263,7 +270,12 @@ object WatchTimerNotification {
         val name = view.label.ifEmpty { t("Uhr-Timer", "Watch timer") }
         // Samsung's Now Bar shows the title, not the ticking clock: running, the title
         // carries the remaining minutes (updated once a minute by minuteTick).
-        val title = if (running) {
+        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
+        val card = samsungCardOn(context)
+        val variant = if (card) prefs.getInt(PREF_SAMSUNG_CARD_VARIANT, 0) else 0
+        val likeSamsung = variant == 2
+        // With the card the Now Bar shows its own ticking clock; the name is enough.
+        val title = if (running && !card) {
             val left = TimerMirror.minutesLeftText(view.remainingMs)
             if (view.label.isNotEmpty()) "${view.label} · $left" else left
         } else {
@@ -294,10 +306,6 @@ object WatchTimerNotification {
             )
             .setContentText(text)
 
-        val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
-        val card = isSamsung() && prefs.getBoolean(PREF_SAMSUNG_CARD, false)
-        val variant = if (card) prefs.getInt(PREF_SAMSUNG_CARD_VARIANT, 0) else 0
-        val likeSamsung = variant == 1
         if (running) {
             builder.setWhen(view.endEpochMs)
                 .setShowWhen(true)
@@ -314,7 +322,7 @@ object WatchTimerNotification {
         // Android 17: the system's own timer template, which shows the countdown large
         // and ticking in the notification, the status bar chip, the lock screen and the
         // Now Bar. Without it (older Android, or if it fails) the chronometer above stays.
-        val metricStyle = variant == 0 && Build.VERSION.SDK_INT >= 37 && applyMetricStyle(builder, view, end)
+        val metricStyle = (variant == 0 || variant == 1) && Build.VERSION.SDK_INT >= 37 && applyMetricStyle(builder, view, end)
         val extras = Bundle().apply {
             if (!likeSamsung) putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true)
             // The chip would show a short critical text instead of the metric's clock.
@@ -324,7 +332,8 @@ object WatchTimerNotification {
         }
         builder.addExtras(extras)
         if (card) {
-            samsungCard(context, view, name, text, chipText = variant == 0)?.let { builder.addExtras(it) }
+            samsungCard(context, view, name, text, samsungChip = variant != 0, chipText = variant == 1)
+                ?.let { builder.addExtras(it) }
         }
         return builder.build()
     }
@@ -381,6 +390,7 @@ object WatchTimerNotification {
         view: TimerMirror.View,
         title: String,
         text: String,
+        samsungChip: Boolean,
         chipText: Boolean
     ): Bundle? =
         try {
@@ -401,10 +411,13 @@ object WatchTimerNotification {
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's
-                // own timer chip (without these One UI draws it see-through).
+                // own timer chip. Left out by default: then the chip is Android's Live
+                // Update chip, which ticks; Samsung's chip shows only a fixed text.
                 val hourglass = Icon.createWithResource(context, CommonR.drawable.ic_stat_timer)
-                putParcelable("${SAMSUNG}chipIcon", hourglass)
-                putInt("${SAMSUNG}chipBgColor", CHIP_COLOR)
+                if (samsungChip) {
+                    putParcelable("${SAMSUNG}chipIcon", hourglass)
+                    putInt("${SAMSUNG}chipBgColor", CHIP_COLOR)
+                }
                 // Now Bar: the same white hourglass instead of the colourful app icon,
                 // and the actions as icon buttons (Pause/Fortsetzen on the right).
                 putParcelable("${SAMSUNG}nowbarIcon", hourglass)

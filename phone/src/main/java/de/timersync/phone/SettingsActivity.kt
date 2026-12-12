@@ -176,11 +176,11 @@ class SettingsActivity : Activity() {
         })
         if (WatchTimerNotification.isSamsung()) {
             settings.addView(Switch(this).apply {
-                text = t("Samsung-Timerkarte (experimentell)", "Samsung timer card (experimental)")
+                text = t("Samsung-Timerkarte in der Now Bar", "Samsung timer card in the Now Bar")
                 textSize = 16f
                 setTextColor(PhoneUi.BRIGHT)
                 setPadding(0, dp(12), 0, 0)
-                isChecked = prefs.getBoolean(WatchTimerNotification.PREF_SAMSUNG_CARD, false)
+                isChecked = WatchTimerNotification.samsungCardOn(this@SettingsActivity)
                 setOnCheckedChangeListener { _, checked ->
                     prefs.edit().putBoolean(WatchTimerNotification.PREF_SAMSUNG_CARD, checked).apply()
                     WatchTimerNotification.refresh(this@SettingsActivity)
@@ -188,12 +188,14 @@ class SettingsActivity : Activity() {
             })
             settings.addView(TextView(this).apply {
                 text = t(
-                    "Fragt One UI nach der Karte der Samsung-Uhr-App mit großer, laufender Restzeit. " +
-                        "Samsung zeigt sie eventuell nur für freigegebene Apps. Verschwindet der Timer " +
-                        "dadurch aus der Now Bar, schalte das wieder aus.",
-                    "Asks One UI for the card of the Samsung Clock app with a large, ticking remaining " +
-                        "time. Samsung may show it only for approved apps. If the timer disappears " +
-                        "from the Now Bar because of it, switch this off again."
+                    "Zeigt den Uhr-Timer in der Now Bar wie die Samsung-Uhr-App: große, laufende " +
+                        "Restzeit mit Pause-Knopf. Der Chip in der Statusleiste bleibt Androids " +
+                        "tickende Live-Benachrichtigung. Nutzt nicht dokumentierte Samsung-Felder; " +
+                        "verschwindet der Timer aus der Now Bar, schalte das aus.",
+                    "Shows the watch timer in the Now Bar like the Samsung Clock app: large, ticking " +
+                        "remaining time with a pause button. The status bar chip stays Android's " +
+                        "ticking Live Update. Uses undocumented Samsung fields; if the timer " +
+                        "disappears from the Now Bar, switch this off."
                 )
                 textSize = 12f
                 setTextColor(PhoneUi.MUTED)

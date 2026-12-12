@@ -135,10 +135,10 @@ Samsung shows such Live Updates of other apps in the Now Bar and the status bar.
 timer does not appear there, switch on **"Live notifications for all apps"** under *Settings →
 Developer options*. The name may differ between One UI versions.
 
-The optional setting **"Samsung timer card (experimental)"** additionally sends Samsung's
-private Live Notification extras: a solid status bar chip with a white hourglass, the hourglass
-instead of the app icon in the Now Bar, and Pause as an icon button. One UI may honour them only
-for approved apps; if the timer disappears from the Now Bar, switch it off again.
+The setting **"Samsung timer card in the Now Bar"** (on by default on Samsung phones) shows the
+watch timer in the Now Bar like the Samsung Clock app: large ticking remaining time, white
+hourglass, Pause as an icon button. The status bar chip stays Android's ticking Live Update.
+It uses undocumented Samsung fields; if the timer disappears from the Now Bar, switch it off.
 
 **Watch:** the phone timer appears there as an Ongoing Activity. Whether One UI Watch shows it
 in the Now Bar at the bottom depends on the watch software.

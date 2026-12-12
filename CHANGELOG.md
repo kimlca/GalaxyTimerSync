@@ -11,6 +11,12 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ### Changed
 
+- Samsung phones: the Samsung timer card is now on by default and renamed "Samsung timer card in
+  the Now Bar". It only shapes the Now Bar (large ticking remaining time with a pause button);
+  the status bar chip stays Android's Live Update chip with the exact ticking remaining time.
+  The earlier variants stay available in the diagnostics as A, B and C for comparison. With the
+  card on, the notification title is the timer name again.
+
 - New app icon: the hourglass inside two orange sync arrows on navy, so it no longer looks like
   Samsung's own timer icon. The themed (monochrome) icon follows the same shape.
 
