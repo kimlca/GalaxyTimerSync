@@ -9,6 +9,20 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.2] – 2026-12-12
+
+> Pre-release. Fixes the display of the watch timer in the phone's status bar chip and Now Bar.
+
+### Fixed
+
+- The watch timer in the phone's Now Bar on the lock screen showed Samsung's set duration
+  (e.g. "33 min") as its title, which looked like a remaining time that never updated. A set
+  duration no longer counts as a timer name, and while the timer runs the title shows the
+  remaining minutes ("28 min left"), updated once a minute.
+- Samsung timer card (experimental): the status bar chip showed the end time (e.g. "18:01")
+  instead of the ticking remaining time. The card no longer sets a chip text while the timer
+  runs. Its Now Bar title is the timer name again, since the Now Bar shows the ticking clock.
+
 ## [1.1.1] – 2026-12-12
 
 > Pre-release. Cancelling a phone timer from the watch now also ends the mirror on the watch
@@ -344,7 +358,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.0.0...v1.0.1

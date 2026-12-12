@@ -12,6 +12,8 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.widget.RemoteViews
@@ -63,6 +65,34 @@ object WatchTimerNotification {
     @Volatile
     private var shown: TimerMirror.View? = null
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var tickContext: Context? = null
+
+    /**
+     * Reposts a running mirror when its remaining minutes change, so the title (which
+     * Samsung's Now Bar shows instead of the ticking clock) stays right. Once a minute,
+     * only while a watch timer runs.
+     */
+    private val minuteTick = Runnable {
+        val context = tickContext ?: return@Runnable
+        val view = shown?.takeIf { it.kind == TimerMirror.Kind.RUNNING } ?: return@Runnable
+        val now = System.currentTimeMillis()
+        val current = view.copy(remainingMs = view.endEpochMs - now, computedAtEpochMs = now)
+        if (current.remainingMs <= 0L || !canNotify(context)) return@Runnable
+        context.getSystemService(NotificationManager::class.java)
+            ?.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, build(context, current))
+        scheduleMinuteTick(context, current)
+    }
+
+    private fun scheduleMinuteTick(context: Context, view: TimerMirror.View?) {
+        handler.removeCallbacks(minuteTick)
+        if (view?.kind != TimerMirror.Kind.RUNNING) return
+        val delay = TimerMirror.nextMinuteChangeInMs(view.remainingMs)
+        if (delay <= 0L) return
+        tickContext = context.applicationContext
+        handler.postDelayed(minuteTick, delay)
+    }
+
     /** Rebuilds the notification after a setting changed, even if the timer did not. */
     fun refresh(context: Context) {
         shown = null
@@ -77,6 +107,7 @@ object WatchTimerNotification {
         if (!prefs.getBoolean(SyncProtocol.PREF_MIRROR_NOTIFICATION, true)) {
             manager.cancel(SyncProtocol.MIRROR_NOTIFICATION_ID)
             shown = null
+            scheduleMinuteTick(context, null)
             return
         }
         val state = rawState?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -86,6 +117,7 @@ object WatchTimerNotification {
             TimerMirror.Kind.GONE -> {
                 manager.cancel(SyncProtocol.MIRROR_NOTIFICATION_ID)
                 shown = null
+                scheduleMinuteTick(context, null)
             }
             TimerMirror.Kind.UNCHANGED -> Unit
             TimerMirror.Kind.RUNNING, TimerMirror.Kind.PAUSED -> {
@@ -93,6 +125,7 @@ object WatchTimerNotification {
                 ensureChannel(manager)
                 manager.notify(SyncProtocol.MIRROR_NOTIFICATION_ID, build(context, view))
                 shown = view
+                scheduleMinuteTick(context, view)
             }
         }
     }
@@ -211,7 +244,15 @@ object WatchTimerNotification {
 
     private fun build(context: Context, view: TimerMirror.View): Notification {
         val running = view.kind == TimerMirror.Kind.RUNNING
-        val title = if (view.label.isNotEmpty()) view.label else t("Uhr-Timer", "Watch timer")
+        val name = view.label.ifEmpty { t("Uhr-Timer", "Watch timer") }
+        // Samsung's Now Bar shows the title, not the ticking clock: running, the title
+        // carries the remaining minutes (updated once a minute by minuteTick).
+        val title = if (running) {
+            val left = TimerMirror.minutesLeftText(view.remainingMs)
+            if (view.label.isNotEmpty()) "${view.label} · $left" else left
+        } else {
+            name
+        }
         val end = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(view.endEpochMs))
         val text = if (running) t("Galaxy Watch · endet um $end", "Galaxy Watch · ends at $end")
         else t("Pausiert · noch ", "Paused · ") + TimerStateLogic.formatDuration(view.remainingMs) + t("", " left")
@@ -263,7 +304,7 @@ object WatchTimerNotification {
         builder.addExtras(extras)
         val prefs = context.getSharedPreferences(SyncProtocol.PREFS, Context.MODE_PRIVATE)
         if (isSamsung() && prefs.getBoolean(PREF_SAMSUNG_CARD, false)) {
-            samsungCard(context, view, title, text, end)?.let { builder.addExtras(it) }
+            samsungCard(context, view, name, text)?.let { builder.addExtras(it) }
         }
         return builder.build()
     }
@@ -315,14 +356,16 @@ object WatchTimerNotification {
      * (a RemoteViews Chronometer, so One UI updates it without the app). An
      * experiment: if it cannot be built, the notification goes without it.
      */
-    private fun samsungCard(context: Context, view: TimerMirror.View, title: String, text: String, end: String): Bundle? =
+    private fun samsungCard(context: Context, view: TimerMirror.View, title: String, text: String): Bundle? =
         try {
             val running = view.kind == TimerMirror.Kind.RUNNING
             Bundle().apply {
                 putInt("${SAMSUNG}style", 1)
                 putString("${SAMSUNG}primaryInfo", title)
                 putString("${SAMSUNG}secondaryInfo", text)
-                putString("${SAMSUNG}chipExpandedText", if (running) end else t("Pausiert", "Paused"))
+                // Running: no chip text. With one, One UI shows that fixed text (it was the
+                // end time) instead of the ticking remaining time in the status bar chip.
+                if (!running) putString("${SAMSUNG}chipExpandedText", t("Pausiert", "Paused"))
                 putString("${SAMSUNG}nowbarPrimaryInfo", title)
                 putString("${SAMSUNG}nowbarSecondaryInfo", text)
                 // Status bar chip: the white hourglass on one solid colour, like Samsung's

@@ -91,6 +91,35 @@ class TimerMirrorTest {
         assertEquals("Tee", TimerMirror.evaluate(watchUi, now).label)
     }
 
+    @Test
+    fun minutesLeftTitle() {
+        try {
+            Lang.forceGerman = true
+            assertEquals("Noch 28 Min.", TimerMirror.minutesLeftText(27 * 60_000L + 3_000L))
+            assertEquals("Noch 1 Std. 5 Min.", TimerMirror.minutesLeftText(65 * 60_000L))
+            assertEquals("Noch < 1 Min.", TimerMirror.minutesLeftText(0L))
+            Lang.forceGerman = false
+            assertEquals("28 min left", TimerMirror.minutesLeftText(27 * 60_000L + 3_000L))
+            assertEquals("2 h left", TimerMirror.minutesLeftText(120 * 60_000L))
+        } finally {
+            Lang.forceGerman = null
+        }
+        // 27:03 left: the title changes to 27 min after 3 s.
+        assertEquals(3_200L, TimerMirror.nextMinuteChangeInMs(27 * 60_000L + 3_000L))
+        assertEquals(60_200L, TimerMirror.nextMinuteChangeInMs(28 * 60_000L))
+        assertEquals(-1L, TimerMirror.nextMinuteChangeInMs(0L))
+    }
+
+    @Test
+    fun labelSkipsSetDurations() {
+        for (duration in listOf("33 min", "33 Min.", "1 Std. 5 Min.", "5 m 30 s", "1 h, 5 min")) {
+            val unnamed = state("running", 10_000L).put("title", duration)
+            assertEquals(duration, "", TimerMirror.evaluate(unnamed, now).label)
+        }
+        val named = state("running", 10_000L).put("title", "5 min Eier")
+        assertEquals("5 min Eier", TimerMirror.evaluate(named, now).label)
+    }
+
     private fun running(endIn: Long, label: String = "") =
         TimerMirror.View(TimerMirror.Kind.RUNNING, remainingMs = endIn, computedAtEpochMs = now, label = label)
 
