@@ -9,6 +9,13 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+### Changed
+
+- Phone: the status bar chip's width is fine-tuned. The narrowest space is wider than the
+  difference between two digits, so the chip still varied by up to half a space. A mix of
+  spaces of different widths before the colon now keeps it within about 1 px. The measuring
+  font is looked up as the family "sec" first (OneUISans on One UI 8).
+
 ## [1.1.8] – 2026-12-12
 
 > Pre-release. The status bar chip text is measured in Samsung's system font, so the padding

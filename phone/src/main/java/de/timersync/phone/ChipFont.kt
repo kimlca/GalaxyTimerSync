@@ -28,13 +28,18 @@ internal object ChipFont {
         }
     }
 
+    /**
+     * The family "sec" first (One UI 8: OneUISans, measured on the S26 Ultra in 1.1.8): it
+     * keeps the system fallback chain for the spaces. A single font file only if no family
+     * fits.
+     */
     private fun find(): Choice {
-        if (Build.VERSION.SDK_INT >= 29) {
-            runCatching { samsungSystemFont() }.getOrNull()?.let { return it }
-        }
         for (name in FAMILY_NAMES) {
             val typeface = runCatching { Typeface.create(name, Typeface.NORMAL) }.getOrNull() ?: continue
             if (typeface != Typeface.DEFAULT && proportionalDigits(typeface)) return Choice(typeface, "family \"$name\"")
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            runCatching { samsungSystemFont() }.getOrNull()?.let { return it }
         }
         return Choice(Typeface.DEFAULT, "Typeface.DEFAULT")
     }
@@ -65,7 +70,9 @@ internal object ChipFont {
         put("digits", JSONObject().apply {
             ('0'..'9').forEach { put(it.toString(), paint.measureText(it.toString()).toDouble()) }
         })
-        put("hairSpace", paint.measureText(" ").toDouble())
+        put("hairSpace", paint.measureText("\u200A").toDouble())
+        put("sixPerEmSpace", paint.measureText("\u2006").toDouble())
+        put("fourPerEmSpace", paint.measureText("\u2005").toDouble())
         put("colon", paint.measureText(":").toDouble())
         listOf("00:00", "11:11", "08:47").forEach { clock ->
             val padded = de.timersync.common.FixedWidthText.tabular(clock, paint::measureText)
