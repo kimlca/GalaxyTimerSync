@@ -35,6 +35,14 @@ class TimerNotificationListener : NotificationListenerService() {
     private var actionsUpdatedAtEpochMs = 0L
     private val commandVerificationHandler = Handler(Looper.getMainLooper())
     private var pendingVerifiedCommand = ""
+
+    /**
+     * Timer the last "cancel" was sent to through its Samsung notification action, and
+     * when. Its notification going away right after that is the cancel, even if Samsung
+     * Clock comes to the front at the same moment (it is not a hidden timer then).
+     */
+    private var cancelledKey: String? = null
+    private var cancelledAtMs = 0L
     private var pendingCommandBaselineRunning: Boolean? = null
     private var pendingCommandNodeId = ""
     private var pendingCommandTimeout: Runnable? = null
@@ -126,6 +134,10 @@ class TimerNotificationListener : NotificationListenerService() {
                             )
                             runCatching {
                                 match.value.send()
+                                if (command == "cancel") {
+                                    cancelledKey = primaryKey
+                                    cancelledAtMs = SystemClock.elapsedRealtime()
+                                }
                                 actions.clear()
                                 actionsUpdatedAtEpochMs = 0L
                                 commandResult(
@@ -252,6 +264,9 @@ class TimerNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        /** How long after a sent "cancel" its notification's removal counts as the cancel. */
+        private const val CANCEL_REMOVAL_WINDOW_MS = 10_000L
+
         @Volatile
         private var connected: TimerNotificationListener? = null
 
@@ -393,13 +408,22 @@ class TimerNotificationListener : NotificationListenerService() {
         val removed = pendingRemovals.toMap()
         pendingRemovals.clear()
         if (removed.isEmpty()) return
+        val justCancelled = cancelledKey?.takeIf {
+            SystemClock.elapsedRealtime() - cancelledAtMs < CANCEL_REMOVAL_WINDOW_MS && removed.containsKey(it)
+        }
+        if (justCancelled != null) {
+            cancelledKey = null
+            forgetTimer(justCancelled, removed.getValue(justCancelled) + " (nach Abbrechen)")
+        }
+        val rest = removed - setOfNotNull(justCancelled)
+        if (rest.isEmpty()) return
         if (ClockAccessibilityService.clockInFront() == true) {
-            hiddenKeys += removed.keys.filter { timers.containsKey(it) }
+            hiddenKeys += rest.keys.filter { timers.containsKey(it) }
             recordEvent("Samsung-Uhr-App im Vordergrund: Timer-Benachrichtigung ausgeblendet, Timer bleibt gespiegelt")
             clockHandler.removeCallbacks(checkHidden)
             clockHandler.postDelayed(checkHidden, 5_000L)
         } else {
-            removed.forEach { (key, reason) -> forgetTimer(key, reason) }
+            rest.forEach { (key, reason) -> forgetTimer(key, reason) }
         }
     }
 
@@ -475,16 +499,16 @@ class TimerNotificationListener : NotificationListenerService() {
      * now, it ran out: tell the watch, so it can alert at the real end.
      */
     private fun forgetTimer(key: String, reason: String) {
-        // Any timer notification that goes away after "Abbrechen" confirms it, even if
-        // other timers (or Samsung's ringing alert) remain.
-        if (pendingVerifiedCommand == "cancel") {
+        val gone = timers.remove(key)
+        // Any tracked timer that goes away after "Abbrechen" confirms it, even if other
+        // timers (or Samsung's ringing alert) remain. A group summary does not count.
+        if (gone != null && pendingVerifiedCommand == "cancel") {
             completePendingCommandVerification(
                 "state_changed",
                 "Samsung-Timer-Benachrichtigung wurde nach Abbrechen entfernt",
                 "notification_removed"
             )
         }
-        val gone = timers.remove(key)
         remainingTracker.forget(key)
         val now = System.currentTimeMillis()
         if (gone != null && TimerMirror.endedNaturally(gone.view, now)) {

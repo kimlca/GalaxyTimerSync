@@ -231,7 +231,9 @@ from the watch are then carried out as taps on the visible button. Whether the C
 still in front is checked only while a timer is hidden, every 5 s; afterwards Samsung's
 notifications reappear, and timers without a new notification count as finished after 3 s.
 Without the accessibility service the removal counts as the end right away (behaviour up to
-0.1.12).
+0.1.12). A removal within 10 s after the app sent "cancel" to that timer always counts as the
+cancel, even if Clock comes to the front at the same moment. A timer tab with several times
+but without Pause/Resume and with Start is the preset list of the empty tab, i.e. "no timer".
 
 ### 3.5 Timer end and several timers
 

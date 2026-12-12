@@ -72,7 +72,8 @@ object ClockScreenParser {
         val pause = has(PAUSE)
         val resume = has(RESUME)
 
-        // Countdown candidates: clock texts that are not buttons (presets are buttons).
+        // Countdown candidates: clock texts that are not buttons. Presets are
+        // clickable rows, but their texts often are plain, non-clickable views.
         val clocks = nodes.filter { !it.clickable && CLOCK_TEXT.matches(it.text.trim()) }
         if (clocks.isEmpty()) {
             val idle = selectedTab == "timer" && !pause && !resume && has(START)
@@ -81,7 +82,12 @@ object ClockScreenParser {
         // The countdown is the largest; the end time ("16:22") is smaller.
         val tallest = clocks.maxOf { it.heightPx }
         val big = clocks.filter { it.heightPx >= tallest * 0.8 }.map { it.text.trim() }.distinct()
-        if (big.size > 1) return Screen(Kind.SEVERAL)
+        if (big.size > 1) {
+            // Several times without Pause or Resume, but with Start: the preset list of
+            // the empty timer tab. Running timers always offer Pause or Resume.
+            val presets = !pause && !resume && has(START)
+            return Screen(if (presets) Kind.IDLE else Kind.SEVERAL)
+        }
         val remaining = clockTextMs(big.single())
         return when {
             pause && !resume -> Screen(Kind.RUNNING, remaining)
