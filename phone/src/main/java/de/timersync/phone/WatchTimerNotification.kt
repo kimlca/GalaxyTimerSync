@@ -134,14 +134,6 @@ object WatchTimerNotification {
         scheduleMinuteTick(context, current)
     }
 
-    /** Measures in the system font, which the status bar chip uses. */
-    private val chipPaint by lazy {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = android.graphics.Typeface.DEFAULT
-            textSize = 100f
-        }
-    }
-
     /** The remaining time for the chip, kept at one width so the chip does not change size. */
     private fun chipClockText(context: Context, remainingMs: Long): String {
         val clock = TimerStateLogic.formatDuration(remainingMs)
@@ -150,29 +142,12 @@ object WatchTimerNotification {
         return when (mode) {
             1 -> FixedWidthText.monospaceDigits(clock)
             2 -> clock
-            else -> runCatching { FixedWidthText.tabular(clock, chipPaint::measureText) }.getOrDefault(clock)
+            else -> runCatching { FixedWidthText.tabular(clock, ChipFont.paint::measureText) }.getOrDefault(clock)
         }
     }
 
-    /**
-     * For the notification comparison in the diagnostics: digit and space widths in the
-     * font the chip text is measured with, and the chip text as code points.
-     */
-    fun chipFontReport(): org.json.JSONObject = org.json.JSONObject().apply {
-        put("typeface", "Typeface.DEFAULT, 100 px")
-        put("digits", org.json.JSONObject().apply {
-            ('0'..'9').forEach { put(it.toString(), chipPaint.measureText(it.toString()).toDouble()) }
-        })
-        put("hairSpace", chipPaint.measureText(FixedWidthText.HAIR_SPACE.toString()).toDouble())
-        put("thinSpace", chipPaint.measureText("\u2009").toDouble())
-        put("colon", chipPaint.measureText(":").toDouble())
-        listOf("00:00", "11:11", "08:47").forEach { clock ->
-            val padded = FixedWidthText.tabular(clock, chipPaint::measureText)
-            put("tabular $clock", org.json.JSONObject()
-                .put("width", chipPaint.measureText(padded).toDouble())
-                .put("codePoints", padded.map { "U+%04X".format(it.code) }.joinToString(" ")))
-        }
-    }
+    /** For the notification comparison in the diagnostics. */
+    fun chipFontReport(): org.json.JSONObject = ChipFont.report()
 
     /** Samsung card in its default variant: the chip text is the remaining time to the second. */
     private fun chipTicksEverySecond(context: Context): Boolean = samsungCardOn(context) &&

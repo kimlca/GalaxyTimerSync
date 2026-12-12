@@ -9,6 +9,20 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.1.8] – 2026-12-12
+
+> Pre-release. The status bar chip text is measured in Samsung's system font, so the padding
+> per digit actually applies.
+
+### Fixed
+
+- Phone: the chip text is now measured in Samsung's system font (SamsungOne), which the status
+  bar uses. 1.1.6 and 1.1.7 measured in the app's default font Roboto, whose digits all have
+  the same width, so nothing was ever padded and the chip kept changing width. (The reason
+  given in 1.1.7, trimmed padding, was wrong.)
+- Phone diagnostics: "Compare notifications" names the measuring font and lists Samsung's
+  font files.
+
 ## [1.1.7] – 2026-12-12
 
 > Pre-release. The status bar chip pads every digit to one width; the diagnostics can switch
@@ -443,7 +457,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...HEAD
+[1.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...v1.1.8
 [1.1.7]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.4...v1.1.5
