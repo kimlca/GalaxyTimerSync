@@ -40,7 +40,10 @@ GalaxyTimerSync/
 |---|---|
 | `SyncProtocol` | All names both apps share: Data Layer paths, Samsung packages, preferences file, capability, releases URL |
 | `TimerStateLogic` | Android-independent timer logic: running state from action labels, remaining time from a chronometer or Samsung's text, frozen countdown while paused, command mapping, formatting |
-| `DiagnosticLog` | SQLite event store with a rolling buffer and diagnostic sessions |
+| `DiagnosticLog` | SQLite event store: permanent log (rolling buffer, 7 days, repeats counted) and diagnostic sessions |
+| `LogLevel` | Info / warning / error of an event, from its result and text |
+| `CrashRecorder` | Stores an uncaught exception in the permanent log before the app ends |
+| `LogTransfer` | Packs the watch's permanent log gzip-compressed for one message |
 | `ReleaseUpdater`, `UpdateInstallReceiver` | Manual update check via GitHub Releases, download with progress (`DownloadProgress`, `showUpdateProgress`) and installation via `PackageInstaller` |
 | `WifiNetwork` | Requests Wi-Fi for the update download on the watch instead of going through the phone's Bluetooth proxy |
 | `AppVersion` | Numeric version comparison (`0.1.10` > `0.1.9`) |
@@ -61,6 +64,7 @@ GalaxyTimerSync/
 | `PhonePermissions` | Shared permission check and request for home screen and settings |
 | `PhoneUi` | Shared colours and building blocks (cards, headers, buttons, insets) of the screens |
 | `DiagnosticReport` | Builds the compact joint diagnostic report |
+| `PermanentLogReport` | Builds the text of the copied permanent log (both devices, problems first) |
 | `NotificationDump` | Describes notifications (icons, colour, actions, all extras) for the comparison with Samsung's own |
 | `WatchTimerNotification` | Mirror notification of the watch timer: countdown chronometer, actions, request as Live Update (Now Bar), `MetricStyle` from Android 17, optionally Samsung's timer card |
 | `ClockAccessibilityService` | Optional accessibility service: reads the timer screen of the Samsung Clock app while it is open (there is no Samsung notification then) and, on a command from the watch, taps Pause/Resume/Cancel there |

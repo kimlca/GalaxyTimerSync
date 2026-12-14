@@ -30,6 +30,8 @@ in the [CHANGELOG](../CHANGELOG.md).
 | `/diagnostics/watch/status` | Watch → Phone | JSON: start confirmation, clock alignment | Phone `WearableConnectionListenerService` |
 | `/diagnostics/watch/final` | Watch → Phone | JSON: watch final report | Phone `WearableConnectionListenerService` |
 | `/diagnostics/watch/ack` | Phone → Watch | JSON: receipt confirmation | Watch `WearableConnectionListenerService` |
+| `/log/request` | Phone → Watch | JSON: request for the permanent log | Watch `WearableConnectionListenerService` |
+| `/log/watch` | Watch → Phone | gzip-compressed JSON: the watch's permanent log | Phone `DiagnosticsActivity` (only while it waits) |
 
 All texts are UTF-8. The apps send to all connected nodes (`NodeClient.connectedNodes`); answers
 go to the sending node. The capability `galaxy_timer_sync_diagnostics` is used to send open
@@ -229,3 +231,28 @@ A single message, at most 40 KiB:
 ```
 
 Sent only after the phone has stored the report permanently.
+
+## Permanent log messages
+
+### `/log/request` (Phone → Watch)
+
+```json
+{ "requestId": "<uuid>" }
+```
+
+Sent when the user copies the log. The watch answers only then; there is no background sync.
+
+### `/log/watch` (Watch → Phone)
+
+Not plain text: gzip-compressed UTF-8 JSON (`LogTransfer`), at most 90 KiB. If the log does not
+fit, the oldest events are left out and counted in `eventsOmitted`.
+
+| Field | Meaning |
+|---|---|
+| `requestId` | From the request; the phone ignores answers to other requests |
+| `device`, `android`, `appVersion`, `appVersionCode` | Watch and app |
+| `notificationListenerAccess`, `accessibilityObserverEnabled`, `background` | Setup state |
+| `errors`, `warnings` | Counts of the last 7 days (repeats counted) |
+| `events` | Permanent log, oldest first: `time`, `device`, `event`, `type`, `action`, `result`, `detail`, `level`, and for repeats `repeat` and `lastTime` |
+| `eventsOmitted` | Oldest events left out to fit the message |
+| `createdAtEpochMs` | Creation time |

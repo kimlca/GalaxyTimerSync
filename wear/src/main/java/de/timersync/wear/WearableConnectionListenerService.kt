@@ -3,6 +3,7 @@ package de.timersync.wear
 import de.timersync.common.BackgroundHealth
 import de.timersync.common.SystemSettings
 import de.timersync.common.DiagnosticLog
+import de.timersync.common.LogTransfer
 import de.timersync.common.SyncProtocol
 import android.os.Build
 import android.util.Log
@@ -62,6 +63,7 @@ class WearableConnectionListenerService : WearableListenerService() {
         when (messageEvent.path) {
             SyncProtocol.PATH_DIAGNOSTIC_CONTROL -> handleDiagnosticControl(messageEvent.sourceNodeId, raw)
             SyncProtocol.PATH_DIAGNOSTIC_WATCH_ACK -> receiveReportAck(raw)
+            SyncProtocol.PATH_LOG_REQUEST -> sendPermanentLog(messageEvent.sourceNodeId, raw)
             SyncProtocol.PATH_TIMER_STATE -> receivePhoneTimerState(raw)
             SyncProtocol.PATH_TIMER_ENDED -> {
                 DiagnosticLog.record(this, "watch", "Handy meldet: Timer abgelaufen")
@@ -152,6 +154,50 @@ class WearableConnectionListenerService : WearableListenerService() {
                 }
                 sendFinalReport(buildReport(sessionId, events, sessionMatched).toString(), sourceNodeId)
             }
+        }
+    }
+
+    /**
+     * The phone asked for the watch's permanent log (diagnostics → copy log). The only
+     * moment the watch sends it: no syncing in the background. Success is not logged.
+     */
+    private fun sendPermanentLog(sourceNodeId: String, raw: String) {
+        runCatching {
+            val requestId = runCatching { JSONObject(raw).optString("requestId") }.getOrDefault("")
+            val packageInfo = packageManager.getPackageInfo(packageName, 0)
+            val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
+            else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
+            val since = System.currentTimeMillis() - DiagnosticLog.RETENTION_MS
+            val problems = DiagnosticLog.problemCount(this, since)
+            val header = JSONObject()
+                .put("requestId", requestId)
+                .put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+                .put("android", "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                .put("appVersion", packageInfo.versionName ?: "unbekannt")
+                .put("appVersionCode", versionCode)
+                .put("notificationListenerAccess",
+                    SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java))
+                .put("background", BackgroundHealth.describe(this))
+                .put("accessibilityObserverEnabled", isAccessibilityObserverEnabled())
+                .put("errors", problems.errors)
+                .put("warnings", problems.warnings)
+                .put("createdAtEpochMs", System.currentTimeMillis())
+            val bytes = LogTransfer.pack(header, DiagnosticLog.permanentEvents(this, "watch"))
+            Wearable.getMessageClient(this)
+                .sendMessage(sourceNodeId, SyncProtocol.PATH_LOG_WATCH, bytes)
+                .addOnFailureListener { error ->
+                    DiagnosticLog.record(
+                        this, "watch", "Dauerprotokoll nicht gesendet", type = "diagnostic_transport",
+                        action = SyncProtocol.PATH_LOG_WATCH, result = "send_failed",
+                        detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+                    )
+                }
+        }.onFailure { error ->
+            DiagnosticLog.record(
+                this, "watch", "Dauerprotokoll konnte nicht erstellt werden", type = "diagnostic_transport",
+                action = SyncProtocol.PATH_LOG_WATCH, result = "failed",
+                detail = error.javaClass.simpleName + ": " + (error.message ?: "")
+            )
         }
     }
 

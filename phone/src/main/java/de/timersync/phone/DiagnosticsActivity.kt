@@ -28,7 +28,9 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.google.android.gms.wearable.MessageClient
 import com.google.android.gms.wearable.Wearable
+import de.timersync.common.LogTransfer
 import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
@@ -44,6 +46,8 @@ class DiagnosticsActivity : Activity() {
     private lateinit var debugView: TextView
     private lateinit var diagnosticStatus: TextView
     private lateinit var diagnosticButton: Button
+    private lateinit var logStatus: TextView
+    private lateinit var logButton: Button
     private lateinit var commandStatus: TextView
     private lateinit var prefs: SharedPreferences
     private var phoneRemainingView: TextView? = null
@@ -105,6 +109,16 @@ class DiagnosticsActivity : Activity() {
             background = rounded(surface, 14)
         }
         root.addView(debugView, matchWrap())
+        root.addView(sectionTitle(t("FEHLERPROTOKOLL", "ERROR LOG")))
+        logStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(surface, 12)
+        }
+        root.addView(logStatus, matchWrap())
+        logButton = actionButton(t("Protokoll kopieren (Handy + Uhr)", "Copy log (phone + watch)")) { copyPermanentLog() }
+        root.addView(logButton, matchWrap())
         root.addView(sectionTitle(t("DIAGNOSEAUFZEICHNUNG", "DIAGNOSTIC RECORDING")))
         diagnosticStatus = TextView(this).apply {
             textSize = 13f
@@ -192,6 +206,7 @@ class DiagnosticsActivity : Activity() {
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         refresh()
         refreshDiagnosticControls()
+        refreshLogStatus()
         val sessionId = prefs.getString("diagnostic_session_id", "").orEmpty()
         if (sessionId.isNotBlank() && DiagnosticLog.isRecording(this) &&
             prefs.getBoolean("diagnostic_watch_start_pending", false)) {
@@ -329,6 +344,116 @@ class DiagnosticsActivity : Activity() {
                 DiagnosticLog.record(this, "phone", "Watch-Verbindung für Diagnosebefehl '" + operation + "' nicht verfügbar: " + error.javaClass.simpleName)
                 runOnUiThread { refreshDiagnosticControls() }
             }
+    }
+
+    /** Error counts of the permanent log; the watch's from the last copy. */
+    private fun refreshLogStatus() {
+        if (!::logStatus.isInitialized) return
+        val days = (DiagnosticLog.RETENTION_MS / 86_400_000L).toInt()
+        val phone = DiagnosticLog.problemCount(this, System.currentTimeMillis() - DiagnosticLog.RETENTION_MS)
+        val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        val lastError = if (phone.lastErrorMs > 0) t(", zuletzt ", ", last ") + format.format(Date(phone.lastErrorMs)) else ""
+        val watchCheckedAt = prefs.getLong("permanent_log_watch_checked_at", 0L)
+        val watchLine = if (watchCheckedAt > 0) {
+            t("Uhr beim letzten Kopieren (", "Watch at the last copy (") + format.format(Date(watchCheckedAt)) + "): " +
+                prefs.getInt("permanent_log_watch_errors", 0) + t(" Fehler, ", " errors, ") +
+                prefs.getInt("permanent_log_watch_warnings", 0) + t(" Warnungen", " warnings")
+        } else {
+            t("Die Uhr meldet ihre Zahlen beim Kopieren.", "The watch reports its counts when copying.")
+        }
+        logStatus.text = t(
+            "Läuft immer mit, auch ohne Diagnose, ohne zusätzlichen Akkuverbrauch.",
+            "Always on, also without diagnostics, at no extra battery cost."
+        ) + "\n" + t("Handy, letzte $days Tage: ", "Phone, last $days days: ") +
+            phone.errors + t(" Fehler, ", " errors, ") + phone.warnings + t(" Warnungen", " warnings") + lastError +
+            "\n" + watchLine
+    }
+
+    /**
+     * Copies both permanent logs. The watch is asked for its log only now (one message
+     * there and back); without an answer within 10 s the phone's log is copied alone.
+     */
+    private fun copyPermanentLog() {
+        logButton.isEnabled = false
+        logStatus.text = t("Hole das Protokoll der Uhr …", "Fetching the watch's log …")
+        val requestId = java.util.UUID.randomUUID().toString()
+        val client = Wearable.getMessageClient(this)
+        val handler = Handler(Looper.getMainLooper())
+        var finished = false
+        lateinit var listener: MessageClient.OnMessageReceivedListener
+        fun finish(watchLog: JSONObject?, reason: String) {
+            if (finished) return
+            finished = true
+            client.removeListener(listener)
+            handler.removeCallbacksAndMessages(null)
+            if (watchLog != null) {
+                prefs.edit()
+                    .putLong("permanent_log_watch_checked_at", System.currentTimeMillis())
+                    .putInt("permanent_log_watch_errors", watchLog.optInt("errors"))
+                    .putInt("permanent_log_watch_warnings", watchLog.optInt("warnings"))
+                    .apply()
+            }
+            val phoneEvents = DiagnosticLog.permanentEvents(this, "phone")
+            val text = PermanentLogReport.build(
+                PermanentLogReport.Input(
+                    phoneInfo = phoneInfo(),
+                    phoneEvents = phoneEvents,
+                    watchLog = watchLog,
+                    watchMissingReason = reason,
+                    retentionDays = (DiagnosticLog.RETENTION_MS / 86_400_000L).toInt(),
+                    createdAt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM).format(Date()),
+                    formatDateTime = { java.text.SimpleDateFormat("dd.MM. HH:mm:ss", java.util.Locale.GERMANY).format(Date(it)) },
+                    formatTime = { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.GERMANY).format(Date(it)) },
+                )
+            )
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Galaxy Timer Sync Protokoll", text))
+            val watchCount = watchLog?.optJSONArray("events")?.length()
+            Toast.makeText(
+                this,
+                if (watchCount != null) t(
+                    "Kopiert: ${phoneEvents.length()} Einträge vom Handy, $watchCount von der Uhr",
+                    "Copied: ${phoneEvents.length()} entries from the phone, $watchCount from the watch"
+                ) else t(
+                    "Kopiert: nur das Handy-Protokoll ($reason)",
+                    "Copied: the phone's log only ($reason)"
+                ),
+                Toast.LENGTH_LONG
+            ).show()
+            logButton.isEnabled = true
+            refreshLogStatus()
+        }
+        listener = MessageClient.OnMessageReceivedListener { event ->
+            if (event.path != SyncProtocol.PATH_LOG_WATCH) return@OnMessageReceivedListener
+            val log = runCatching { LogTransfer.unpack(event.data) }.getOrNull()
+            if (log?.optString("requestId") == requestId) runOnUiThread { finish(log, "") }
+        }
+        client.addListener(listener)
+        handler.postDelayed({
+            finish(null, t("die Uhr hat nicht innerhalb von 10 s geantwortet", "the watch did not answer within 10 s"))
+        }, 10_000L)
+        Wearable.getNodeClient(this).connectedNodes
+            .addOnSuccessListener { nodes ->
+                if (nodes.isEmpty()) {
+                    finish(null, t("keine Uhr verbunden", "no watch connected"))
+                    return@addOnSuccessListener
+                }
+                val payload = JSONObject().put("requestId", requestId).toString().toByteArray(Charsets.UTF_8)
+                nodes.forEach { node -> client.sendMessage(node.id, SyncProtocol.PATH_LOG_REQUEST, payload) }
+            }
+            .addOnFailureListener { error ->
+                finish(null, t("Wear-Verbindung nicht verfügbar", "Wear connection unavailable") + " (${error.javaClass.simpleName})")
+            }
+    }
+
+    private fun phoneInfo(): String {
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        @Suppress("DEPRECATION")
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()
+        val access = SystemSettings.isNotificationListenerEnabled(this, TimerNotificationListener::class.java)
+        return "${Build.MODEL} | Android ${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT} | " +
+            "App ${packageInfo.versionName} ($versionCode) | " +
+            "Benachrichtigungszugriff ${if (access) "OK" else "FEHLT"} | ${BackgroundHealth.describe(this)}"
     }
 
     private fun refreshDiagnosticControls() {
