@@ -9,6 +9,11 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.2.0] – 2026-12-14
+
+> Pre-release. A permanent error log on phone and watch, copied at any time without starting
+> a recording, at no extra battery cost.
+
 ### Added
 
 - Permanent error log on phone and watch. Every diagnostic event is kept for 7 days (at most
@@ -506,7 +511,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.10...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.10...v1.2.0
 [1.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...v1.1.10
 [1.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...v1.1.8
