@@ -9,7 +9,7 @@ other device and can pause, resume or cancel the timer there.
 
 | | |
 |---|---|
-| **Version** | 1.1.10 (versionCode 28, pre-release), see [CHANGELOG](CHANGELOG.md) |
+| **Version** | 1.2.0 (versionCode 29, pre-release), see [CHANGELOG](CHANGELOG.md) |
 | **Status** | Development / test version. Green CI does not replace a test with a paired Samsung watch. |
 | **Platforms** | Phone with Android 8.0+ (API 26), Galaxy Watch with Wear OS 3+ (API 30) |
 | **Languages** | English; German when the system language is German |
@@ -30,6 +30,7 @@ other device and can pause, resume or cancel the timer there.
 | Home screen like the timer app (large remaining time, Pause/Resume/Cancel), settings and diagnostics below; watch app for round displays | done, tested on device (1.1.x) |
 | Battery-friendly: no polling, sends only on changes, throttled accessibility processing | done |
 | Joint diagnostic recording on both devices with a compact report | done |
+| Permanent error log on both devices (7 days, crashes included), copied without starting anything, no extra battery use | done, device test pending |
 | Updates from GitHub Releases at the tap of a button | done |
 | Install and set up the watch app from the phone (Wireless debugging, the watch is found automatically, only the code is typed) | done, tested on device (0.1.14) |
 | **Create or start** a timer on the other device | not implemented |

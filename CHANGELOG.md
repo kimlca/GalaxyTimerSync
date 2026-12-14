@@ -9,6 +9,25 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 ## [Unreleased]
 
+## [1.2.0] – 2026-12-14
+
+> Pre-release. A permanent error log on phone and watch, copied at any time without starting
+> a recording, at no extra battery cost.
+
+### Added
+
+- Permanent error log on phone and watch. Every diagnostic event is kept for 7 days (at most
+  1000 entries on the phone, 500 on the watch), also without starting a diagnostic recording.
+  *Diagnostics → Copy log (phone + watch)* copies both logs as one timeline, problems first;
+  the watch sends its log only at that moment. Each entry is info, warning or error, and the
+  diagnostics screen counts errors and warnings of the last 7 days.
+- Crashes are recorded in the permanent log (exception and first stack frames).
+
+### Changed
+
+- The log costs no extra battery: it writes only where the app is awake anyway, the same event
+  repeated within a minute counts up one entry, and old entries are removed every 50 entries.
+
 ## [1.1.10] – 2026-12-12
 
 > Pre-release. The status bar chip's padding sits at the end and follows the font in use; the
@@ -492,7 +511,8 @@ therefore carry exactly the heading `## [x.y.z]`.
 
 Frühe Prototypen; siehe Git-Historie.
 
-[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.10...HEAD
+[Unreleased]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.10...v1.2.0
 [1.1.10]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.9...v1.1.10
 [1.1.9]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.8...v1.1.9
 [1.1.8]: https://github.com/kimlca/GalaxyTimerSync/compare/v1.1.7...v1.1.8

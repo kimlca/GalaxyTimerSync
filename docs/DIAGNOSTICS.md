@@ -4,8 +4,64 @@ The joint diagnostics record on both devices what Galaxy Timer Sync detects, sen
 and sum it all up in a compact text report on the phone. They are the most important tool to
 understand problems on real hardware.
 
-The log entries and the report are written in German regardless of the UI language; they are
+There are two ways to capture a problem:
+
+- **Permanent log (error log):** always on, on both devices, without starting anything. After
+  a problem, *Diagnostics → Copy log (phone + watch)* copies the last 7 days of both devices.
+- **Diagnostic recording:** started before reproducing a problem; more detail around the moment,
+  with clock alignment between the devices and a compact report.
+
+The log entries and the reports are written in German regardless of the UI language; they are
 meant for development.
+
+## Permanent log
+
+Every event that the apps record goes into the permanent log as well (the rolling buffer of
+`DiagnosticLog`), whether a diagnostic recording runs or not.
+
+| | Phone | Watch |
+|---|---|---|
+| Kept | 7 days, at most 1000 entries | 7 days, at most 500 entries |
+| Size | about 300 KB at most | about 150 KB at most |
+
+**Battery.** The log costs no wake-ups of its own:
+
+- Entries are written only where the app is awake anyway (a command, a state change, an
+  error); there are no timers, alarms or background jobs for the log.
+- The same event repeated within a minute counts up the existing entry (`×12`) instead of
+  adding rows, e.g. a failed transfer while the phone is out of reach.
+- Old entries are removed every 50 entries, not on every write.
+- The watch sends its log only when the phone asks for it (copying), never in the background.
+
+**Levels.** Each entry is info, warning (`?`) or error (`!`), derived from its result and text
+(`LogLevel`): failures, timeouts and crashes are errors; detours such as "Samsung Timer window
+not available" or "no timer" are warnings. The diagnostics screen shows the phone's errors and
+warnings of the last 7 days and the watch's from the last copy.
+
+**Crashes.** `CrashRecorder` stores an uncaught exception (type, message, first stack frames) as
+an error entry `crash` before Android ends the app.
+
+**Copying.** *Copy log (phone + watch)* sends `/log/request` to the watch, which answers with
+`/log/watch` (gzip-compressed JSON, see [PROTOCOL](PROTOCOL.md)). Without an answer within
+10 s the phone's log is copied alone, with the reason. The text (`PermanentLogReport`):
+
+```text
+GALAXY TIMER SYNC | DAUERPROTOKOLL v1
+Erstellt: … | Zeitraum: letzte 7 Tage
+Handy: model | Android | App | notification access | background
+Handy-Protokoll: 412 Einträge, 1 Fehler, 6 Warnungen
+Uhr: … | Uhr-Protokoll: 230 Einträge, 0 Fehler, 3 Warnungen
+
+PROBLEME (neueste zuerst):
+14.12. 21:32:05 H ! Befehl fehlgeschlagen: pause [timer_control/failed] – … 
+
+VERLAUF (alt → neu, 642 Einträge):
+14.12. 21:31:58 H   Handy-Befehl gesendet: pause [timer_control/sent]
+14.12. 21:31:59 W ? Samsung-Timer-Oberfläche … [accessibility_observation/window_unavailable] ×4 bis 21:32:30
+```
+
+`H` is the phone, `W` the watch. Watch times are taken from the watch's own clock (no clock
+alignment as in a diagnostic recording; usually a few seconds at most apart).
 
 ## Flow
 
@@ -44,7 +100,7 @@ Events are kept in `timer_diagnostics.db` (SQLite, one per app):
 
 | Limit | Value |
 |---|---|
-| Rolling buffer (always on) | 100 events |
+| Rolling buffer = permanent log (always on) | 7 days; phone 1000, watch 500 events |
 | Events per session | 150 (older ones are dropped and counted) |
 | Stored sessions | 2 |
 | Pre-buffer at start | 30 seconds |

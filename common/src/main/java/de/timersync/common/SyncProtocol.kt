@@ -35,6 +35,10 @@ object SyncProtocol {
     const val PATH_DIAGNOSTIC_WATCH_FINAL = "/diagnostics/watch/final"
     const val PATH_DIAGNOSTIC_WATCH_ACK = "/diagnostics/watch/ack"
 
+    // Permanent log: the phone asks, the watch answers with its log, gzip-compressed JSON.
+    const val PATH_LOG_REQUEST = "/log/request"
+    const val PATH_LOG_WATCH = "/log/watch"
+
     /** Preference: show the other device's timer as a notification (default on). */
     const val PREF_MIRROR_NOTIFICATION = "mirror_notification_enabled"
 
